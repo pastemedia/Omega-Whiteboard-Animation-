@@ -773,3 +773,7 @@ nav button {
   color: #142e32;
   font-weight: 600;
 }
+.brand img {width:35px;height:35px}
+.brand small {margin-right:0}
+.about img {width:60px;height:60px}
+.about input {width:auto}
