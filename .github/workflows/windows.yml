@@ -1,0 +1,30 @@
+name: Package Windows release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  package:
+    if: github.repository == 'pastemedia/Omega-Whiteboard-Animation-' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: npm ci --ignore-scripts
+      - run: node updates-test.cjs && npm run package
+      - run: cd release && sha256sum -c SHA256SUMS-2.1.0.txt
+      - name: Attach verified packages to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view v2.1.0 --json isDraft -q .isDraft)" = true
+          gh release upload v2.1.0 release/InkTrail-2.1.0-* release/SHA256SUMS-2.1.0.txt
