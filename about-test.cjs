@@ -5,11 +5,12 @@ const app=await electron.launch({executablePath:process.env.ELECTRON||'/tmp/elec
 try{
  const page=await app.firstWindow()
  page.on("pageerror",console.error)
+ await page.getByTitle("Return to editor").click()
  await page.getByTitle("About InkTrail and updates").click()
  const dialog=page.getByRole('dialog')
  const content=await dialog.innerText()
  console.log(content)
- for(const item of ['SB Luwang','Omega Offset Printers','2.1.0'])assert.ok(content.includes(item))
+ for(const item of ['SB Luwang','Omega Offset Printers','2.2.0'])assert.ok(content.includes(item))
  assert.equal(await dialog.getByRole('checkbox').isChecked(),false)
  assert.equal(await dialog.locator('img').evaluate(img=>img.naturalWidth>0),true)
  await page.keyboard.press("Escape")

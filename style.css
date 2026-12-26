@@ -773,7 +773,184 @@ nav button {
   color: #142e32;
   font-weight: 600;
 }
-.brand img {width:35px;height:35px}
-.brand small {margin-right:0}
-.about img {width:60px;height:60px}
-.about input {width:auto}
+.brand img {
+  width: 35px;
+  height: 35px;
+}
+.brand small {
+  margin-right: 0;
+}
+.about img {
+  width: 60px;
+  height: 60px;
+}
+.about input {
+  width: auto;
+}
+.hub {
+  width: min(790px, 92vw);
+  max-height: 88vh;
+  overflow: auto;
+  padding: 30px 34px;
+  background: linear-gradient(135deg, #21323b, #1d212c 48%);
+  border: 1px solid #434b59;
+  box-shadow: 0 24px 90px #0009;
+  border-radius: 22px;
+}
+.hub img {
+  width: 34px;
+  height: 34px;
+}
+.hub b {
+  font-size: 17px;
+}
+.hub h1 {
+  font-size: 30px;
+  letter-spacing: -0.8px;
+  margin: 25px 0 20px;
+}
+.hub .leave {
+  margin-left: auto;
+}
+.hub .actions button {
+  padding: 12px 15px;
+}
+.hub .actions button:not(.primary),
+.hub .entry {
+  background: #ffffff09;
+}
+.hub h2 {
+  margin: 25px 0 12px;
+  font-size: 15px;
+}
+.samples {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.samples button {
+  align-items: flex-start;
+  flex-direction: column;
+  background: #ffffff08;
+  padding: 18px;
+  border: 1px solid #3c4453;
+  border-radius: 12px;
+}
+.samples svg {
+  color: var(--mint);
+  margin-bottom: 7px;
+}
+.samples button:first-child svg {
+  color: #ffd16a;
+}
+.samples button:last-child svg {
+  color: #ada6ff;
+}
+.samples strong {
+  font-size: 16px;
+}
+.hub .entry {
+  width: 100%;
+  justify-content: space-between;
+  margin: 5px 0;
+  padding: 11px 14px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.hub .entry small {
+  max-width: 62%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hub button:not(.primary):hover {
+  background: #344653;
+}
+.lesson {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: #defff9;
+  background: #193835;
+  border-radius: 8px;
+  margin-bottom: 6px;
+  padding: 5px 11px;
+}
+.lesson span {
+  flex: 1;
+}
+.lesson b,
+.lesson svg {
+  color: var(--mint);
+}
+nav {
+  padding: 6px 4px;
+  gap: 1px;
+}
+nav button {
+  flex: 1 1 0;
+  min-height: 29px;
+  max-height: 54px;
+  gap: 2px;
+  padding: 0;
+}
+nav svg {
+  min-height: 12px;
+}
+.clip {
+  container-type: inline-size;
+  gap: 6px;
+  padding: 0 5px;
+}
+.clip > div:last-of-type {
+  min-width: 0;
+}
+.clip:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+.clipHint {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mint);
+}
+@container (max-width: 173px) {
+  .clip .mini {
+    display: none;
+  }
+}
+@container (max-width: 112px) {
+  .clip .laneNum {
+    display: none;
+  }
+}
+header > small {
+  max-width: 130px;
+}
+@media (max-width: 1180px) {
+  header {
+    gap: 2px;
+    padding: 0 9px;
+  }
+  header button {
+    padding: 6px;
+  }
+  header .project {
+    max-width: 145px;
+  }
+  header small {
+    margin-right: 0;
+  }
+  header .brand {
+    font-size: 16px;
+  }
+}
+.hub .row {
+  align-items: center;
+  gap: 10px;
+}
+.hub .row > :is(b, img, small) {
+  flex: none;
+}

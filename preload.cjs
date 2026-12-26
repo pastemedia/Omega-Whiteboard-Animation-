@@ -1,9 +1,18 @@
 const { contextBridge, ipcRenderer } = require("electron");
-contextBridge.exposeInMainWorld(
-  "ink",
-  Object.fromEntries(
+contextBridge.exposeInMainWorld("ink", {
+  onClose(fn) {
+    const cb = () => fn();
+    ipcRenderer.on("requestClose", cb);
+    return () => ipcRenderer.removeListener("requestClose", cb);
+  },
+  ...Object.fromEntries(
     [
       "about",
+      "projects",
+      "snapshot",
+      "confirmChange",
+      "closeEditor",
+      "editorReady",
       "autoUpdates",
       "checkUpdates",
       "installUpdate",
@@ -22,4 +31,4 @@ contextBridge.exposeInMainWorld(
       "finish",
     ].map((k) => [k, (...args) => ipcRenderer.invoke(k, ...args)]),
   ),
-);
+});

@@ -1,4 +1,4 @@
-# InkTrail Studio 2.1.0
+# InkTrail Studio 2.2.0
 
 Offline whiteboard animation for Windows 10/11 x64.
 
@@ -12,9 +12,16 @@ Select **InkTrail About** in the top left. Use **Check for updates** for a one-t
 
 ## Quick start
 
-Close older instances and run InkTrail-2.1.0-Setup-x64.exe for a per-user install, or extract the entire portable ZIP and run InkTrail.exe. Keep the runtime DLLs and resources folder beside it. These builds are unsigned. Check the SHA-256 hashes and use only packages you trust. No sign-in, network connection, separate FFmpeg install or system Node installation is required. Use a display at least 1060 × 720 logical pixels with WebGL 2 available.
+Close older instances and run InkTrail-2.2.0-Setup-x64.exe for a per-user install, or extract the entire portable ZIP and run InkTrail.exe. Keep the runtime DLLs and resources folder beside it. These builds are unsigned. Check the SHA-256 hashes and use only packages you trust. No sign-in, network connection, separate FFmpeg install or system Node installation is required. Use a display at least 1060 × 720 logical pixels with WebGL 2 available.
 
-The editor starts with **Big ideas**. Click **Preview** to play it. Press Escape to return to the editable canvas, or click **Edit this view** to keep the current camera. Choose the new page icon for a blank board. The supplied Big-Ideas.inktrail is a second copy of the example.
+## What's new in 2.2
+
+- **Project home** opens at startup. Start a new project, choose Guided tutorial, open one of three templates or revisit up to eight recent files. The house button returns here. Escape goes back to your board.
+- **Save, Discard or Cancel** appears before replacing an edited board or closing the editor. Cancelling Save As keeps your current work open. Discard leaves any named file unchanged and keeps a recovery copy.
+- **Recovery history** lists local snapshots from the ten most recently edited sessions, up to five per session, plus the old 2.1 autosave if present. After 1.2 seconds without edits, the app stores a compressed board under the user data folder. New blank boards do not overwrite recovery. Restoring opens an unsaved copy. Use Ctrl+S to keep it as a project. Embedded audio and images can make these snapshots large. Recovery stays on this computer after uninstall.
+- **Timeline** now has zoom buttons beside the playback clock. Hover over a clip or focus it with Tab for the name and duration. Press Enter to select it. Short clips prioritize the name over their thumbnail. The left toolbar fits the minimum display height.
+
+Choose **Big ideas** for a four-clip demonstration and click **Preview**. Escape returns to editing. **Edit this view** keeps the current camera.
 
 ## What's new in 2.0
 
@@ -74,7 +81,7 @@ Select a clip, open Camera and pan, zoom, roll, pitch or yaw to frame its starti
 ## Sound, files and export
 
 - Use Record for the default microphone and Stop recording to finish. The built-in audio tracks support unprotected WAV, MP3, AAC and M4A where supported by the runtime. Use PCM WAV if decoding fails.
-- Ctrl+S opens Save As. Open loads a project. The local recovery button restores the last autosave. Autosave is a single rolling copy, overwritten shortly after any edit. Save a named file before starting a different board. Projects embed used artwork and audio. Installed fonts remain external.
+- Ctrl+S opens Save As. Open loads a project. Recovery history opens a list of local snapshots. Save a named project for long-term storage. Projects embed used artwork and audio. Installed fonts remain external.
 - Space toggles playback, Escape exits preview, Ctrl+D duplicates, Delete removes, Ctrl+Z and Ctrl+Y undo and redo. The strip above the clips scrubs time. Timing readout is minutes, seconds and hundredths.
 - Export selects the frame size and frame rate. Changing the aspect ratio immediately changes the framing. Check the preview before rendering. MP4 uses H.264, with AAC included when audio is present. A temporary folder beside the destination keeps an incomplete render separate until encoding succeeds. Keep the app open and allow adequate disk space. Large collections, long projects and 4K export can require substantial memory. The editor mixes audio in memory.
 
@@ -84,7 +91,7 @@ Use Node 24 and npm. Install dependencies with npm ci, then run npm run build. R
 
 For Windows cross-packaging use Linux with bash, curl, gzip, unzip, zip, sha256sum, Python 3 and NSIS 3.11. Run npm run package from a clean source directory. The script verifies upstream archive hashes, creates a portable folder, and builds the installer, portable ZIP, source ZIP and checksum file under release. Run node gallery.cjs to regenerate the standalone character SVGs under build/Sketchbook. The wizard and application use the InkTrail pen icon. Packages are unsigned.
 
-The Linux integration scripts use Playwright, an isolated X display and a simulated microphone. Set ELECTRON to the Electron executable, provide Xvfb and run bash runtest.sh, bash runtest.sh verify-library.cjs or bash runtest.sh sample.cjs. The test launcher disables Electron sandboxing for the isolated test process only. Use a disposable test environment. Outputs go to the temporary directory. On Windows verify installation, launching without a network, local fonts, physical microphone capture, preview, save/reopen, 4K output and uninstall before distribution.
+Run node projects-test.cjs and node updates-test.cjs for offline storage and release checks. Run bash runtest.sh studio-test.cjs for project switching and recovery after restart. The release workflow uses a disposable Windows runner for a clean installation, upgrade from 2.1, editor smoke tests and uninstall. The Linux integration scripts use Playwright, an isolated X display and a simulated microphone. Set ELECTRON to the Electron executable, provide Xvfb and run bash runtest.sh, bash runtest.sh verify-library.cjs or bash runtest.sh sample.cjs. The test launcher disables Electron sandboxing for the isolated test process only. Use a disposable test environment. Outputs go to the temporary directory. On Windows verify installation, launching without a network, local fonts, physical microphone capture, preview, save/reopen, 4K output and uninstall before distribution.
 
 ## Credits
 

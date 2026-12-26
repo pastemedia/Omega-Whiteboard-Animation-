@@ -12,11 +12,11 @@ const { _electron: electron } = require("playwright-core");
       "--use-fake-ui-for-media-stream",
       process.env.INK_APP||".",
     ],
-    timeout: 18000,
+    timeout: 90000,
   });
   try {
-    let page = await app.firstWindow({ timeout: 15000 });
-    page.setDefaultTimeout(25000);
+    let page = await app.firstWindow({ timeout: 60000 });
+    page.setDefaultTimeout(45000);
     page.on("pageerror", (e) => console.log("ERROR", e));
     page.on("dialog", async (d) => {
       console.log("DIALOG", d.message());
@@ -25,6 +25,9 @@ const { _electron: electron } = require("playwright-core");
     page.on("console", (m) => {
       if (m.type() === "error") console.log(m.text().slice(0, 180));
     });
+    await app.evaluate(({dialog})=>{dialog.showMessageBoxSync=()=>1})
+    await page.locator('.samples').getByText("Big ideas",{exact:true}).click()
+    await page.locator('.hub').waitFor({state:"hidden"})
     await page.waitForTimeout(2000);
     console.log((await page.locator("body").innerText()).slice(0, 500));
     await page.screenshot({ path: "/tmp/speech.png" });

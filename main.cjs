@@ -7,7 +7,7 @@ const { DatabaseSync } = require("node:sqlite"),
 const root = __dirname,
   home = app.getPath("userData"),
   prefs = path.join(home, "library.json"),
-  recovery = path.join(home, "autosave.inktrail");
+  projects = require("./projects.cjs")(home, root, atomic);
 const db = new DatabaseSync(path.join(root, "dist/library.db"), {
   readOnly: true,
 });
@@ -51,7 +51,6 @@ handle("catalog", () => ({
     .prepare("select id,name,style,category from art order by rowid")
     .all(),
   prefs: fs.existsSync(prefs) ? JSON.parse(fs.readFileSync(prefs, "utf8")) : {},
-  recovery: fs.existsSync(recovery),
 }));
 handle("search", (q) => {
   let words = q.match(/[\p{L}\p{N}]+/gu)?.slice(0, 10);
@@ -73,22 +72,49 @@ function atomic(file, data) {
 handle("prefs", (p) => atomic(prefs, JSON.stringify(p)));
 const filters = [{ name: "InkTrail project", extensions: ["inktrail"] }];
 handle("save", async (data, name) => {
-  if (!name) return atomic(recovery, data);
   const { filePath } = await dialog.showSaveDialog(win, {
     defaultPath: name.replace(/[^\p{L}\p{N} _-]/gu, "_") + ".inktrail",
     filters,
   });
-  if (filePath) atomic(filePath, data);
+  if (filePath) {
+    atomic(filePath, data);
+    projects.remember(filePath);
+  }
   return !!filePath;
 });
-handle("open", async (recover) => {
-  if (recover) return fs.readFileSync(recovery);
+handle("projects", projects.list);
+handle("snapshot", projects.snapshot);
+handle("confirmChange", (name) =>
+  dialog.showMessageBoxSync(win, {
+    type: "question",
+    buttons: ["Save", "Discard", "Cancel"],
+    defaultId: 0,
+    cancelId: 2,
+    message: "Save changes to “" + name + "”?",
+    detail:
+      "Discard leaves your named file unchanged. A local recovery copy is kept.",
+  }),
+);
+let checkClose = false;
+handle("editorReady", () => {
+  checkClose = true;
+});
+handle("closeEditor", () => {
+  checkClose = false;
+  win.close();
+});
+handle("open", async (kind, id) => {
+  if (kind) return projects.read(kind, id);
   let r = await dialog.showOpenDialog(win, {
     filters: [
       { name: "InkTrail or Omega Motion", extensions: ["inktrail", "omotion"] },
     ],
   });
-  if (!r.canceled) return fs.readFileSync(r.filePaths[0]);
+  if (!r.canceled) {
+    const data = fs.readFileSync(r.filePaths[0]);
+    projects.remember(r.filePaths[0]);
+    return data;
+  }
 });
 function clean(j) {
   if (j === job) job = null;
@@ -234,6 +260,7 @@ app.whenReady().then(() => {
             proc.once("spawn", () => {
               proc.unref();
               resolve();
+              checkClose = false;
               app.quit();
             });
           }),
@@ -258,6 +285,12 @@ app.whenReady().then(() => {
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+  win.on("close", (e) => {
+    if (checkClose && !win.webContents.isCrashed()) {
+      e.preventDefault();
+      win.webContents.send("requestClose");
+    }
   });
   win.setMenu(null);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

@@ -20,6 +20,12 @@ import React, {
 import { createRoot } from "react-dom/client";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import {
+  House,
+  GraduationCap,
+  History,
+  Rocket,
+  BookOpen,
+  Lightbulb,
   MousePointer2,
   Hand,
   Pencil,
@@ -636,7 +642,11 @@ function App() {
     [prefs, F] = state({}),
     [preview, H] = state(null),
     [grid, G] = state(false),
-    [recover, R] = state(false),
+    [hub, Hub] = state("start"),
+    [library, List] = state({ recent: [], copies: [] }),
+    [lesson, Lesson] = state(-1),
+    [scale, Scale] = state(90),
+    [hint, Hint] = state(""),
     [modal, Z] = state(false),
     [progress, J] = state(null),
     [recording, W] = state(false),
@@ -664,9 +674,12 @@ function App() {
     cancel = ref(false),
     rec = ref(null),
     track = ref(null),
-    ready = ref(false),
+    baseline = ref(p),
+    sessionKey = ref(crypto.randomUUID()),
+    busy = ref(false),
+    lastCopy = ref(null),
     current = ref(p),
-    dirty = ref(false);
+    pendingAudio = ref(false);
   current.current = p;
   const items = p.items,
     index = items.findIndex((o) => o.id === sel),
@@ -683,7 +696,6 @@ function App() {
   function history(old = p) {
     past.current = [...past.current.slice(-59), old];
     future.current = [];
-    dirty.current = true;
   }
   function change(patch, remember = true) {
     if (remember) history();
@@ -779,62 +791,10 @@ function App() {
       h,
     };
   }
-  function demo(art) {
-    let title = create("Big ideas", {
-      ...textData("Big ideas", "Pen Script", 255),
-      x: -272,
-      y: -76,
-      color: ink,
-      weight: 1.22,
-      duration: 2.4,
-    });
-    let underline = create("Flourish", {
-      svg: '<svg viewBox="0 0 700 55"><path fill="none" stroke="#0aa793" stroke-width="12" d="M10 40Q289 -4 687 23M148 46Q364 24 507 33"/></svg>',
-      x: -274,
-      y: 68,
-      w: 700,
-      h: 55,
-      duration: 0.7,
-      pause: 0.2,
-      transition: 0,
-    });
-    let sub = create("Start small", {
-      ...textData("START SMALL. DREAM BIG.", "Pen Sans", 56),
-      x: -265,
-      y: 182,
-      color: "#39526b",
-      duration: 2,
-      transition: 0,
-    });
-    let rocket = create("Launch", {
-      svg: art,
-      x: 485,
-      y: -30,
-      w: 610,
-      h: 610,
-      duration: 3,
-      transition: 1,
-      cam: { ...home, x: 210, zoom: 112 },
-      keys: [{ f: 1, cam: home }],
-    });
-    let a = {
-      ...blank(),
-      name: "Big ideas",
-      items: [title, underline, sub, rocket],
-    };
-    P(a);
-    S(rocket.id);
-    V(home);
-    edit();
-    ready.current = true;
-    return a;
-  }
   effect(() => {
-    api.catalog().then(async (c) => {
+    api.catalog().then((c) => {
       C(c.rows);
       F(c.prefs);
-      R(c.recovery);
-      demo((await api.art(["inkLaunch"]))[0]);
     });
     window
       .queryLocalFonts?.()
@@ -848,75 +808,130 @@ function App() {
       BSize([e.contentRect.width, e.contentRect.height]),
     );
     resize.observe(holder.current);
-    let before = () => {
-      if (dirty.current) api.save(pack(current.current), null);
-    };
-    window.addEventListener("beforeunload", before);
     return () => {
       resize.disconnect();
-      window.removeEventListener("beforeunload", before);
+      r.canvas.remove();
     };
   }, []);
   effect(() => {
-    if (!ready.current || !dirty.current) return;
+    if (hub) api.projects().then(List);
+  }, [hub]);
+  async function snapshot(board) {
+    if (lastCopy.current === board) return;
+    await api.snapshot(pack(board), sessionKey.current, board.name);
+    if (current.current === board) lastCopy.current = board;
+  }
+  effect(() => {
+    if (p === baseline.current) return;
     Saved("Editing…");
-    let timer = setTimeout(
-      () =>
-        api.save(pack(p), null).then(() => {
-          Saved("Autosaved");
-          R(true);
-        }),
-      1200,
-    );
+    const timer = setTimeout(async () => {
+      try {
+        await snapshot(p);
+        if (current.current === p && p !== baseline.current)
+          Saved("Recovery saved");
+      } catch {
+        Saved("Recovery failed · Save now");
+      }
+    }, 1200);
     return () => clearTimeout(timer);
   }, [p]);
-  async function open(recover = false, omega = false) {
-    let data = await api.open(recover);
-    if (!data) return;
-    let next = await unpackProject(data, blank(), omega);
-    if (
-      ![1, 2].includes(next.version) ||
-      !Array.isArray(next.items) ||
-      ![24, 30, 60].includes(next.fps) ||
-      ![next.width, next.height].every(
-        (n) => Number.isInteger(n) && n >= 64 && n <= 4096,
-      )
-    )
-      throw Error("Invalid InkTrail project");
-    next.version = 2;
-    for (let item of next.items) {
-      if (item.video && !videos.has(item.id)) await loadVideo(item);
-      if (item.svg) parse(item.svg);
-      if (item.image) await loadImage(item.image);
-      if (item.motion && !Array.isArray(item.motion))
-        throw Error("Invalid object motion");
-      if (
-        ![item.x, item.y, item.w, item.h, item.duration].every(
-          Number.isFinite,
-        ) ||
-        !item.cam ||
-        !Array.isArray(item.keys)
-      )
-        throw Error("Damaged object");
+  async function save() {
+    if (!(await api.save(pack(p), p.name || "Untitled"))) return false;
+    baseline.current = p;
+    if (current.current === p) Saved("Project saved");
+    if (lesson >= 0) Lesson(4);
+    return true;
+  }
+  async function allow() {
+    if (recording || pendingAudio.current || progress !== null || speech) {
+      alert("Finish recording, captioning or exporting first.");
+      return false;
     }
-    for (let t of channels(next)) {
-      if (
-        !Number.isFinite(t.start + t.length + t.trim + t.volume) ||
-        t.length <= 0 ||
-        t.start < 0 ||
-        t.trim < 0
-      )
-        throw Error("Invalid audio clip");
-      await decode(t.src);
+    if (p === baseline.current) return true;
+    const answer = await api.confirmChange(p.name || "Untitled");
+    if (answer === 0) return await save();
+    if (answer !== 1) return false;
+    await snapshot(p);
+    return true;
+  }
+  async function guard(fn) {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      if ((await allow()) && current.current === p) await fn();
+    } finally {
+      busy.current = false;
     }
-    history();
+  }
+  useLayoutEffect(() => api.onClose(() => void guard(() => api.closeEditor())));
+  effect(() => {
+    api.editorReady();
+  }, []);
+  function replace(next, tour = false, unsaved = false) {
+    baseline.current = unsaved ? null : next;
+    sessionKey.current = crypto.randomUUID();
+    lastCopy.current = null;
+    past.current = [];
+    future.current = [];
     P(next);
+    Saved(unsaved ? "Recovered · Save as" : "");
     edit();
     S(next.items[0]?.id || "");
     V(next.items[0]?.cam || home);
+    T("Select");
+    A("Object");
+    M("Library");
+    Hub("");
+    Lesson(tour ? 0 : -1);
+    Hint("");
+    Scale(90);
+    if (track.current) track.current.scrollLeft = 0;
   }
-  async function save() {
-    if (await api.save(pack(p), p.name || "Untitled")) Saved("Project saved");
+  function fresh(tour = false) {
+    return guard(() => replace(blank(), tour));
+  }
+  function open(kind = "", id = "", omega = false) {
+    return guard(async () => {
+      let data = await api.open(kind, id);
+      if (!data) return;
+      let next = await unpackProject(data, blank(), omega);
+      if (
+        ![1, 2].includes(next.version) ||
+        !Array.isArray(next.items) ||
+        ![24, 30, 60].includes(next.fps) ||
+        ![next.width, next.height].every(
+          (n) => Number.isInteger(n) && n >= 64 && n <= 4096,
+        )
+      )
+        throw Error("Invalid InkTrail project");
+      next.version = 2;
+      for (let item of next.items) {
+        if (item.video && !videos.has(item.id)) await loadVideo(item);
+        if (item.svg) parse(item.svg);
+        if (item.image) await loadImage(item.image);
+        if (item.motion && !Array.isArray(item.motion))
+          throw Error("Invalid object motion");
+        if (
+          ![item.x, item.y, item.w, item.h, item.duration].every(
+            Number.isFinite,
+          ) ||
+          !item.cam ||
+          !Array.isArray(item.keys)
+        )
+          throw Error("Damaged object");
+      }
+      for (let t of channels(next)) {
+        if (
+          !Number.isFinite(t.start + t.length + t.trim + t.volume) ||
+          t.length <= 0 ||
+          t.start < 0 ||
+          t.trim < 0
+        )
+          throw Error("Invalid audio clip");
+        await decode(t.src);
+      }
+      if (current.current === p) replace(next, false, kind === "copy" || omega);
+    });
   }
   useLayoutEffect(() => {
     if (!stage.current || progress !== null) return;
@@ -984,6 +999,10 @@ function App() {
   }
   effect(() => {
     function key(e) {
+      if (hub) {
+        if (e.key === "Escape") Hub("");
+        return;
+      }
       if (about) {
         if (e.key === "Escape") setAbout(false);
         return;
@@ -1212,6 +1231,7 @@ function App() {
   async function record() {
     if (rec.current) {
       rec.current.stop();
+      pendingAudio.current = true;
       rec.current = null;
       W(false);
       Y(false);
@@ -1224,7 +1244,12 @@ function App() {
     r.ondataavailable = (e) => chunks.push(e.data);
     r.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
-      importAudio(new Blob(chunks, { type: r.mimeType }), "voice", start);
+      pendingAudio.current = true;
+      importAudio(
+        new Blob(chunks, { type: r.mimeType }),
+        "voice",
+        start,
+      ).finally(() => (pendingAudio.current = false));
     };
     r.start();
     W(true);
@@ -1317,7 +1342,7 @@ function App() {
     });
   return (
     <main>
-      <header>
+      <header inert={!!hub}>
         <button
           className="brand"
           title="About InkTrail and updates"
@@ -1327,34 +1352,32 @@ function App() {
           InkTrail <small>{info?.ready ? "Update" : "About"}</small>
         </button>
         <B
-          icon={FilePlus2}
-          title="New board"
+          icon={House}
+          title="Project home"
           onClick={() => {
-            history();
-            P(blank());
             edit();
-            V(home);
-            S("");
-            M("Library");
-            A("Object");
-            T("Select");
+            Hub("start");
           }}
         />
+        <B icon={FilePlus2} title="New board" onClick={() => fresh()}>
+          New
+        </B>
         <B icon={FolderOpen} title="Open project" onClick={() => open()} />
         <B
           title="Import Omega Motion timeline"
-          onClick={() => open(false, true)}
+          onClick={() => open("", "", true)}
         >
           Import Motion
         </B>
         <B icon={Save} title="Save as (Ctrl+S)" onClick={save} />
-        {recover && (
-          <B
-            title="Recover last autosave"
-            icon={RotateCcw}
-            onClick={() => open(true)}
-          />
-        )}
+        <B
+          icon={History}
+          title="Recovery history"
+          onClick={() => {
+            edit();
+            Hub("history");
+          }}
+        />
         <em />
         <B
           icon={Undo2}
@@ -1401,7 +1424,7 @@ function App() {
           Export
         </B>
       </header>
-      <section>
+      <section inert={!!hub}>
         <nav>
           {[
             ["Select", MousePointer2],
@@ -2371,7 +2394,35 @@ function App() {
           </div>
         </aside>
       </section>
-      <footer>
+      <footer inert={!!hub}>
+        {lesson >= 0 && (
+          <div className="lesson">
+            <GraduationCap size={20} />
+            <b>{lesson + 1} / 5</b>
+            <span>
+              {
+                [
+                  "Choose Text on the left. Replace ‘Your text’ in the right panel with your title.",
+                  "Open Library, search for ‘teacher’ and click a drawing. Drag it below your title.",
+                  "Choose Camera, change Pitch and click Set camera. Choose Preview above to watch.",
+                  "Press Ctrl+S to save your project. You can reopen it from Project home.",
+                  "Choose Export and Save MP4 to share your animation.",
+                ][lesson]
+              }
+            </span>
+            <button disabled={!lesson} onClick={() => Lesson(lesson - 1)}>
+              Back
+            </button>
+            {lesson < 4 && (
+              <button className="primary" onClick={() => Lesson(lesson + 1)}>
+                Next
+              </button>
+            )}
+            <button onClick={() => Lesson(-1)}>
+              {lesson === 4 ? "Finish" : "End tour"}
+            </button>
+          </div>
+        )}
         <div className="transport">
           <B
             title="Move selected clip to a new track"
@@ -2404,7 +2455,19 @@ function App() {
           <code>
             {timecode(cursor)} <small>/ {timecode(total)}</small>
           </code>
-          <span />
+          <span className="clipHint">{hint}</span>
+          <B
+            title="Zoom timeline out"
+            icon={Minus}
+            disabled={scale <= 45}
+            onClick={() => Scale(scale / 2)}
+          />
+          <B
+            title="Zoom timeline in"
+            icon={Plus}
+            disabled={scale >= 720}
+            onClick={() => Scale(scale * 2)}
+          />
           <B
             icon={Mic}
             active={recording}
@@ -2422,7 +2485,7 @@ function App() {
         <div className="timeline">
           <div
             className="tracks"
-            style={{ minWidth: Math.max(1, total) * 66 }}
+            style={{ minWidth: Math.max(1, total) * scale }}
             ref={track}
           >
             <input
@@ -2478,6 +2541,24 @@ function App() {
                             width:
                               ((plan[i].end - plan[i].start) * 100) / total +
                               "%",
+                          }}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={a.name + " · " + a.duration + " seconds"}
+                          onMouseEnter={() =>
+                            Hint(a.name + " · " + a.duration + "s")
+                          }
+                          onMouseLeave={() => Hint("")}
+                          onFocus={() =>
+                            Hint(a.name + " · " + a.duration + "s")
+                          }
+                          onBlur={() => Hint("")}
+                          onKeyDown={(e) => {
+                            if (["Enter", " "].includes(e.key)) {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              choose(a);
+                            }
                           }}
                           draggable
                           onDragStart={(e) =>
@@ -2589,6 +2670,106 @@ function App() {
           add={insert}
         />
       )}
+      {hub && (
+        <div className="modal">
+          <div className="hub" role="dialog" aria-label="Project home">
+            <div className="row">
+              <img src="./mark.svg" alt="" />
+              <b>InkTrail Studio</b>
+              <small>2.2</small>
+              <button
+                className="leave"
+                title="Return to editor"
+                onClick={() => Hub("")}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <h1>
+              {hub === "start"
+                ? "What will you draw today?"
+                : "Recovery history"}
+            </h1>
+            {hub === "start" ? (
+              <>
+                <div className="row actions">
+                  <B cls="primary" icon={FilePlus2} onClick={() => fresh()}>
+                    New project
+                  </B>
+                  <B icon={FolderOpen} onClick={() => open()}>
+                    Open file
+                  </B>
+                  <B icon={GraduationCap} onClick={() => fresh(true)}>
+                    Guided tutorial
+                  </B>
+                  <B icon={History} onClick={() => Hub("history")}>
+                    Recovery ({library.copies.length})
+                  </B>
+                </div>
+                <h2>Templates</h2>
+                <div className="samples">
+                  {[
+                    [Lightbulb, "Big-Ideas", "Big ideas", "Handwritten titles"],
+                    [
+                      BookOpen,
+                      "Classroom",
+                      "Classroom",
+                      "Teaching with illustrations",
+                    ],
+                    [Rocket, "Lift-off", "Lift-off", "Motion and camera paths"],
+                  ].map(([Icon, id, name, desc]) => (
+                    <button key={id} onClick={() => open("template", id)}>
+                      <Icon size={27} />
+                      <strong>{name}</strong>
+                      <small>{desc}</small>
+                    </button>
+                  ))}
+                </div>
+                <h2>Recent projects</h2>
+                {!library.recent.length && (
+                  <p>
+                    Projects you save or open on this computer will appear here.
+                  </p>
+                )}
+                {library.recent.map((r) => (
+                  <button
+                    className="entry"
+                    key={r.file}
+                    title={r.file}
+                    onClick={() => open("recent", r.file)}
+                  >
+                    {r.name}
+                    <small>{r.file}</small>
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                <div className="row">
+                  <button onClick={() => Hub("start")}>← Project home</button>
+                  <p>
+                    Up to five versions per session. Restore a copy and use Save
+                    as to keep it.
+                  </p>
+                </div>
+                {!library.copies.length && (
+                  <p>No recovery copies yet. Edit your board to create one.</p>
+                )}
+                {library.copies.map((c) => (
+                  <button
+                    className="entry"
+                    key={c.id}
+                    onClick={() => open("copy", c.id)}
+                  >
+                    {c.name}
+                    <small>{new Date(c.time).toLocaleString()}</small>
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      )}
       {about && info && (
         <div className="modal">
           <section
@@ -2630,7 +2811,9 @@ function App() {
                 className="primary"
                 disabled={info.busy || (info.ready && recording)}
                 onClick={() =>
-                  info.ready ? api.installUpdate() : api.checkUpdates()
+                  info.ready
+                    ? guard(() => api.installUpdate())
+                    : api.checkUpdates()
                 }
               >
                 {info.ready ? "Run Windows Setup" : "Check for updates"}

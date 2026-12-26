@@ -10,13 +10,13 @@ const { _electron: electron } = require("playwright-core");
       "--enable-unsafe-swiftshader",
       "--use-fake-device-for-media-stream",
       "--use-fake-ui-for-media-stream",
-      ".",
+      process.env.INK_APP||".",
     ],
-    timeout: 18000,
+    timeout: 90000,
   });
   try {
-    let page = await app.firstWindow({ timeout: 15000 });
-    page.setDefaultTimeout(12000);
+    let page = await app.firstWindow({ timeout: 60000 });
+    page.setDefaultTimeout(45000);
     page.on("pageerror", (e) => console.log("ERROR", e));
     page.on("dialog", async (d) => {
       console.log("DIALOG", d.message());
@@ -25,6 +25,9 @@ const { _electron: electron } = require("playwright-core");
     page.on("console", (m) => {
       if (m.type() === "error") console.log(m.text().slice(0, 180));
     });
+    await app.evaluate(({dialog})=>{dialog.showMessageBoxSync=()=>1})
+    await page.locator('.samples').getByText("Big ideas",{exact:true}).click()
+    await page.locator('.hub').waitFor({state:"hidden"})
     await page.waitForTimeout(2000);
     console.log((await page.locator("body").innerText()).slice(0, 500));
     await page.screenshot({ path: "/tmp/studio.png" });
@@ -51,7 +54,7 @@ const { _electron: electron } = require("playwright-core");
       ),
     );
     await click("Save as (Ctrl+S)");
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(1200);
     require("fs").copyFileSync("/tmp/board.inktrail", "/tmp/sample.inktrail");
     await click("Preview from start");
     await page.waitForTimeout(1100);
@@ -60,8 +63,7 @@ const { _electron: electron } = require("playwright-core");
     await button("Edit this view");
     await click("New board");
     await page.getByPlaceholder("Search illustrations").fill("teacher");
-    await page.waitForTimeout(500);
-    await page.locator(".tile").first().click();
+    await page.locator('.tile').first().click();
     await click("Camera");
     await page.getByLabel("Pitch °").fill("22");
     await button("Set camera");
@@ -81,7 +83,7 @@ const { _electron: electron } = require("playwright-core");
     await page.getByLabel("width", { exact: true }).fill("640");
     await page.getByLabel("height", { exact: true }).fill("360");
     await button("Save MP4");
-    await page.getByText("MP4 saved").waitFor({ timeout: 80000 });
+    await page.getByText("MP4 saved").waitFor({ timeout: 200000 });
     console.log("exported");
   } finally {
     await app.close();

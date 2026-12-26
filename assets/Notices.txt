@@ -1,4 +1,4 @@
-InkTrail Studio 2.1.0
+InkTrail Studio 2.2.0
 
 Illustrations
 ink*, actor-*, face-*, scene-*     Original InkTrail sketches

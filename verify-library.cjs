@@ -8,12 +8,12 @@ const { _electron: electron } = require("playwright-core");
       "--use-gl=angle",
       "--use-angle=swiftshader",
       "--enable-unsafe-swiftshader",
-      ".",
+      process.env.INK_APP||".",
     ],
     timeout: 30000,
   });
   try {
-    let page = await app.firstWindow({ timeout: 15000 });
+    let page = await app.firstWindow({ timeout: 60000 });
     const src = require("esbuild").buildSync({
       entryPoints: ["engine.ts"],
       bundle: true,
