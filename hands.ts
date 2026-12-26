@@ -11,7 +11,16 @@ const profiles = {
   "Older woman": [0.99, 0.96, "fine"],
   "Older man": [1.06, 1.08, "lined"],
 };
-export const handTypes = ["Classic", ...Object.keys(profiles)];
+const sprite = new Image();
+sprite.src = "./markers.png";
+export const handTypes = [
+  "Classic",
+  ...Object.keys(profiles),
+  "Photo 1",
+  "Photo 2",
+  "Photo 3",
+  "Photo 4",
+];
 export const tones = [
   "#fff0dd",
   "#ffdfc6",
@@ -58,7 +67,40 @@ export function drawHand(ctx, x, y, project, size) {
   ctx.translate(x, y);
   let scale = (size * handSize) / 100;
   ctx.scale(side === "Left" ? -scale : scale, scale);
-  if (profile === "Classic") {
+  ctx.rotate(project.wrist || 0);
+  const lift = project.liftAmount || 0;
+  ctx.scale(1 + lift * 0.05, 1 + lift * 0.05);
+  if (project.erasing) {
+    ctx.fillStyle = "#455366";
+    ctx.fillRect(-28, -16, 78, 38);
+    ctx.fillStyle = "#ffd180";
+    ctx.fillRect(-28, -16, 78, 28);
+    ctx.translate(12, 0);
+  }
+  if (profile.startsWith("Photo") && sprite.naturalWidth) {
+    const n = Number(profile.slice(-1)) - 1;
+    const [nx, ny] = [
+      [37, 238],
+      [9, 250],
+      [30, 222],
+      [11, 224],
+    ][n] || [0, 0];
+    const k = 0.55;
+    ctx.drawImage(
+      sprite,
+      (n % 2) * 627,
+      Math.floor(n / 2) * 627,
+      627,
+      627,
+      -nx * k,
+      -ny * k,
+      627 * k,
+      627 * k,
+    );
+    ctx.restore();
+    return;
+  }
+  if (profile === "Classic" && tool !== "Chalk") {
     classic(ctx, 0, 0, tool, skin, 1);
     ctx.restore();
     return;
@@ -98,7 +140,10 @@ export function drawHand(ctx, x, y, project, size) {
   mark("M69 26Q44 29 32 15Q24 2 38 -3L73 -2", skin);
   ctx.save();
   ctx.rotate(-0.38);
-  if (tool === "Pencil") {
+  if (tool === "Chalk") {
+    mark("M0 -4Q-2 0 0 5L94 7Q99 0 94 -7Z", "#f9f4df", 1.4, "#a49578");
+    mark("M2 3L91 5", "", 2, "#d4c8a8");
+  } else if (tool === "Pencil") {
     mark("M0 0L18 -5H151V5H18Z", "#ffca50");
     mark("M0 0L18 -5V5Z", "#f1ce9e");
     mark("M0 0L6 -2V2Z", "#222536", 0);
@@ -117,6 +162,8 @@ export function drawHand(ctx, x, y, project, size) {
     mark("M25 -3H87", "", 1.5, "#9ee3cb");
   }
   ctx.restore();
+  ctx.save();
+  ctx.translate(0, (project.grip || 0) * 1.5);
   // Index curls over pen, thumb presses into the grip.
   mark(
     round
@@ -139,6 +186,7 @@ export function drawHand(ctx, x, y, project, size) {
   );
   mark("M50 2q3 4 0 9M56 3q3 4 0 7M69 -16l-5 6M75 -12l-5 6", "", 1, edge);
   mark("M36 17Q51 17 55 21Q72 37 92 38Q67 42 53 26Z", shadow, 0);
+  ctx.restore();
   if (shape === "slender" || shape === "fine")
     mark("M28 5q5 -3 11 -2", "", 1.6, "#ffffff90");
   if (profile === "Teen") mark("M92 12l1 1m6 4l1 1m-7 1l1 1", "", 1.8, edge);

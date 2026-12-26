@@ -51,8 +51,8 @@ const mouth = [
   "M-8 12Q2 20 10 9",
   "M-7 17Q-4 12 7 14",
 ];
-function face(i, m) {
-  const [, , coat, skin, hair] = cast[i];
+function face(i, m, cfg = {}) {
+  const [, , coat, skin, hair] = cfg.palette || cast[i];
   let back = [
     dot(13, -29, 15, hair) + path("M6 -34q9 -5 15 4", "none", 1.6),
     path(
@@ -82,7 +82,7 @@ function face(i, m) {
     "",
     dot(-22, -17, 13, hair) + dot(22, -17, 13, hair),
     "",
-  ][i];
+  ][cfg.haircut ?? i];
   let s =
     back +
     dot(-23, 4, 6, skin) +
@@ -123,7 +123,7 @@ function face(i, m) {
     ) +
       path("M-25 -1Q-38 -36 0 -36Q35 -35 25 0L0 -12Z", coat) +
       path("M-25 -8Q-4 -15 11 -33M-24 -16L-3 -31M10 -23L25 -11"),
-  ][i];
+  ][cfg.haircut ?? i];
   for (const k of [-1, 1]) {
     let brow =
       m === 2
@@ -150,11 +150,21 @@ function face(i, m) {
   s +=
     path("M0 3l-2 5h4", "none", 1.6) +
     at(
-      path(mouth[m], m === 5 ? paper : m === 3 ? black : "none", 2.2),
+      cfg.open
+        ? path(
+            "M-7 12Q0 10 7 12Q5 " +
+              (14 + cfg.open) +
+              " -5 " +
+              (14 + cfg.open) +
+              "Z",
+            black,
+            1.5,
+          )
+        : path(mouth[m], m === 5 ? paper : m === 3 ? black : "none", 2.2),
       0,
       i === 5 ? 2 : 0,
     );
-  if (i === 6 || i === 7)
+  if (i === 6 || i === 7 || cfg.age === "Senior")
     s +=
       dot(-11, 2, 8, "none", 1.9) +
       dot(11, 2, 8, "none", 1.9) +
@@ -163,6 +173,8 @@ function face(i, m) {
         "none",
         1.6,
       );
+  if (cfg.age === "Senior")
+    s += path("M-20 11l-4 3M20 11l4 3M-12 13l-3 5M12 13l3 5", "none", 1.4);
   if (m === 1) s += path("M-15 9q-8 10 0 10q7 0 0 -10Z", sky, 1.4);
   return s;
 }
@@ -259,28 +271,54 @@ const moves = {
   Teaching: [0, hip, [55, 58, 72, 40], "teacher pointer lesson classroom"],
   Drinking: [7, rest, [45, 60, 17, 53], "tea coffee cup break"],
 };
-function person(i, action) {
+Object.assign(moves, {
+  Talking: [0, hip, [42, 70, 63, 42], "speech conversation"],
+  Sitting: [0, desk, [42, 76, 20, 96], "chair rest"],
+  Presenting: [0, rest, [45, 62, 67, 53], "explain lecture"],
+  Listening: [6, rest, [48, 48, 29, 6], "sound hear"],
+  Dancing: [5, up, [51, 52, 75, 72], "music dance"],
+  Praying: [7, [-38, 74, -6, 51], [38, 74, 6, 51], "greeting namaste"],
+  Waiting: [4, rest, [36, 70, 36, 100], "queue"],
+  Greeting: [0, [-43, 48, -56, 12], [41, 68, 24, 84], "hello"],
+  Exercise: [0, [-49, 44, -78, 44], [49, 44, 78, 44], "fitness"],
+  Meditating: [7, [-40, 70, -65, 61], [40, 70, 65, 61], "relax"],
+  Balancing: [6, [-46, 50, -72, 32], [46, 50, 72, 32], "balance"],
+  Clapping: [5, [-37, 68, -7, 57], [37, 68, 7, 57], "applause"],
+  Carrying: [0, [-44, 74, -32, 76], [44, 74, 32, 76], "parcel box"],
+  Writing: [6, desk, [45, 69, 9, 85], "letter notes"],
+});
+function person(i, action, cfg = {}) {
   let [m, left, right] = moves[action],
-    [, , coat, skin] = cast[i],
-    child = i === 2 || i === 3;
+    [, , coat, skin] = cfg.palette || cast[i],
+    child = cfg.age ? cfg.age === "Child" : i === 2 || i === 3;
+  m = cfg.mood ?? m;
+  const stride = cfg.stride ?? 1;
   const run = action === "Running",
     walk = action === "Walking";
-  let s = "";
+  let s =
+    action === "Sitting"
+      ? box(-38, 55, 75, 64, sky) +
+        path("M-33 119v62M32 119v62M-43 119H43", "none", 5)
+      : "";
   for (let k of [-1, 1]) {
     let knee = run
       ? k < 0
         ? [-22, 145]
         : [52, 113]
       : walk
-        ? [k * 28, 136]
+        ? [k * (14 + 14 * stride), 136 - Math.max(0, k * stride) * 8]
         : [k * 14, 138];
     let foot = run
       ? k < 0
         ? [-66, 131]
         : [41, 160]
       : walk
-        ? [k * 40, k < 0 ? 161 : 172]
+        ? [k * (16 + 24 * stride), 172 - 14 * Math.max(0, -k * stride)]
         : [k * 17, 172];
+    if (action === "Sitting") {
+      knee = [k * 29, 115];
+      foot = [k * 29, 165];
+    }
     s +=
       limb([k * 12, 97], knee, foot, 12, 8, slate) +
       at(
@@ -303,9 +341,17 @@ function person(i, action) {
     path("M-13 33L0 57L13 33M0 57V99M7 64H20V77H7Z"),
     path("M-17 35Q0 71 17 35M0 54V98") + dot(0, 65, 2) + dot(0, 77, 2),
     path("M-15 33L-3 51L-9 89L0 96L9 89L3 51L15 33", rose),
-  ][i];
+  ][cfg.outfit ?? i];
+  if (cfg.wrap)
+    s +=
+      path("M-21 36L27 79L26 96L-26 49Z", cfg.wrap) +
+      path("M-23 40L26 84M-22 47L25 91", "none", 1.4) +
+      path("M-26 98H26L32 145H-32Z", coat) +
+      path(
+        "M-29 131H29M-31 140H31M-23 136l5 -5 5 5 5 -5 5 5 5 -5 5 5 5 -5 5 5",
+      );
   s += at(
-    face(i, m),
+    face(i, m, cfg),
     0,
     0,
     child ? 1.1 : 1,
@@ -315,6 +361,11 @@ function person(i, action) {
     [-1, left],
     [1, right],
   ]) {
+    if (walk) {
+      x = k * 43 + stride * 16;
+      y = 73 - k * stride * 18;
+    }
+    if (action === "Talking" && k > 0) y += stride * 11;
     s +=
       action === "Thinking" && k === 1
         ? path("M19 54L28 73Q32 81 40 75Q47 69 37 56L18 26L7 33L21 55", coat)
@@ -342,6 +393,9 @@ function person(i, action) {
   }
   s +=
     {
+      Carrying:
+        box(-32, 48, 64, 38, "#f8d3a3") + path("M-8 48v18H8V48M-30 79h20"),
+      Writing: box(-30, 87, 63, 17, paper) + path("M8 89L26 53M-20 96h23"),
       Waving: path("M75 4q9 7 6 18M81 -4q14 9 11 22"),
       Celebrating: path(
         "M-71 41l-10 6M-53 54l-3 11M-39 -19l-6 -8M40 -15l4 -9M72 38l10 3M60 49l4 9",
@@ -664,7 +718,7 @@ module.exports = function (add) {
       "scene " + tags,
       art(body, "0 0 600 340"),
     );
-  for (const [action] of Object.entries(moves)) {
+  for (const [action] of Object.entries(moves).slice(0, 22)) {
     for (const [i, [name, tags]] of cast.entries()) {
       const cat =
         Object.keys(moves).indexOf(action) < 12
@@ -703,4 +757,67 @@ module.exports = function (add) {
         art(face(i, m), "-48 -49 96 100"),
       );
     }
+};
+const actions = Object.keys(moves);
+function profile(n) {
+  const i = n % 8,
+    j = Math.floor(n / 8);
+  return {
+    base: i,
+    haircut: (i + j * 3) % 8,
+    outfit: (i + j) % 8,
+    age: i === 2 || i === 3 ? "Child" : i > 5 ? "Senior" : "Adult",
+    skin: [
+      "#ffdfbd",
+      "#975633",
+      "#be7b54",
+      "#edb383",
+      "#76462e",
+      "#e99466",
+      "#c78049",
+    ][(n + j) % 7],
+    shirt: [mint, rose, sky, lav, gold, "#c4e89f", "#ef99b4"][(n * 3 + j) % 7],
+    hair:
+      i > 5 ? "#e0dfdf" : ["#283344", "#5c3930", "#342342", "#76452a"][j % 4],
+    traditional: j === 5,
+    name: cast[i][0] + " " + (j + 1),
+  };
+}
+function character(
+  c,
+  action = "Standing",
+  stride = 1,
+  open = 0,
+  portrait = false,
+) {
+  const i = c.base,
+    cfg = {
+      ...c,
+      stride,
+      open,
+      palette: ["", "", c.shirt, c.skin, c.hair],
+      wrap: c.traditional ? "#e97968" : null,
+    };
+  if (portrait) return art(face(i, c.mood, cfg), "-52 -53 104 110");
+  const body = person(i, action, cfg);
+  return art(body, "-110 -55 230 252");
+}
+module.exports.rig = { character, actions, moods, profile, cast };
+module.exports.modules = {
+  art,
+  at,
+  path,
+  dot,
+  box,
+  field,
+  room,
+  tree,
+  plant,
+  clock,
+  windowArt,
+  shelf,
+  board,
+  books,
+  deskArt,
+  stall,
 };

@@ -133,6 +133,7 @@ for (const [name, meta] of Object.entries(icons)) {
     .replace('stroke-width="2"', 'stroke-width="1.45"');
   add("t-" + name, name, meta.category, "Outline", meta.tags.join(" "), svg);
 }
+require("./collections.cjs")(add);
 db.exec("commit;vacuum");
 console.log(
   db.prepare("select style,count(*) as total from art group by style").all(),

@@ -954,3 +954,146 @@ header > small {
 .hub .row > :is(b, img, small) {
   flex: none;
 }
+.kit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+  min-width: 0;
+}
+.kit > * {
+  flex-shrink: 0;
+}
+.kit button,
+.kit .file,
+.layer button {
+  background: #303541;
+}
+.kit button:hover,
+.layer button:hover {
+  background: #3a4852;
+}
+.kit .primary {
+  background: var(--mint);
+  color: #112727;
+}
+.kit button.active {
+  background: #22534e;
+}
+.kit .portrait {
+  height: 160px;
+  background: #fff;
+  border-radius: 10px;
+  padding: 5px;
+}
+.kit textarea {
+  resize: vertical;
+}
+.kit .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.studioHost:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+.layer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, 26px);
+  gap: 3px;
+}
+.layer button {
+  padding: 5px;
+}
+.layer button:first-child {
+  display: block;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sceneRow button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  text-align: left;
+}
+.sceneRow .mini {
+  width: 54px;
+  overflow: hidden;
+}
+.pathGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(170px, 1fr);
+  gap: 18px;
+  margin: 14px 0;
+}
+.pathStage {
+  display: grid;
+  place-items: center;
+  background: #16181e;
+  border-radius: 9px;
+  overflow: hidden;
+  height: 355px;
+  container-type: size;
+}
+.pathStage svg {
+  background: white;
+  max-width: 100cqw;
+  max-height: 100cqh;
+  width: auto;
+  height: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+.pathStage svg path:hover {
+  stroke: #00a889;
+}
+.trimWave {
+  display: block;
+  width: 100%;
+  height: 60px;
+  touch-action: none;
+  cursor: crosshair;
+  background: #10181f;
+  border-radius: 5px;
+}
+.hub .projectShot {
+  width: 85px;
+  height: 46px;
+  object-fit: contain;
+}
+nav {
+  padding: 3px;
+  container-type: size;
+  flex-shrink: 0;
+}
+nav button {
+  min-height: 24px;
+}
+@container (max-height: 470px) {
+  nav button {
+    font-size: 10px;
+    gap: 0;
+  }
+  nav svg {
+    height: 15px;
+  }
+}
+@container (max-height: 385px) {
+  nav button {
+    font-size: 9px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 3px;
+  }
+  nav svg {
+    width: 13px;
+  }
+}
+.guides {
+  pointer-events: none;
+}
+.kit .primary:hover {
+  background: #98ffdb;
+}

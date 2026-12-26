@@ -17,7 +17,12 @@ if [ ! -e "$app/ffmpeg.exe" ]; then
 fi
 npm run build
 node brand.mjs
-cp -r dist *.inktrail projects.cjs assets package.json main.cjs preload.cjs updates.cjs trace-worker.cjs "$app"
+python3 ai/download.py
+mkdir -p build/windows-ai
+cp ai/package*.json build/windows-ai/
+npm ci --prefix build/windows-ai --os=win32 --cpu=x64 --ignore-scripts --no-fund --no-audit
+python3 ai/bundle.py
+cp -r dist *.inktrail projects.cjs offline.cjs assets package.json main.cjs preload.cjs updates.cjs trace-worker.cjs "$app"
 mkdir -p "$app/node_modules"
 cp -r node_modules/@visioncortex node_modules/fflate "$app/node_modules/"
 for name in @tabler/icons react react-dom scheduler svgpath lucide-react three fflate; do
@@ -33,11 +38,11 @@ with open('build/remove.nsh','w') as f:
  for p in sorted(base.rglob('*'),reverse=True):
   print(('RMDir' if p.is_dir() else 'Delete')+' "$INSTDIR\\'+str(p.relative_to(base)).replace('/','\\')+'"',file=f)
 PY
-(cd build && zip -q -1 -r ../release/InkTrail-2.2.0-Portable-x64.zip InkTrail) &
+(cd build && zip -q -1 -r ../release/InkTrail-3.0.0-Portable-x64.zip InkTrail) &
 portable=$!
 makensis -V2 setup.nsi
 wait "$portable"
-zip -q release/InkTrail-2.2.0-Source.zip *.ps1 *.mjs *.cjs *.ts *.tsx *.sh *.nsi *.html *.css *.json *.md *.inktrail assets/*
+zip -q release/InkTrail-3.0.0-Source.zip *.ps1 *.mjs *.cjs *.ts *.tsx *.sh *.nsi *.html *.css *.json *.md *.inktrail assets/* ai/*.json ai/*.cjs ai/*.py ai/*.ps1
 node gallery.cjs
-(cd build/Sketchbook && zip -qr ../../release/InkTrail-2.2.0-Sketchbook.zip .)
-(cd release && sha256sum InkTrail-2.2.0-*.zip InkTrail-2.2.0-*.exe >SHA256SUMS-2.2.0.txt)
+(cd build/Sketchbook && zip -qr ../../release/InkTrail-3.0.0-Sketchbook.zip .)
+(cd release && sha256sum InkTrail-3.0.0-*.zip InkTrail-3.0.0-*.exe >SHA256SUMS-3.0.0.txt)

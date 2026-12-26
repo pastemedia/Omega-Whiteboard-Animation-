@@ -1,3 +1,13 @@
+import { Cast, StrokeEditor, Local, WaveEdit } from "./atelier";
+import {
+  Users,
+  PanelsTopLeft,
+  Sparkles,
+  Eye,
+  EyeOff,
+  Lock,
+  Unlock,
+} from "lucide-react";
 import { TracePanel } from "./trace";
 import { channels } from "./audio";
 import { recognize, saveSRT, parseSRT } from "./speech";
@@ -463,7 +473,12 @@ function HandPanel({ p, change }) {
     <div className="handPanel">
       <h2>Drawing hand</h2>
       <canvas ref={canvas} width="500" height="290" />
-      {field("hand", "Tool", ["Marker", "Pen", "Pencil", "Hidden"], "Marker")}
+      {field(
+        "hand",
+        "Tool",
+        ["Marker", "Pen", "Pencil", "Chalk", "Hidden"],
+        "Marker",
+      )}
       {field("profile", "Hand type", handTypes, "Classic")}
       <div className="fields">
         {field("side", "Writing side", ["Right", "Left"], "Right")}
@@ -475,6 +490,12 @@ function HandPanel({ p, change }) {
           set={(handSize) => change({ handSize })}
         />
       </div>
+      {p.profile?.startsWith("Photo") && (
+        <p>
+          Studio cutouts use a fixed marker and skin tone. Pick an illustrated
+          hand for other tools and colors.
+        </p>
+      )}
       <h3>Skin tone</h3>
       <div className="tones">
         {tones.map((s, i) => (
@@ -620,6 +641,12 @@ function Curve({ o, patch }) {
   );
 }
 function App() {
+  const [paths, Paths] = state(false),
+    [multi, Multi] = state([]),
+    [guides, Guides] = state([]),
+    [sticky, Sticky] = state(true),
+    [clipcam, ClipCam] = state(null),
+    [batchLabel, BatchLabel] = state("");
   const [about, setAbout] = state(false),
     [info, setInfo] = state<any>(null);
   effect(() => {
@@ -693,6 +720,43 @@ function App() {
     ),
     cam = time == null ? view : cameraAt(items, time),
     cursor = time ?? plan[index]?.start ?? 0;
+  const selected = items.filter(
+    (a) =>
+      a.id === sel || multi.includes(a.id) || (o?.group && a.group === o.group),
+  );
+  const layers = [...items].sort(
+    (a, b) =>
+      (b.depth ?? b.lane ?? 0) - (a.depth ?? a.lane ?? 0) ||
+      items.indexOf(b) - items.indexOf(a),
+  );
+  const scenes = [...new Set(items.map((a) => a.scene || "Scene 1"))];
+  function applySelection(data) {
+    change({
+      items: items.map((a) => (selected.includes(a) ? { ...a, ...data } : a)),
+    });
+  }
+  function moveLayer(a, d) {
+    const reordered = layers.slice(),
+      j = layers.indexOf(a);
+    reordered.splice(j, 1);
+    reordered.splice(Math.max(0, j + d), 0, a);
+    change({
+      items: items.map((x) => ({
+        ...x,
+        depth: items.length - reordered.indexOf(x),
+      })),
+    });
+  }
+  function sceneOrder(i, d) {
+    let order = scenes.slice();
+    order.splice(i, 1);
+    order.splice(i + d, 0, scenes[i]);
+    change({
+      items: order.flatMap((n) =>
+        items.filter((a) => (a.scene || "Scene 1") === n),
+      ),
+    });
+  }
   function history(old = p) {
     past.current = [...past.current.slice(-59), old];
     future.current = [];
@@ -722,19 +786,31 @@ function App() {
       remember,
     );
   }
-  function choose(item) {
+  function choose(item, extend = false) {
+    Multi(
+      extend
+        ? [...new Set([...multi, sel].filter((i) => i && i !== item.id))]
+        : [],
+    );
     edit();
     S(item.id);
     A("Object");
     T("Select");
   }
   function add(item) {
-    change({ items: [...items, item] });
+    if (o?.scene && !item.scene) item.scene = o.scene;
+    const next = items.slice();
+    const at = item.scene
+      ? items.findLastIndex((a) => a.scene === item.scene)
+      : -1;
+    next.splice(at >= 0 ? at + 1 : next.length, 0, item);
+    change({ items: next });
     choose(item);
   }
   function remove() {
     if (o) {
-      change({ items: items.filter((v) => v !== o) });
+      change({ items: items.filter((v) => !selected.includes(v) || v.locked) });
+      Multi([]);
       S("");
       edit();
     }
@@ -836,7 +912,20 @@ function App() {
     return () => clearTimeout(timer);
   }, [p]);
   async function save() {
-    if (!(await api.save(pack(p), p.name || "Untitled"))) return false;
+    const preview = document.createElement("canvas");
+    preview.width = 180;
+    preview.height = Math.round((180 * p.height) / p.width);
+    preview
+      .getContext("2d")
+      .drawImage(stage.current.canvas, 0, 0, preview.width, preview.height);
+    if (
+      !(await api.save(
+        pack(p),
+        p.name || "Untitled",
+        preview.toDataURL("image/jpeg", 0.77),
+      ))
+    )
+      return false;
     baseline.current = p;
     if (current.current === p) Saved("Project saved");
     if (lesson >= 0) Lesson(4);
@@ -871,6 +960,9 @@ function App() {
     baseline.current = unsaved ? null : next;
     sessionKey.current = crypto.randomUUID();
     lastCopy.current = null;
+    Multi([]);
+    Paths(false);
+    Guides([]);
     past.current = [];
     future.current = [];
     P(next);
@@ -894,44 +986,48 @@ function App() {
     return guard(async () => {
       let data = await api.open(kind, id);
       if (!data) return;
-      let next = await unpackProject(data, blank(), omega);
-      if (
-        ![1, 2].includes(next.version) ||
-        !Array.isArray(next.items) ||
-        ![24, 30, 60].includes(next.fps) ||
-        ![next.width, next.height].every(
-          (n) => Number.isInteger(n) && n >= 64 && n <= 4096,
-        )
-      )
-        throw Error("Invalid InkTrail project");
-      next.version = 2;
-      for (let item of next.items) {
-        if (item.video && !videos.has(item.id)) await loadVideo(item);
-        if (item.svg) parse(item.svg);
-        if (item.image) await loadImage(item.image);
-        if (item.motion && !Array.isArray(item.motion))
-          throw Error("Invalid object motion");
-        if (
-          ![item.x, item.y, item.w, item.h, item.duration].every(
-            Number.isFinite,
-          ) ||
-          !item.cam ||
-          !Array.isArray(item.keys)
-        )
-          throw Error("Damaged object");
-      }
-      for (let t of channels(next)) {
-        if (
-          !Number.isFinite(t.start + t.length + t.trim + t.volume) ||
-          t.length <= 0 ||
-          t.start < 0 ||
-          t.trim < 0
-        )
-          throw Error("Invalid audio clip");
-        await decode(t.src);
-      }
+      const next = await loadBoard(data, omega);
       if (current.current === p) replace(next, false, kind === "copy" || omega);
     });
+  }
+  async function loadBoard(data, omega = false) {
+    let next = await unpackProject(data, blank(), omega);
+    if (
+      ![1, 2].includes(next.version) ||
+      !Array.isArray(next.items) ||
+      ![24, 30, 60].includes(next.fps) ||
+      ![next.width, next.height].every(
+        (n) => Number.isInteger(n) && n >= 64 && n <= 4096,
+      )
+    )
+      throw Error("Invalid InkTrail project");
+    next.version = 2;
+    for (let item of next.items) {
+      if (item.video && !videos.has(item.id)) await loadVideo(item);
+      if (item.svg) parse(item.svg);
+      if (item.image) await loadImage(item.image);
+      if (item.motion && !Array.isArray(item.motion))
+        throw Error("Invalid object motion");
+      if (
+        ![item.x, item.y, item.w, item.h, item.duration].every(
+          Number.isFinite,
+        ) ||
+        !item.cam ||
+        !Array.isArray(item.keys)
+      )
+        throw Error("Damaged object");
+    }
+    for (let t of channels(next)) {
+      if (
+        !Number.isFinite(t.start + t.length + t.trim + t.volume) ||
+        t.length <= 0 ||
+        t.start < 0 ||
+        t.trim < 0
+      )
+        throw Error("Invalid audio clip");
+      await decode(t.src);
+    }
+    return next;
   }
   useLayoutEffect(() => {
     if (!stage.current || progress !== null) return;
@@ -1005,6 +1101,10 @@ function App() {
       }
       if (about) {
         if (e.key === "Escape") setAbout(false);
+        return;
+      }
+      if (paths) {
+        if (e.key === "Escape") Paths(false);
         return;
       }
       if (progress !== null || modal || preview) return;
@@ -1083,7 +1183,8 @@ function App() {
       return;
     }
     let [x, y] = point(e),
-      hit = [...items].reverse().find((v) => {
+      hit = layers.find((v) => {
+        if (v.locked || v.invisible) return false;
         let a = (v.angle * Math.PI) / 180,
           dx = x - v.x,
           dy = y - v.y;
@@ -1101,13 +1202,29 @@ function App() {
           : hit
             ? "move"
             : "pan");
-    if (kind === "move") choose(hit);
-    if (!hit && tool === "Select" && kind === "pan") S("");
+    if (kind === "move") {
+      if (e.shiftKey || e.ctrlKey) {
+        choose(hit, true);
+        return;
+      }
+      if (!selected.includes(hit)) choose(hit);
+    }
+    if ((kind === "size" || kind === "rotate") && o?.locked) return;
+    if (!hit && tool === "Select" && kind === "pan") {
+      S("");
+      Multi([]);
+    }
     gesture.current = {
       kind,
       x,
       y,
       obj: kind === "move" ? hit : o,
+      targets:
+        hit && selected.includes(hit)
+          ? selected
+          : items.filter(
+              (v) => v === hit || (hit?.group && v.group === hit.group),
+            ),
       points: [[x, y]],
       old: p,
     };
@@ -1143,6 +1260,51 @@ function App() {
       history(g.old);
       g.started = true;
     }
+    if (g.kind === "move") {
+      const lines = [];
+      function alignTo(axis, value) {
+        const others = g.old.items.filter(
+          (b) => !g.targets.includes(b) && !b.invisible,
+        );
+        const targets = [view[axis], ...others.map((b) => b[axis])];
+        const best = targets.sort(
+          (x, y) => Math.abs(value - x) - Math.abs(value - y),
+        )[0];
+        if (sticky && !e.altKey && Math.abs(value - best) < 800 / view.zoom) {
+          const line =
+            axis === "x"
+              ? [
+                  [best, view.y - 2e5 / view.zoom],
+                  [best, view.y + 2e5 / view.zoom],
+                ]
+              : [
+                  [view.x - 3e5 / view.zoom, best],
+                  [view.x + 3e5 / view.zoom, best],
+                ];
+          lines.push(
+            line
+              .map(([x, y]) => stage.current.project(x, y))
+              .map(([x, y]) => [x * size[0], y * size[1]]),
+          );
+          return best;
+        }
+        return grid ? Math.round(value / 40) * 40 : value;
+      }
+      const mx = alignTo("x", a.x + dx) - a.x,
+        my = alignTo("y", a.y + dy) - a.y;
+      Guides(lines);
+      change(
+        {
+          items: g.old.items.map((v) =>
+            g.targets.includes(v) && !v.locked
+              ? { ...v, x: v.x + mx, y: v.y + my }
+              : v,
+          ),
+        },
+        false,
+      );
+      return;
+    }
     let k = Math.max(
         0.02,
         Math.hypot(x - a.x, y - a.y) / Math.hypot(g.x - a.x, g.y - a.y),
@@ -1167,6 +1329,7 @@ function App() {
   function up() {
     let g = gesture.current;
     gesture.current = null;
+    Guides([]);
     if (g?.kind !== "draw" || g.points.length < 2) return;
     let xs = g.points.map((a) => a[0]),
       ys = g.points.map((a) => a[1]),
@@ -1254,7 +1417,35 @@ function App() {
     r.start();
     W(true);
   }
-  async function render(omega = false) {
+  async function batch(files) {
+    if (!files.length || !(await api.batch(true))) return;
+    cancel.current = false;
+    J(0);
+    try {
+      for (let i = 0; i < files.length && !cancel.current; i++) {
+        BatchLabel(i + 1 + " / " + files.length + " · " + files[i].name);
+        let next = await loadBoard(
+          new Uint8Array(await files[i].arrayBuffer()),
+        );
+        await render(false, next, true);
+      }
+      Saved(cancel.current ? "Batch cancelled" : "Batch complete");
+      Z(false);
+    } finally {
+      await api.batch(false);
+      BatchLabel("");
+      J(null);
+      await syncVideos(items, time, true);
+    }
+  }
+  async function render(omega = false, p = current.current, batching = false) {
+    const items = p.items,
+      total = Math.max(
+        0,
+        ...schedule(items).map((s) => s.end),
+        ...(p.captions || []).map((c) => c.end),
+        ...channels(p).map((a) => a.start + a.length),
+      );
     if (!total) return;
     J(0);
     cancel.current = false;
@@ -1265,7 +1456,7 @@ function App() {
       let track = omega ? null : await wav(p, total);
       if (
         cancel.current ||
-        !(started = await api.begin(p.name, p.fps, track, spec))
+        !(started = await api.begin(p.name, p.fps, track, spec, batching))
       )
         return;
       let frames = Math.ceil(total * p.fps);
@@ -1284,13 +1475,13 @@ function App() {
       }
       await api.finish(cancel.current);
       started = false;
-      if (!cancel.current) {
+      if (!cancel.current && !batching) {
         Saved(omega ? "Omega project saved" : "MP4 saved");
         Z(false);
       }
     } finally {
       if (started) await api.finish(true);
-      J(null);
+      if (!batching) J(null);
     }
   }
   const num = (key, title, min, max, step = 1) => (
@@ -1437,6 +1628,9 @@ function App() {
             ["Trace", ScanLine],
             ["Audio", Volume2],
             ["Camera", Camera],
+            ["Scenes", PanelsTopLeft],
+            ["Cast", Users],
+            ["Studio", Sparkles],
           ].map(([name, Icon]) => (
             <B
               key={name}
@@ -1450,9 +1644,16 @@ function App() {
                 if (name !== "Camera") edit();
                 T(["Pencil", "Pan"].includes(name) ? name : "Select");
                 if (
-                  ["Library", "Shapes", "Pencil", "Audio", "Trace"].includes(
-                    name,
-                  )
+                  [
+                    "Library",
+                    "Shapes",
+                    "Pencil",
+                    "Audio",
+                    "Trace",
+                    "Scenes",
+                    "Cast",
+                    "Studio",
+                  ].includes(name)
                 )
                   M(name);
                 if (name === "Text")
@@ -1494,6 +1695,168 @@ function App() {
           />
         </nav>
         <aside className="left">
+          {mode === "Cast" && (
+            <Cast
+              key={o?.id || "new"}
+              o={o}
+              patch={patch}
+              prefs={prefs}
+              save={savePrefs}
+              add={add}
+              view={view}
+            />
+          )}
+          <div hidden={mode !== "Studio"} className="studioHost">
+            <Local
+              key={sessionKey.current}
+              p={p}
+              view={view}
+              add={add}
+              voice={importAudio}
+              change={change}
+              busy={speech}
+              status={Speech}
+              text={(t) =>
+                add(
+                  create(
+                    "Script",
+                    textData(t, "Pen Sans", 8500 / view.zoom),
+                    view,
+                  ),
+                )
+              }
+            />
+          </div>
+          {mode === "Scenes" && (
+            <div className="scroll kit">
+              <h2>Storyboard</h2>
+              <Select
+                label="Surface"
+                list={["Whiteboard", "Blackboard", "Glassboard", "Notebook"]}
+                value={p.paper || "Whiteboard"}
+                set={(paper) => change({ paper })}
+              />
+              <label>
+                <input
+                  type="checkbox"
+                  checked={sticky}
+                  onChange={() => Sticky(!sticky)}
+                />{" "}
+                Snap to centers · Alt bypasses
+              </label>
+              <button
+                onClick={() => {
+                  const n =
+                    "Scene " +
+                    (Math.max(
+                      1,
+                      ...scenes.map((a) => Number(a.split(" ")[1]) || 0),
+                    ) +
+                      1);
+                  const cam = {
+                    ...home,
+                    x:
+                      Math.max(0, ...items.map((a) => a.cam.x)) + p.width * 1.3,
+                  };
+                  V(cam);
+                  add(
+                    create(
+                      n,
+                      { ...textData(n, "Pen Sans", 125), scene: n },
+                      cam,
+                    ),
+                  );
+                }}
+              >
+                New scene
+              </button>
+              {scenes.map((n, i) => {
+                const first = items.find((a) => (a.scene || "Scene 1") === n);
+                return (
+                  <div className="row sceneRow" key={n}>
+                    <button
+                      onClick={() => {
+                        choose(first);
+                        V(first.cam);
+                      }}
+                    >
+                      <div className="mini">{thumb(first)}</div>
+                      {n}
+                    </button>
+                    <button disabled={!i} onClick={() => sceneOrder(i, -1)}>
+                      ↑
+                    </button>
+                    <button
+                      disabled={i === scenes.length - 1}
+                      onClick={() => sceneOrder(i, 1)}
+                    >
+                      ↓
+                    </button>
+                  </div>
+                );
+              })}
+              <h3>Layers · {selected.length} selected</h3>
+              <p>
+                Shift-click to select several. Padlocks prevent canvas moves and
+                deletion.
+              </p>
+              <div className="row">
+                <button
+                  disabled={selected.length < 2}
+                  onClick={() => applySelection({ group: uid() })}
+                >
+                  Group
+                </button>
+                <button
+                  disabled={!o?.group}
+                  onClick={() => {
+                    applySelection({ group: null });
+                    Multi([]);
+                  }}
+                >
+                  Ungroup
+                </button>
+              </div>
+              {layers.map((a) => (
+                <div key={a.id} className="layer">
+                  <button
+                    className={selected.includes(a) ? "active" : ""}
+                    onClick={(e) => choose(a, e.shiftKey || e.ctrlKey)}
+                  >
+                    {a.name}
+                  </button>
+                  <B
+                    title="Toggle visibility"
+                    icon={a.invisible ? EyeOff : Eye}
+                    onClick={() =>
+                      change({
+                        items: items.map((v) =>
+                          a === v ? { ...v, invisible: !v.invisible } : v,
+                        ),
+                      })
+                    }
+                  />
+                  <B
+                    title="Toggle lock"
+                    icon={a.locked ? Lock : Unlock}
+                    onClick={() =>
+                      change({
+                        items: items.map((v) =>
+                          a === v ? { ...v, locked: !v.locked } : v,
+                        ),
+                      })
+                    }
+                  />
+                  <button title="Raise layer" onClick={() => moveLayer(a, -1)}>
+                    ↑
+                  </button>
+                  <button title="Lower layer" onClick={() => moveLayer(a, 1)}>
+                    ↓
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {mode === "Library" && (
             <LibraryPanel
               project={p}
@@ -1605,6 +1968,11 @@ function App() {
                       {t && (
                         <>
                           <p>{t.name}</p>
+                          <WaveEdit
+                            key={t.src.slice(-60)}
+                            t={t}
+                            update={update}
+                          />
                           <div className="row">
                             <B
                               active={!!t.mute}
@@ -1889,6 +2257,29 @@ function App() {
                   }}
                 />
               )}
+              {time == null && (
+                <svg className="selection guides">
+                  {guides.map((l, i) => (
+                    <polyline
+                      key={i}
+                      points={l.join(" ")}
+                      stroke="#e8559b"
+                      strokeDasharray="5 3"
+                    />
+                  ))}
+                  {selected
+                    .filter((v) => v !== o && !v.invisible)
+                    .map((v) => (
+                      <polygon
+                        key={v.id}
+                        points={stage.current
+                          ?.bounds(v)
+                          .map(([x, y]) => [x * size[0], y * size[1]])
+                          .join(" ")}
+                      />
+                    ))}
+                </svg>
+              )}
               {box.length > 0 && tool === "Select" && (
                 <svg className="selection">
                   <polygon points={box.join(" ")} />
@@ -1949,6 +2340,14 @@ function App() {
                     <B title="Duplicate" icon={Copy} onClick={duplicate} />
                     <B icon={Trash2} title="Delete" onClick={remove} />
                   </h2>
+                  {(o.svg || o.image) && !o.actor && (
+                    <B cls="active" onClick={() => Paths(true)}>
+                      Edit drawing paths
+                    </B>
+                  )}
+                  {o.actor && (
+                    <button onClick={() => M("Cast")}>Edit character</button>
+                  )}
                   {typeof o.text === "string" && (
                     <>
                       <textarea
@@ -2108,6 +2507,22 @@ function App() {
                         },
                       });
                       const ready = {
+                        Float: [
+                          frame(0, 1),
+                          frame(0.5, 1, 0, -o.h * 0.25),
+                          frame(1, 1),
+                        ],
+                        "Spin in": [frame(0, 0.15, -180, 0, 0), frame(1, 1)],
+                        Nod: [
+                          frame(0, 1),
+                          frame(0.4, 1, 12),
+                          frame(0.7, 1, -7),
+                          frame(1, 1),
+                        ],
+                        "Walk across": [
+                          frame(0, 1),
+                          { f: 1, pose: { ...base, x: base.x + o.w * 1.8 } },
+                        ],
                         "Bounce in": [
                           frame(0, 0.5, 0, -o.h, 0),
                           frame(0.65, 1.12, 0, o.h * 0.09),
@@ -2137,11 +2552,18 @@ function App() {
                     <option disabled value="">
                       Apply motion preset…
                     </option>
-                    {["Bounce in", "Pulse", "Swing", "Rise and fade"].map(
-                      (name) => (
-                        <option key={name}>{name}</option>
-                      ),
-                    )}
+                    {[
+                      "Bounce in",
+                      "Pulse",
+                      "Swing",
+                      "Rise and fade",
+                      "Float",
+                      "Spin in",
+                      "Nod",
+                      "Walk across",
+                    ].map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
                   </select>
 
                   <p>
@@ -2205,6 +2627,28 @@ function App() {
                     </div>
                   ))}
                   <h3>Animation</h3>
+                  {o.svg && (
+                    <>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!o.outlineFirst}
+                          onChange={() =>
+                            patch({ outlineFirst: !o.outlineFirst })
+                          }
+                        />{" "}
+                        Outlines before color
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={o.lift !== false}
+                          onChange={() => patch({ lift: o.lift === false })}
+                        />{" "}
+                        Lift pen between strokes
+                      </label>
+                    </>
+                  )}
                   <Select
                     value={o.effect}
                     list={[
@@ -2215,6 +2659,7 @@ function App() {
                       "Rotate",
                       "Wipe",
                       "Erase",
+                      "Reverse draw",
                       "Instant",
                     ]}
                     set={(effect) => patch({ effect })}
@@ -2280,6 +2725,29 @@ function App() {
             {tab === "Camera" && (
               <>
                 <h2>Camera view</h2>
+                <div className="row">
+                  <button
+                    onClick={() =>
+                      ClipCam({
+                        cam: { ...cam },
+                        keys: o?.keys || [],
+                        bend: o?.bend || 0,
+                      })
+                    }
+                  >
+                    Copy view
+                  </button>
+                  <button
+                    disabled={!clipcam}
+                    onClick={() => {
+                      V(clipcam.cam);
+                      if (o && !o.lane) patch(clipcam);
+                      else edit();
+                    }}
+                  >
+                    Paste view
+                  </button>
+                </div>
                 {o && !!o.lane && (
                   <p>
                     Track 1 controls the camera. Choose a base clip to change
@@ -2588,7 +3056,7 @@ function App() {
                             list.splice(i, 0, list.splice(j, 1)[0]);
                             change({ items: list });
                           }}
-                          onClick={() => choose(a)}
+                          onClick={(e) => choose(a, e.shiftKey || e.ctrlKey)}
                           onDoubleClick={() => V(a.cam)}
                           title={a.name}
                         >
@@ -2662,6 +3130,9 @@ function App() {
           </div>
         </div>
       </footer>
+      {paths && o && (
+        <StrokeEditor o={o} patch={patch} close={() => Paths(false)} />
+      )}
       {preview && (
         <Preview
           project={p}
@@ -2676,7 +3147,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
-              <small>2.2</small>
+              <small>3.0</small>
               <button
                 className="leave"
                 title="Return to editor"
@@ -2738,6 +3209,9 @@ function App() {
                     title={r.file}
                     onClick={() => open("recent", r.file)}
                   >
+                    {r.thumbnail && (
+                      <img className="projectShot" alt="" src={r.thumbnail} />
+                    )}
                     {r.name}
                     <small>{r.file}</small>
                   </button>
@@ -2891,6 +3365,16 @@ function App() {
                 >
                   Save MP4
                 </B>
+                <label className="file">
+                  Batch render projects
+                  <input
+                    type="file"
+                    disabled={recording}
+                    accept=".inktrail"
+                    multiple
+                    onChange={(e) => batch([...e.target.files])}
+                  />
+                </label>
                 <B
                   cls="wide active"
                   disabled={!total || recording}
@@ -2906,7 +3390,9 @@ function App() {
             ) : (
               <>
                 <progress max={1} value={progress} />
-                <p>Rendering {Math.round(progress * 100)}%</p>
+                <p>
+                  {batchLabel} Rendering {Math.round(progress * 100)}%
+                </p>
                 <B onClick={() => (cancel.current = true)}>Cancel</B>
               </>
             )}

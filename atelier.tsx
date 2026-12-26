@@ -1,0 +1,621 @@
+import React, { useState, useRef } from "react";
+import { rig } from "./sketchbook.cjs";
+import { parse, create, loadImage, uid } from "./engine";
+import { channels, read, waveform, buffers } from "./audio";
+const url = (s) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(s);
+const api = window.ink;
+export function Cast({ o, patch, prefs, save, view, add }) {
+  const [cfg, set] = useState(
+    o?.actor || {
+      ...rig.profile(0),
+      mood: 0,
+      endMood: -1,
+      action: "Talking",
+      sync: true,
+    },
+  );
+  const svg = rig.character(cfg, cfg.action);
+  const actors = prefs.actors || [];
+  const field = (key, label, list, index = false) => (
+    <label>
+      {label}
+      <select
+        value={cfg[key]}
+        onChange={(e) =>
+          set({ ...cfg, [key]: index ? +e.target.value : e.target.value })
+        }
+      >
+        {list.map((s, i) => (
+          <option key={s} value={index ? i : s}>
+            {s}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const data = { actor: cfg, name: cfg.name, svg, effect: "Instant" };
+  return (
+    <div className="scroll kit">
+      <h2>Character studio</h2>
+      <img className="portrait" src={url(svg)} />
+      <label>
+        Profile name
+        <input
+          value={cfg.name}
+          onChange={(e) => set({ ...cfg, name: e.target.value })}
+        />
+      </label>
+      <div className="row">
+        <button
+          onClick={() =>
+            save({
+              actors: [cfg, ...actors.filter((a) => a.name !== cfg.name)],
+            })
+          }
+        >
+          Save profile
+        </button>
+        <select
+          aria-label="Load profile"
+          value=""
+          onChange={(e) => set(actors[+e.target.value])}
+        >
+          <option disabled value="">
+            Profiles
+          </option>
+          {actors.map((a, i) => (
+            <option value={i} key={i}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="row">
+        <button
+          className="primary"
+          onClick={() =>
+            add(
+              create(
+                cfg.name,
+                {
+                  ...data,
+                  w: 48000 / view.zoom,
+                  h: 52600 / view.zoom,
+                  duration: 4,
+                },
+                view,
+              ),
+            )
+          }
+        >
+          Add character
+        </button>
+        {o?.actor && <button onClick={() => patch(data)}>Apply</button>}
+      </div>
+      <div className="fields">
+        {field("action", "Activity", rig.actions)}
+        {field("age", "Age", ["Child", "Adult", "Senior"])}
+        {field(
+          "base",
+          "Face",
+          rig.cast.map((a) => a[0]),
+          true,
+        )}
+        {field(
+          "haircut",
+          "Hair",
+          [
+            "Bun",
+            "Curls",
+            "Braids",
+            "Cap",
+            "Headscarf",
+            "Short",
+            "Silver bun",
+            "Turban",
+          ],
+          true,
+        )}
+        {field(
+          "outfit",
+          "Clothing",
+          [
+            "Collar",
+            "Stripes",
+            "Overalls",
+            "Star",
+            "Border",
+            "Pocket",
+            "Buttons",
+            "Tie",
+          ],
+          true,
+        )}
+        {field("mood", "Expression", rig.moods, true)}
+      </div>
+      <label>
+        Expression at 60%
+        <select
+          value={cfg.endMood}
+          onChange={(e) => set({ ...cfg, endMood: +e.target.value })}
+        >
+          <option value="-1">Keep expression</option>
+          {rig.moods.map((s, i) => (
+            <option key={s} value={i}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="row">
+        {["skin", "shirt", "hair"].map((k) => (
+          <label key={k}>
+            {k}
+            <input
+              type="color"
+              value={cfg[k]}
+              onChange={(e) => set({ ...cfg, [k]: e.target.value })}
+            />
+          </label>
+        ))}
+      </div>
+      <label>
+        <input
+          type="checkbox"
+          checked={!!cfg.traditional}
+          onChange={() => set({ ...cfg, traditional: !cfg.traditional })}
+        />{" "}
+        Woven sash and wrap
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={cfg.sync}
+          onChange={() => set({ ...cfg, sync: !cfg.sync })}
+        />{" "}
+        Match mouth to Voice volume
+      </label>
+      <p>
+        Walking and Talking animate during playback. Add a movement preset to
+        travel across the board.
+      </p>
+    </div>
+  );
+}
+export function StrokeEditor({ o, patch, close }) {
+  const geom = React.useMemo(() => (o.svg ? parse(o.svg) : null), [o.svg]);
+  const [rows, setRows] = useState(geom?.paths || []),
+    [sel, S] = useState(0),
+    [route, R] = useState(o.route || []),
+    [brush, B] = useState(o.brush || 0.18),
+    [mode, M] = useState(geom ? "Order" : "Reveal");
+  const drawing = useRef(false);
+  function move(to) {
+    if (to < 0 || to >= rows.length) return;
+    const list = rows.slice();
+    list.splice(to, 0, ...list.splice(sel, 1));
+    setRows(list);
+    S(to);
+  }
+  function point(e) {
+    const b = e.currentTarget.getBoundingClientRect();
+    return [
+      Math.max(0, Math.min(1, (e.clientX - b.x) / b.width)),
+      Math.max(0, Math.min(1, (e.clientY - b.y) / b.height)),
+    ];
+  }
+  function apply() {
+    let svg = o.svg;
+    if (geom) {
+      const root = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "svg",
+      );
+      root.setAttribute("viewBox", "0 0 " + geom.w + " " + geom.h);
+      for (const r of rows) {
+        const path = r.node.cloneNode();
+        for (const [key, value] of Object.entries({
+          stroke: r.stroke,
+          fill: r.fill,
+          "fill-rule": r.rule,
+          "stroke-width": r.width,
+          opacity: r.opacity,
+          "data-reverse": +r.backwards,
+        }))
+          path.setAttribute(key, String(value));
+        root.append(path);
+      }
+      svg = new XMLSerializer().serializeToString(root);
+    }
+    patch({
+      svg,
+      route: mode === "Reveal" ? route : [],
+      brush,
+      effect: "Draw",
+    });
+    close();
+  }
+  return (
+    <div className="modal">
+      <div className="hub">
+        <div className="row">
+          <h2>Drawing paths</h2>
+          {geom && (
+            <button
+              className={mode === "Order" ? "active" : ""}
+              onClick={() => M("Order")}
+            >
+              Stroke order
+            </button>
+          )}
+          <button
+            className={mode === "Reveal" ? "active" : ""}
+            onClick={() => M("Reveal")}
+          >
+            Custom reveal
+          </button>
+        </div>
+        <div className="pathGrid">
+          <div className="pathStage">
+            <svg
+              style={{ aspectRatio: o.w + "/" + o.h }}
+              viewBox="0 0 1 1"
+              preserveAspectRatio="none"
+              onPointerDown={(e) => {
+                if (mode === "Reveal") {
+                  drawing.current = true;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  R([...route, point(e)]);
+                }
+              }}
+              onPointerMove={(e) => {
+                if (drawing.current) {
+                  const pt = point(e);
+                  R((prev) => [...prev, pt]);
+                }
+              }}
+              onPointerUp={() => (drawing.current = false)}
+              onPointerCancel={() => (drawing.current = false)}
+            >
+              {mode === "Order" ? (
+                <g transform={"scale(" + 1 / geom.w + " " + 1 / geom.h + ")"}>
+                  {rows.map((a, i) => (
+                    <path
+                      key={i}
+                      d={a.d}
+                      stroke={sel === i ? "#f44" : a.stroke}
+                      strokeWidth={
+                        sel === i ? Math.max(a.width, geom.w / 120) : a.width
+                      }
+                      fill={a.fill}
+                      onClick={() => S(i)}
+                    />
+                  ))}
+                </g>
+              ) : (
+                <>
+                  <image
+                    href={o.svg ? url(o.svg) : o.image}
+                    width="1"
+                    height="1"
+                    preserveAspectRatio="none"
+                  />
+                  <polyline
+                    points={route.join(" ")}
+                    fill="none"
+                    stroke="#009c86"
+                    opacity=".45"
+                    strokeLinecap="round"
+                    strokeWidth={brush * Math.min(1, o.h / o.w)}
+                  />
+                </>
+              )}
+            </svg>
+          </div>
+          <div className="kit">
+            {mode === "Order" ? (
+              <>
+                <select
+                  size={9}
+                  aria-label="Stroke sequence"
+                  value={sel}
+                  onChange={(e) => S(+e.target.value)}
+                >
+                  {rows.map((p, i) => (
+                    <option key={i} value={i}>
+                      {i + 1} · {Math.round(p.len)} units{" "}
+                      {p.backwards ? "←" : "→"}
+                    </option>
+                  ))}
+                </select>
+                <div className="row">
+                  <button onClick={() => move(sel - 1)}>Earlier</button>
+                  <button onClick={() => move(sel + 1)}>Later</button>
+                </div>
+                <button
+                  onClick={() =>
+                    setRows(
+                      rows.map((a, i) =>
+                        i === sel ? { ...a, backwards: !a.backwards } : a,
+                      ),
+                    )
+                  }
+                >
+                  Reverse stroke
+                </button>
+                <p>Stroke order replaces any custom reveal.</p>
+              </>
+            ) : (
+              <>
+                <p>
+                  Draw over the areas you want to reveal in order. Cover the
+                  entire image to avoid a jump at the end.
+                </p>
+                <label>
+                  Brush width
+                  <input
+                    type="range"
+                    min=".01"
+                    max="1"
+                    step=".01"
+                    value={brush}
+                    onChange={(e) => B(+e.target.value)}
+                  />
+                </label>
+                <button onClick={() => R([])}>Clear route</button>
+                <small>{route.length} points</small>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="row">
+          <button onClick={close}>Cancel</button>
+          <button className="primary" onClick={apply}>
+            Apply paths
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+export function WaveEdit({ t, update }) {
+  const [range, set] = useState([0, 1]),
+    anchor = useRef(null);
+  const duration = buffers.get(t.src).duration;
+  function pos(e) {
+    const r = e.currentTarget.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (e.clientX - r.x) / r.width));
+  }
+  return (
+    <>
+      <svg
+        aria-label="Select waveform range"
+        className="trimWave"
+        viewBox={[
+          (220 * t.trim) / duration,
+          0,
+          (220 * t.length) / duration,
+          44,
+        ].join(" ")}
+        preserveAspectRatio="none"
+        onPointerDown={(e) => {
+          anchor.current = pos(e);
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (anchor.current != null)
+            set([anchor.current, pos(e)].sort((a, b) => a - b));
+        }}
+        onPointerUp={() => (anchor.current = null)}
+        onPointerCancel={() => (anchor.current = null)}
+      >
+        <path d={waveform(t.src)} stroke="#60e1c5" />
+        <rect
+          x={(220 * (t.trim + t.length * range[0])) / duration}
+          y="0"
+          width={(220 * t.length * (range[1] - range[0])) / duration}
+          height="44"
+          fill="#74facb44"
+        />
+      </svg>
+      <button
+        disabled={range[1] - range[0] < 0.001 || range[1] - range[0] === 1}
+        onClick={() => {
+          update({
+            trim: t.trim + range[0] * t.length,
+            start: t.start + range[0] * t.length,
+            length: (range[1] - range[0]) * t.length,
+          });
+          set([0, 1]);
+        }}
+      >
+        Trim to selection · {((range[1] - range[0]) * t.length).toFixed(2)}s
+      </button>
+    </>
+  );
+}
+export function Local({ p, change, add, view, voice, text, busy, status }) {
+  const [draft, D] = useState(""),
+    [lang, L] = useState("Detect"),
+    [track, T] = useState(0),
+    [result, C] = useState([]);
+  const sounds = channels(p);
+  async function work(name, fn) {
+    if (busy) return;
+    status(name + "…");
+    try {
+      await fn();
+    } finally {
+      status("");
+    }
+  }
+  async function photo(e, task) {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    await work("Processing image", async () => {
+      const data = await api.offline(task, await read(file));
+      if (task === "writing") {
+        D(data);
+        return;
+      }
+      const img = await loadImage(data),
+        w = 56000 / view.zoom;
+      add(
+        create(
+          "Portrait",
+          { image: data, w, h: (w * img.height) / img.width },
+          view,
+        ),
+      );
+    });
+  }
+  async function captions() {
+    const t = sounds[track];
+    const ctx = new OfflineAudioContext(1, Math.ceil(16000 * t.length), 16000),
+      source = ctx.createBufferSource();
+    source.buffer = buffers.get(t.src);
+    source.connect(ctx.destination);
+    source.start(0, t.trim, t.length);
+    const a = await ctx.startRendering();
+    const parts = await api.offline("captions", a.getChannelData(0), lang);
+    C(
+      parts
+        .filter((x) => x.text.trim())
+        .map(({ text, timestamp: [s, e] }) => ({
+          start: t.start + (s || 0),
+          end: t.start + Math.min(t.length, e || t.length),
+          text: text.trim(),
+        })),
+    );
+  }
+  return (
+    <div className="scroll kit">
+      <h2>Offline studio</h2>
+      {busy && <strong role="status">{busy}</strong>}
+      <p>Local models run on your CPU. Review their results before use.</p>
+      <textarea
+        aria-label="Script draft"
+        rows={6}
+        placeholder="Enter a short topic or script"
+        value={draft}
+        onChange={(e) => D(e.target.value)}
+      />
+      <button
+        disabled={!!busy || !draft.trim()}
+        onClick={() =>
+          work("Drafting", async () => D(await api.offline("script", draft)))
+        }
+      >
+        Draft a script
+      </button>
+      <button disabled={!draft.trim()} onClick={() => text(draft)}>
+        Add text to board
+      </button>
+      <button
+        disabled={!!busy || !draft.trim()}
+        onClick={() =>
+          work("Creating narration", async () =>
+            voice(
+              new File(
+                [await api.offline("voice", draft)],
+                "Windows narration.wav",
+                { type: "audio/wav" },
+              ),
+              "voice",
+            ),
+          )
+        }
+      >
+        Speak with Windows voice
+      </button>
+      <h3>Images</h3>
+      {["writing", "portrait"].map((k) => (
+        <label key={k} className="file">
+          {k === "writing"
+            ? "Read handwritten line"
+            : "Remove portrait background"}
+          <input
+            type="file"
+            disabled={!!busy}
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(e) => photo(e, k)}
+          />
+        </label>
+      ))}
+      <h3>Multilingual captions</h3>
+      {sounds.length ? (
+        <>
+          <select
+            aria-label="Transcription source"
+            value={track}
+            onChange={(e) => T(+e.target.value)}
+          >
+            {sounds.map((t, i) => (
+              <option value={i} key={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Spoken language"
+            value={lang}
+            onChange={(e) => L(e.target.value)}
+          >
+            {[
+              "Detect",
+              "English",
+              "Hindi",
+              "Bengali",
+              "Tamil",
+              "Telugu",
+              "Marathi",
+              "Urdu",
+              "French",
+              "Spanish",
+              "German",
+              "Japanese",
+              "Chinese",
+              "Korean",
+              "Portuguese",
+              "Arabic",
+              "Russian",
+              "Italian",
+            ].map((l) => (
+              <option key={l}>{l}</option>
+            ))}
+          </select>
+          <button
+            disabled={!!busy || !sounds[track]}
+            onClick={() => work("Transcribing", captions)}
+          >
+            Transcribe locally
+          </button>
+          {result.map((a, i) => (
+            <textarea
+              key={i}
+              value={a.text}
+              onChange={(e) =>
+                C(
+                  result.map((x, j) =>
+                    i === j ? { ...x, text: e.target.value } : x,
+                  ),
+                )
+              }
+            />
+          ))}
+          {!!result.length && (
+            <button
+              className="primary"
+              onClick={() => change({ captions: result })}
+            >
+              Replace board captions
+            </button>
+          )}
+        </>
+      ) : (
+        <p>Add a recording or import an audio track first.</p>
+      )}
+    </div>
+  );
+}

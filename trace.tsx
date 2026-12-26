@@ -195,6 +195,52 @@ export function TracePanel({ save, insert, preview, selected }) {
       <h2>Auto Trace Studio</h2>
       <p>VTracer • local processing</p>
       <fieldset disabled={!!busy}>
+        <select
+          aria-label="Tracing preset"
+          value=""
+          onChange={(e) =>
+            set({
+              ...settings,
+              ...[
+                {
+                  mode: "Line art",
+                  adaptive: true,
+                  order: true,
+                  smooth: 1,
+                  weight: 1,
+                  detail: 1536,
+                  dust: 2,
+                },
+                {
+                  mode: "Line art",
+                  adaptive: false,
+                  threshold: 185,
+                  weight: 1.3,
+                  order: true,
+                  smooth: 2,
+                  detail: 2048,
+                  dust: 5,
+                },
+                {
+                  mode: "Colour poster",
+                  colors: 16,
+                  clear: true,
+                  white: 241,
+                  smooth: 2,
+                  detail: 1536,
+                  dust: 6,
+                },
+              ][+e.target.value],
+            })
+          }
+        >
+          <option value="" disabled>
+            Tracing presets…
+          </option>
+          <option value="0">Scanned pencil</option>
+          <option value="1">Ink lettering</option>
+          <option value="2">Flat poster</option>
+        </select>
         <div className="row">
           {[false, true].map((folder) => (
             <label key={String(folder)} className="file">

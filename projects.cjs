@@ -12,11 +12,23 @@ module.exports = function projects(home, root, atomic) {
       .filter((f) => typeof f === "string" && /\.(inktrail|omotion)$/i.test(f))
       .slice(0, 8);
   } catch {}
-  function remember(file) {
+  const thumbs = path.join(home, "previews.json");
+  let covers = {};
+  try {
+    covers = JSON.parse(fs.readFileSync(thumbs, "utf8"));
+  } catch {}
+  function remember(file, thumbnail) {
     if (!/\.(inktrail|omotion)$/i.test(file)) return;
     files = [file, ...files.filter((f) => f !== file)].slice(0, 8);
     try {
       atomic(recent, JSON.stringify(files));
+      if (
+        thumbnail?.startsWith("data:image/jpeg;base64,") &&
+        thumbnail.length < 400000
+      )
+        covers[file] = thumbnail;
+      covers = Object.fromEntries(files.map((f) => [f, covers[f]]));
+      atomic(thumbs, JSON.stringify(covers));
     } catch (err) {
       console.warn("Cannot update recent projects", err.message);
     }
@@ -72,7 +84,11 @@ module.exports = function projects(home, root, atomic) {
       });
     return {
       copies,
-      recent: files.map((file) => ({ file, name: path.basename(file) })),
+      recent: files.map((file) => ({
+        file,
+        name: path.basename(file),
+        thumbnail: covers[file],
+      })),
     };
   }
   function read(kind, id) {

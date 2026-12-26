@@ -1,4 +1,6 @@
 import { videos } from "./interchange";
+import { rig } from "./sketchbook.cjs";
+import { audible, buffers } from "./audio";
 import { drawHand } from "./hands";
 import * as T from "three";
 import svgpath from "svgpath";
@@ -267,6 +269,27 @@ export async function loadImage(src) {
   return im;
 }
 function paint(c, o, geom, f) {
+  if (o.route?.length > 1 && f < 1) {
+    paint(c, o, geom, 1);
+    const ctx = c.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = (o.brush || 0.18) * Math.min(c.width, c.height);
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    const steps = f * (o.route.length - 1),
+      i = Math.floor(steps);
+    for (let j = 0; j <= i; j++)
+      ctx.lineTo(o.route[j][0] * c.width, o.route[j][1] * c.height);
+    const tip = o.route[i].map(
+      (v, k) => v + (o.route[i + 1][k] - v) * (steps - i),
+    );
+    ctx.lineTo(tip[0] * c.width, tip[1] * c.height);
+    ctx.strokeStyle = "black";
+    ctx.stroke();
+    return tip;
+  }
   const ctx = c.getContext("2d"),
     W = c.width,
     H = c.height;
@@ -299,25 +322,55 @@ function paint(c, o, geom, f) {
   }
   let { paths, w, h } = geom;
   ctx.scale(W / w, H / h);
-  let total = paths.reduce((s, p) => s + p.len, 0),
-    left = total * f,
+  const ordered = o.reverse ? [...paths].reverse() : paths;
+  const fillPass = o.outlineFirst && f < 1;
+  const gap = (p, next) => {
+    if (!next || o.lift === false) return 0;
+    const key = String(!!o.backwards);
+    if (p.jumps?.get(next)?.[key] != null) return p.jumps.get(next)[key];
+    const a = p.node.getPointAtLength(
+      !!o.backwards !== !!p.backwards ? 0 : p.len,
+    );
+    const b = next.node.getPointAtLength(
+      !!o.backwards !== !!next.backwards ? next.len : 0,
+    );
+    const d = Math.min(Math.hypot(a.x - b.x, a.y - b.y) * 0.38, w * 0.16);
+    p.jumps ??= new WeakMap();
+    p.jumps.set(next, { ...p.jumps.get(next), [key]: d });
+    return d;
+  };
+  let total = ordered.reduce(
+      (s, p, i) => s + p.len + (f < 1 ? gap(p, ordered[i + 1]) : 0),
+      0,
+    ),
+    left = total * (fillPass ? Math.min(1, f / 0.78) : f),
     tip = [0, 0];
-  for (let p of o.reverse ? [...paths].reverse() : paths) {
+  for (let i = 0; i < ordered.length; i++) {
+    const p = ordered[i];
     if (left <= 0) break;
     const l = Math.min(p.len, left),
-      done = l >= p.len - 0.00001,
-      point = done
-        ? { x: 0, y: 0 }
-        : p.node.getPointAtLength(
-            !!o.backwards !== !!p.backwards ? p.len - l : l,
-          );
-    tip = [point.x / w, point.y / h];
+      done = l >= p.len - 0.00001;
+    const rev = !!o.backwards !== !!p.backwards;
+    const point = p.node.getPointAtLength(rev ? p.len - l : l);
+    const tangent = p.node.getPointAtLength(
+      rev ? Math.min(p.len, p.len - l + 1) : Math.max(0, l - 1),
+    );
+    tip = [
+      point.x / w,
+      point.y / h,
+      Math.atan2(point.y - tangent.y, point.x - tangent.x),
+      0,
+    ];
     ctx.globalAlpha = p.opacity;
-    if (p.fill !== "none" && done) {
-      ctx.fillStyle = o.fill || p.fill;
+    if (p.fill !== "none" && done && (!fillPass || f > 0.78)) {
+      if (fillPass) ctx.globalAlpha *= clamp((f - 0.78) / 0.22, 0, 1);
+      ctx.fillStyle =
+        o.fill ||
+        (o.chalkboard && /^#f{3,6}$/i.test(p.fill) ? "#284442" : p.fill);
       ctx.fill(p.line, p.rule);
     }
-    if (p.stroke !== "none" || !done) {
+    if (p.stroke !== "none" || !done || fillPass) {
+      ctx.globalAlpha = p.opacity;
       ctx.strokeStyle = o.color || (p.stroke === "none" ? p.fill : p.stroke);
       ctx.lineWidth = o.weight * (p.stroke === "none" ? w * 0.015 : p.width);
       ctx.setLineDash([]);
@@ -339,6 +392,24 @@ function paint(c, o, geom, f) {
       }
     }
     left -= p.len;
+    if (left > 0 && f < 1) {
+      const next = ordered[i + 1],
+        jump = gap(p, next);
+      if (jump > left) {
+        const dest = next.node.getPointAtLength(
+          !!o.backwards !== !!next.backwards ? next.len : 0,
+        );
+        const q = left / jump,
+          lift = Math.sin(Math.PI * q);
+        tip = [
+          (point.x + (dest.x - point.x) * q) / w,
+          (point.y + (dest.y - point.y) * q) / h - 0.035 * lift,
+          0,
+          lift,
+        ];
+      }
+      left -= jump;
+    }
   }
   return tip;
 }
@@ -346,7 +417,7 @@ const v = new T.Vector3(),
   rad = Math.PI / 180;
 export class Stage {
   renderer = new T.WebGLRenderer({
-    alpha: false,
+    alpha: true,
     antialias: true,
     preserveDrawingBuffer: true,
   });
@@ -355,7 +426,7 @@ export class Stage {
   cache = new Map();
   canvas = document.createElement("canvas");
   constructor() {
-    this.renderer.setClearColor(0xffffff);
+    this.renderer.setClearColor(0xffffff, 0);
     this.renderer.sortObjects = false;
   }
   project(x, y) {
@@ -416,25 +487,79 @@ export class Stage {
     const tips = [];
     project.items
       .map((o, i) => ({ o, i }))
-      .sort((a, b) => (a.o.lane || 0) - (b.o.lane || 0))
+      .sort(
+        (a, b) => (a.o.depth ?? a.o.lane ?? 0) - (b.o.depth ?? b.o.lane ?? 0),
+      )
       .forEach(({ o, i }) => {
         let s = plan[i],
           f = time == null ? 1 : clamp((time - s.draw) / o.duration, 0, 1);
         if (time != null && (time < s.draw || (o.hideAfter && time >= s.end)))
           return;
         if (time != null && o.motion?.length) o = animated(o, f);
+        if (o.invisible) return;
+        if (o.actor && time != null) {
+          const a = o.actor,
+            sec = Math.max(0, time - s.draw);
+          let mouth = 0;
+          if (a.sync)
+            for (const voice of audible(project)) {
+              if (
+                voice.role !== "Voice" ||
+                time < voice.start ||
+                time >= voice.start + voice.length
+              )
+                continue;
+              const buf = buffers.get(voice.src);
+              if (!buf) continue;
+              const data = buf.getChannelData(0),
+                idx = Math.floor(
+                  (time - voice.start + voice.trim) * buf.sampleRate,
+                );
+              let sum = 0;
+              for (let j = 0; j < 800; j += 8)
+                sum += Math.abs(data[idx + j] || 0);
+              mouth = Math.max(mouth, Math.min(14, Math.round(sum * 1.6)));
+            }
+          const phase = Math.sin(sec * 7),
+            step = Math.round(phase * 5) / 5;
+          const cfg = {
+            ...a,
+            mood: f >= 0.6 && a.endMood >= 0 ? a.endMood : a.mood,
+          };
+          o = {
+            ...o,
+            svg: rig.character(
+              cfg,
+              a.action,
+              step,
+              a.sync
+                ? mouth
+                : a.action === "Talking"
+                  ? Math.round((phase + 1) * 6)
+                  : 0,
+            ),
+          };
+          if (a.action === "Walking") o.y -= Math.abs(step) * o.h * 0.022;
+        }
         let raw = f;
-        if (time != null && o.effect !== "Draw" && o.effect !== "Erase")
+        if (
+          time != null &&
+          !["Draw", "Erase", "Reverse draw"].includes(o.effect)
+        )
           f = ease(o, f);
         const draw =
           o.effect === "Wipe"
             ? raw
-            : o.effect === "Draw"
+            : ["Draw", "Reverse draw"].includes(o.effect)
               ? f
               : o.effect === "Erase" && time != null
                 ? 1 - f
                 : 1;
         if (draw === 0) return;
+        if (o.effect === "Reverse draw")
+          o = { ...o, reverse: !o.reverse, backwards: !o.backwards };
+        if (project.paper === "Blackboard" && !o.color)
+          o = { ...o, color: "#f5f5e7", chalkboard: true };
         const factor = (((cam.zoom / 100) * H) / 1080) * 1.4;
         let w = clamp(Math.ceil(o.w * factor), 32, 4096),
           h = clamp(Math.ceil(o.h * factor), 32, 4096);
@@ -481,6 +606,11 @@ export class Stage {
           o.weight,
           o.reverse,
           o.backwards,
+          o.chalkboard,
+          o.outlineFirst,
+          o.lift,
+          o.brush,
+          JSON.stringify(o.route),
         ].join("|");
         if (
           o.video ||
@@ -529,15 +659,54 @@ export class Stage {
           let pt = mesh.localToWorld(
             new T.Vector3(e.tip[0] - 0.5, 0.5 - e.tip[1], 0),
           );
-          tips.push(this.project(pt.x, -pt.y));
+          if (!(o.outlineFirst && draw > 0.78))
+            tips.push([
+              ...this.project(pt.x, -pt.y),
+              e.tip[2] || 0,
+              e.tip[3] || 0,
+              o.effect === "Erase",
+            ]);
         }
       });
     renderer.render(scene, this.cam);
     let ctx = canvas.getContext("2d");
     ctx.reset();
+    ctx.fillStyle =
+      project.paper === "Blackboard"
+        ? "#203938"
+        : project.paper === "Notebook"
+          ? "#fffef6"
+          : "white";
+    if (project.paper === "Glassboard") {
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      ["#b5dce1", "#f3ffff", "#c1e0eb", "#eeffff"].forEach((color, i) =>
+        grad.addColorStop(i / 3, color),
+      );
+      ctx.fillStyle = grad;
+    }
+    ctx.fillRect(0, 0, W, H);
+    if (project.paper === "Notebook") {
+      ctx.fillStyle = "#b7d7ed";
+      for (let y = H / 22; y < H; y += H / 22)
+        ctx.fillRect(0, y, W, Math.max(1, H / 850));
+      ctx.fillStyle = "#f6afab";
+      ctx.fillRect(W * 0.1, 0, W / 900, H);
+    }
     ctx.drawImage(renderer.domElement, 0, 0);
     for (let point of tips)
-      drawHand(ctx, point[0] * W, point[1] * H, project, H / 850);
+      drawHand(
+        ctx,
+        point[0] * W,
+        point[1] * H,
+        {
+          ...project,
+          grip: Math.sin((time || 0) * 12),
+          wrist: 0.115 * Math.sin(point[2]) + 0.04 * Math.cos((time || 0) * 4),
+          liftAmount: point[3],
+          erasing: point[4],
+        },
+        H / 850,
+      );
     if (time != null)
       for (const sub of project.captions || [])
         if (time >= sub.start && time < sub.end) {

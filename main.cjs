@@ -61,9 +61,15 @@ handle("search", (q) => {
         .map((o) => o.id)
     : [];
 });
+const artRows = new Map(
+  db
+    .prepare("select rowid,id from art")
+    .all()
+    .map((r) => [r.id, r.rowid]),
+);
 handle("art", (ids) => {
-  const read = db.prepare("select svg from art where id=?");
-  return ids.map((id) => read.get(id)?.svg);
+  const read = db.prepare("select svg from art where rowid=?");
+  return ids.map((id) => read.get(artRows.get(id) ?? -1)?.svg);
 });
 function atomic(file, data) {
   fs.writeFileSync(file + ".tmp", data);
@@ -71,14 +77,14 @@ function atomic(file, data) {
 }
 handle("prefs", (p) => atomic(prefs, JSON.stringify(p)));
 const filters = [{ name: "InkTrail project", extensions: ["inktrail"] }];
-handle("save", async (data, name) => {
+handle("save", async (data, name, thumbnail) => {
   const { filePath } = await dialog.showSaveDialog(win, {
     defaultPath: name.replace(/[^\p{L}\p{N} _-]/gu, "_") + ".inktrail",
     filters,
   });
   if (filePath) {
     atomic(filePath, data);
-    projects.remember(filePath);
+    projects.remember(filePath, thumbnail);
   }
   return !!filePath;
 });
@@ -120,16 +126,47 @@ function clean(j) {
   if (j === job) job = null;
   fs.rmSync(j.dir, { recursive: true, force: true, maxRetries: 3 });
 }
-handle("begin", async (name, fps, wav, omega) => {
+handle("offline", require("./offline.cjs"));
+let batchFolder = "",
+  sequence = 0;
+handle("batch", async (start) => {
+  if (!start) {
+    batchFolder = "";
+    return;
+  }
+  const { filePaths } = await dialog.showOpenDialog(win, {
+    properties: ["openDirectory", "createDirectory"],
+    title: "Choose a parent folder for batch videos",
+  });
+  if (!filePaths?.length) return false;
+  batchFolder = fs.mkdtempSync(path.join(filePaths[0], "InkTrail-"));
+  sequence = 0;
+  return true;
+});
+handle("begin", async (name, fps, wav, omega, batching) => {
   if (job || ![24, 30, 60].includes(fps))
     throw Error("Encoder busy or unsupported frame rate");
-  let { filePath } = await dialog.showSaveDialog(win, {
-    defaultPath:
-      name.replace(/[^\p{L}\p{N} _-]/gu, "_") + (omega ? ".omotion" : ".mp4"),
-    filters: omega
-      ? [{ name: "Omega Motion", extensions: ["omotion"] }]
-      : [{ name: "MP4", extensions: ["mp4"] }],
-  });
+  if (batching && !batchFolder) throw Error("Choose a batch folder first");
+  let { filePath } = batching
+    ? {
+        filePath: path.join(
+          batchFolder,
+          String(++sequence).padStart(3, "0") +
+            "-" +
+            String(name)
+              .replace(/[^\p{L}\p{N} _-]/gu, "_")
+              .slice(0, 70) +
+            ".mp4",
+        ),
+      }
+    : await dialog.showSaveDialog(win, {
+        defaultPath:
+          name.replace(/[^\p{L}\p{N} _-]/gu, "_") +
+          (omega ? ".omotion" : ".mp4"),
+        filters: omega
+          ? [{ name: "Omega Motion", extensions: ["omotion"] }]
+          : [{ name: "MP4", extensions: ["mp4"] }],
+      });
   if (!filePath) return false;
   const dir = fs.mkdtempSync(path.join(path.dirname(filePath), ".ink-")),
     out = path.join(dir, "video.mp4"),
