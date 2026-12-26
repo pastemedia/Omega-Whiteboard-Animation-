@@ -1,0 +1,33 @@
+InkTrail Studio 2.1.0
+
+Illustrations
+ink*, actor-*, face-*, scene-*     Original InkTrail sketches
+t-*      Tabler Icons 3.34.1 (outline, stroke width and default colour adjusted)
+         https://github.com/tabler/tabler-icons
+f-*      Microsoft Fluent UI Emoji Flat via Iconify fluent-emoji-flat 1.2.6
+         https://github.com/microsoft/fluentui-emoji
+See Fluent-LICENSE.txt and dependency notices.
+Use of bundled artwork in exported videos may require passing on the respective notices.
+
+Pen Sans and Pen Script are Hershey Sans 1 and Hershey Script 1.
+See individual SVG metadata for full licence and attribution.
+The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards.
+The format of the Font data in this distribution was originally created by James Hurt of Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821.
+
+Electron 39.2.3. See LICENSE and LICENSES.chromium.html in the app directory.
+FFmpeg runs as a standalone executable for MP4 encoding. GPL version 3, see FFmpeg-GPL-3.txt.
+Windows binary and accompanying source distribution information:
+https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.0
+https://ffmpeg.org/releases/
+The dependency licences below apply to the respective libraries.
+
+VTracer 1.1.0, @visioncortex/vtracer, Apache 2.0 option.
+https://github.com/visioncortex/vtracer
+Copyright (c) 2024 TSANG, Hao Fung
+Vosk Browser 0.0.8 by Ciaran O'Reilly, Apache 2.0. Includes Vosk/Kaldi WebAssembly.
+https://github.com/ccoreilly/vosk-browser
+English recognition model vosk-model-small-en-us-0.15 by Alpha Cephei, Apache 2.0.
+https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+Repacked as english.tar.gz for local use. See Apache-2.0.txt and uuid-LICENSE.md.
+InkTrail implements its own reader and writer for the Omega Motion version 1 project format. Omega Motion application code is not bundled.
+The Vosk browser worker is extracted as a local script with a stable English model cache path. No recognition model download is needed at runtime.

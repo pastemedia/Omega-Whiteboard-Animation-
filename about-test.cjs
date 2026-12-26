@@ -1,0 +1,20 @@
+const { _electron: electron } = require("playwright-core")
+const assert=require('node:assert/strict')
+;(async()=>{
+const app=await electron.launch({executablePath:process.env.ELECTRON||'/tmp/electron/electron',args:['--no-sandbox','--user-data-dir=/tmp/ink-about-test','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',process.env.INK_APP||'.'],timeout:45000})
+try{
+ const page=await app.firstWindow()
+ page.on("pageerror",console.error)
+ await page.getByTitle("About InkTrail and updates").click()
+ const dialog=page.getByRole('dialog')
+ const content=await dialog.innerText()
+ console.log(content)
+ for(const item of ['SB Luwang','Omega Offset Printers','2.1.0'])assert.ok(content.includes(item))
+ assert.equal(await dialog.getByRole('checkbox').isChecked(),false)
+ assert.equal(await dialog.locator('img').evaluate(img=>img.naturalWidth>0),true)
+ await page.keyboard.press("Escape")
+ await dialog.waitFor({state:'hidden'})
+ await page.getByTitle('Import Omega Motion timeline').waitFor()
+ console.log('About passed')
+}finally{await app.close()}
+})()

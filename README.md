@@ -1,0 +1,91 @@
+# InkTrail Studio 2.1.0
+
+Offline whiteboard animation for Windows 10/11 x64.
+
+Author **SB Luwang** · Publisher **Omega Offset Printers**
+
+[Download the latest Windows release](https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/latest)
+
+## Updates in 2.1
+
+Select **InkTrail About** in the top left. Use **Check for updates** for a one-time check and download, or enable automatic downloads at startup and daily. Automatic checks are off by default. The app compares the Windows setup file with the SHA-256 digest from GitHub Releases before offering installation and again before launch. This checks integrity and does not establish a Windows signing identity. Save your project before running Setup. Portable users can extract a new portable ZIP instead.
+
+## Quick start
+
+Close older instances and run InkTrail-2.1.0-Setup-x64.exe for a per-user install, or extract the entire portable ZIP and run InkTrail.exe. Keep the runtime DLLs and resources folder beside it. These builds are unsigned. Check the SHA-256 hashes and use only packages you trust. No sign-in, network connection, separate FFmpeg install or system Node installation is required. Use a display at least 1060 × 720 logical pixels with WebGL 2 available.
+
+The editor starts with **Big ideas**. Click **Preview** to play it. Press Escape to return to the editable canvas, or click **Edit this view** to keep the current camera. Choose the new page icon for a blank board. The supplied Big-Ideas.inktrail is a second copy of the example.
+
+## What's new in 2.0
+
+**Open Lift-off.inktrail** to try simultaneous writing, an animated rocket on V2 and a curved camera move on V1. Press Preview. Older InkTrail 1.x boards open directly. Save a separate 2.0 copy if you still use the older editor.
+
+### Auto Trace Studio
+
+Choose Trace on the left. Pick images, choose a folder for a batch, or select a bitmap on the board and choose Use selected image. Source images remain unchanged. VTracer 1.1.0 uses a bundled WebAssembly module and runs in a separate local worker.
+
+- Line art uses centreline strokes. Start with a clean, high-contrast drawing. Adjust the ink threshold or choose adaptive lighting for scans. Minimize pen travel sorts the next nearest endpoints and reverses individual strokes when that shortens travel. Turn it off for original tracer order. It is a geometric approximation, limited to 3,000 paths for speed. It cannot recover the original artist's pen sequence.
+- Colour poster creates layered, solid shapes. Adjust palette size and the white cutoff for background removal. Removing white fills also removes white details. Use a low colour count for simpler drawings. Filled paths retain their paint order.
+- Adjust the long edge, smoothing and dust filter, then trace again to apply changes. Images are downsampled to a maximum of 2,048 pixels on the longest side. If a result is too complex, lower resolution and increase smoothing. Use smaller batches for large drawings.
+- Preview the animation, add a drawing to the canvas, save all results to My library or export a standalone SVG or ZIP. InkTrail remembers per-stroke reversals as SVG metadata. Standard viewers show the same finished artwork.
+
+### Motion and timing
+
+Select a clip and choose **+ Track** to move it to another visual lane. V1 owns the camera. Higher lanes are composited on top. The selected clip starts at the playhead, or zero in edit mode. Visual track and Start fields allow precise placement. Clips on different lanes draw simultaneously. Follow previous clip sequences the clip after the end of its lane. Camera transitions apply between sequential V1 clips. Fixed starts take effect at the specified time. Drag a clip to another row or shift-drop for a fixed start. Objects stay drawn by default. Use Hide at clip end and Exit fade to remove them.
+
+Use the Camera tab to save views and keyframes. Path bend is a signed percentage of the distance between camera positions. Set easing to Bézier and adjust both control points on the timing graph. Object and camera animation share the clip's easing. Draw strokes keep a steady path speed.
+
+In Object motion choose a preset or set pose position to zero and save the initial pose. Reposition, rotate, scale or change opacity and save more poses at increasing percentages. Recall a pose to edit it. Save again at that percentage to replace it. Pose timing spans the effect duration. Preview to see the animation, including overlapping Draw effects.
+
+### Offline sound and captions
+
+Import several audio files in one operation or record successive takes. Each becomes a separate clip with a waveform. Click a waveform to locate its settings. Set the role to Voice for narration, Music for background music or Effects for other sounds. Set start, trim, duration, fade, pan, level, mute or solo. Enable ducking to reduce music under audible voice clips. Enhance speech applies low-frequency filtering, presence EQ and compression. It cannot fully remove background noise.
+
+Auto captions runs an English Vosk model on one selected audio clip, respecting trim and start time. It replaces the current caption list. Review and correct recognition errors before exporting. You can also add captions manually, import subtitles in SRT format and export corrected SRT. Captions appear in playback and are burned into rendered video. Recognition does not require a connection or an API key.
+
+### Omega Motion interchange
+
+Export → Export Omega Motion writes a local .omotion ZIP with a standard edit.json manifest, one rendered MP4 video layer, separately mixed full-duration WAV stems for audible tracks and an editable board.json snapshot. Stems include the applied mix and timing. The snapshot includes the complete project, including muted material. Use MP4 alone when sharing only the finished film. Use standard 16:9, 9:16, 1:1, 4:5 or 2.4:1 dimensions. The archive has a 1 GB limit. WAV stems can be large.
+
+Open project restores the original editable InkTrail snapshot if present. Use **Import Motion** to read the Omega timeline instead, including changes made after handoff. Native Omega projects use the same importer. The adapter reads ordinary text, supported images, videos and audio, basic transforms, timing and transform keys. Rendering is approximate. Advanced effects, grading, masks, nested sequences, speed ramps, generated scenes and detailed title styles are outside the interchange format supported here. Audio plays at its original speed. Video import depends on the local runtime codec support. A re-saved Omega archive may lose the embedded snapshot. Keep the original .inktrail file.
+
+## Drawing and animation
+
+- Search the local library by keyword or tag. Narrow the results by category and style. Hover over a tile to favourite it or preview its animation. Click to add at the view centre or drag onto the board.
+- The 6,468-item catalog has 282 original line sketches, 4,595 Tabler outline icons and 1,591 Microsoft flat emoji. Use Poses, Faces, Actions and Scenes to jump to the new sketch sets. Search a character name to see their related drawings. Switch on Black-and-white sketches before inserting an item to keep its line work and white fills. This setting affects new insertions only. Use the Sketch filter for the custom drawings. Extra offline packs can be ordinary folders of SVG files. **Folder** imports them into My library, organized by top-level folder name. **Import SVG** adds one or more files. Personal collections and favourites stay on this computer.
+- Use plain SVGs with a viewBox, paths, geometric shapes, solid colours, transforms and inline presentation attributes. Convert text and symbols to paths first. Linked files, scripts, CSS classes, filters, clipping, gradient fills and embedded images are unsupported. Inspect the animation before export. Colour art traces boundaries then fills each shape. Use open strokes for the most natural writing.
+- Text creates an editable label. Pen Sans and Pen Script trace available characters. Other fonts and unsupported scripts use a shaped reveal. Install suitable Windows fonts for Hindi, Bengali or Meitei Mayek. Local fonts must also be installed on other machines. Allow font access if asked. Use Image for PNG, WebP or JPEG. Choose Pencil to draw and Select when finished.
+- Drag objects to move, use corners to scale and the round top handle to rotate. Use the object panel to align relative to the unrotated frame, enter dimensions, flip, change stroke weight and colours or choose an effect. The grid button snaps moved centres to 40 world units. The grid overlay is a flat guide.
+- The timeline flows left to right. Drag clips to reorder. Each clip includes a camera transition from the preceding drawing, effect duration and pause. Instant appears at once. Erase shows an object and removes it progressively. Separate paths converts a multi-path graphic to individual clips. Reorder these for custom stroke order or use reverse controls. This can change overlap, colour and timing. Use Undo to revert.
+- The Hand tab previews project-wide settings. Choose a hand type, writing side, size and one of 12 tones or set a custom colour. Age and gender presets are illustrative styles. Choose skin colour independently. New profiles also offer sleeve colour, nail polish and wrist accessories. Older projects use the original Classic profile until you change it. Choose Hidden for stroke-only playback. Animated hands are original vector illustrations.
+
+## Character sketchbook
+
+Maya, Leo, Ira, Sam, Noor, Theo, Ana and Dev each have 12 poses, 10 activities and 10 facial portraits. Each pose and expression is a separate SVG. These are static illustrations animated by drawing the paths, with no skeletal motion or automatic face replacement.
+
+The 12 scenes cover school, work, reading, sport, gardening, art, awards, shopping, travel and a café. Each has a seven-second default draw time and can be retimed. For a scene-only project, start a new board, choose Scenes and click the illustration. The standalone SVG pack is optional. These items are already in the new app. To use the pack with version 1.0 extract it and import a category folder.
+
+## Camera
+
+Wheel to zoom at the pointer. Pan with the hand tool or drag empty space. The percentage resets the view and the expand icon frames all objects. There is no fixed board edge. Double-click a timeline clip to recall its starting camera.
+
+Select a clip, open Camera and pan, zoom, roll, pitch or yaw to frame its starting position. Click **Set camera**. For movement during drawing, adjust the view again, enter a percentage of the drawing duration and save a keyframe. Saving at an existing percentage replaces it. Use 100% for the end pose. The camera holds the last pose until the next transition. Fit frames a selection face-on. Strong perspective can move parts of the board behind the camera. Reset restores the default view.
+
+## Sound, files and export
+
+- Use Record for the default microphone and Stop recording to finish. The built-in audio tracks support unprotected WAV, MP3, AAC and M4A where supported by the runtime. Use PCM WAV if decoding fails.
+- Ctrl+S opens Save As. Open loads a project. The local recovery button restores the last autosave. Autosave is a single rolling copy, overwritten shortly after any edit. Save a named file before starting a different board. Projects embed used artwork and audio. Installed fonts remain external.
+- Space toggles playback, Escape exits preview, Ctrl+D duplicates, Delete removes, Ctrl+Z and Ctrl+Y undo and redo. The strip above the clips scrubs time. Timing readout is minutes, seconds and hundredths.
+- Export selects the frame size and frame rate. Changing the aspect ratio immediately changes the framing. Check the preview before rendering. MP4 uses H.264, with AAC included when audio is present. A temporary folder beside the destination keeps an incomplete render separate until encoding succeeds. Keep the app open and allow adequate disk space. Large collections, long projects and 4K export can require substantial memory. The editor mixes audio in memory.
+
+## Build from source
+
+Use Node 24 and npm. Install dependencies with npm ci, then run npm run build. Run the resulting folder with Electron 39.2.3 (electron .) and FFmpeg on PATH for Linux development. The release source ZIP includes the English model. A Git checkout downloads and checks the model during the first build using bash, curl, unzip, sha256sum and tar. The Windows runtime expects ffmpeg.exe beside main.cjs. Source builds require internet access or a populated dependency cache.
+
+For Windows cross-packaging use Linux with bash, curl, gzip, unzip, zip, sha256sum, Python 3 and NSIS 3.11. Run npm run package from a clean source directory. The script verifies upstream archive hashes, creates a portable folder, and builds the installer, portable ZIP, source ZIP and checksum file under release. Run node gallery.cjs to regenerate the standalone character SVGs under build/Sketchbook. The wizard and application use the InkTrail pen icon. Packages are unsigned.
+
+The Linux integration scripts use Playwright, an isolated X display and a simulated microphone. Set ELECTRON to the Electron executable, provide Xvfb and run bash runtest.sh, bash runtest.sh verify-library.cjs or bash runtest.sh sample.cjs. The test launcher disables Electron sandboxing for the isolated test process only. Use a disposable test environment. Outputs go to the temporary directory. On Windows verify installation, launching without a network, local fonts, physical microphone capture, preview, save/reopen, 4K output and uninstall before distribution.
+
+## Credits
+
+See resources/app/assets in the binary packages for font credits, artwork and dependency licences. The ffmpeg.exe encoder is a separate GPL application. The source ZIP contains InkTrail application sources and pinned dependency metadata. It does not include upstream Electron or FFmpeg source trees. Review the relevant redistribution requirements before republishing binaries.

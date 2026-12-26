@@ -1,0 +1,209 @@
+// Dimensions are relative to the nib at the origin. Presets are mixable with
+// every complexion, sleeve, writing tool and handedness.
+const profiles = {
+  Child: [0.74, 1.16, "round"],
+  Girl: [0.78, 1.08, "round"],
+  Boy: [0.81, 1.14, "round"],
+  Teen: [0.91, 1, "smooth"],
+  Adult: [1, 1, "smooth"],
+  Woman: [1, 0.93, "slender"],
+  Man: [1.08, 1.07, "wide"],
+  "Older woman": [0.99, 0.96, "fine"],
+  "Older man": [1.06, 1.08, "lined"],
+};
+export const handTypes = ["Classic", ...Object.keys(profiles)];
+export const tones = [
+  "#fff0dd",
+  "#ffdfc6",
+  "#f3bc90",
+  "#e8ac86",
+  "#d99a69",
+  "#c88968",
+  "#ad7050",
+  "#995d40",
+  "#834931",
+  "#683e30",
+  "#513127",
+  "#392620",
+];
+export const cuffs = {
+  Navy: "#354968",
+  Teal: "#228882",
+  Coral: "#d36e61",
+  Mustard: "#d59c32",
+  Lilac: "#9582cf",
+  White: "#f5f5ef",
+  Charcoal: "#414554",
+};
+export const polish = {
+  Natural: "#ffffff40",
+  Rose: "#df7584",
+  Red: "#b83b46",
+  Plum: "#803c61",
+  Teal: "#147a76",
+};
+export function drawHand(ctx, x, y, project, size) {
+  const {
+    hand: tool,
+    skin,
+    profile = "Classic",
+    side = "Right",
+    sleeve = "Navy",
+    nails = "Natural",
+    accessory = "None",
+    handSize = 100,
+  } = project;
+  if (tool === "Hidden") return;
+  ctx.save();
+  ctx.translate(x, y);
+  let scale = (size * handSize) / 100;
+  ctx.scale(side === "Left" ? -scale : scale, scale);
+  if (profile === "Classic") {
+    classic(ctx, 0, 0, tool, skin, 1);
+    ctx.restore();
+    return;
+  }
+  let [length, breadth, shape] = profiles[profile] || profiles.Adult;
+  let old = ["fine", "lined"].includes(shape),
+    round = shape === "round",
+    wide = ["lined", "wide"].includes(shape);
+  ctx.scale(length, length * breadth);
+  ctx.lineCap = ctx.lineJoin = "round";
+  function mark(d, fill = "", width = 1.65, color = "#312c38") {
+    let p = new Path2D(d);
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill(p);
+    }
+    if (width) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.stroke(p);
+    }
+  }
+  let edge = "#442f3b80",
+    shadow = "#3d182733";
+  // Lower palm and fingers behind the barrel.
+  mark(
+    round
+      ? "M39 18C47 -21 83 -20 114 13Q127 27 154 36L132 98L83 70Q55 62 39 38Z"
+      : wide
+        ? "M35 11Q43 -14 69 -15L96 -14Q109 -13 121 0L141 19L179 39L153 107L100 79Q76 71 57 55L36 29Z"
+        : "M32 11Q41 -18 64 -18Q92 -26 119 4Q136 20 170 33L144 100L108 79Q71 70 45 38Z",
+    skin,
+  );
+  mark("M62 32Q92 60 123 61L156 80L148 96L104 76Q65 59 62 32", shadow, 0);
+  mark("M89 49Q68 54 52 39Q45 31 52 26Q57 21 66 27L90 32", skin);
+  mark("M84 37Q56 41 41 24Q36 12 49 10L76 13", skin);
+  mark("M69 26Q44 29 32 15Q24 2 38 -3L73 -2", skin);
+  ctx.save();
+  ctx.rotate(-0.38);
+  if (tool === "Pencil") {
+    mark("M0 0L18 -5H151V5H18Z", "#ffca50");
+    mark("M0 0L18 -5V5Z", "#f1ce9e");
+    mark("M0 0L6 -2V2Z", "#222536", 0);
+    mark("M18 1H145", "", 1.3, "#ad6a22");
+    mark("M145 -5H156Q162 0 156 5H145Z", "#e88b79");
+    mark("M137 -6H147V6H137Z", "#c4c5c3");
+  } else if (tool === "Marker") {
+    mark("M0 0L4 -3H17V3H4Z", "#252634");
+    mark("M10 -4L25 -9H133Q144 0 133 9H25L10 4Z", "#34465f");
+    mark("M36 -5H129", "", 2.2, "#93a7ba");
+    mark("M119 -9H133Q144 0 133 9H119Z", "#218d89");
+  } else {
+    mark("M0 0L20 -5H145Q155 0 145 5H20Z", "#278d86");
+    mark("M0 0L20 -5V5Z", "#cbd4dc");
+    mark("M101 -7H141V-3H103Z", "#d8e8eb");
+    mark("M25 -3H87", "", 1.5, "#9ee3cb");
+  }
+  ctx.restore();
+  // Index curls over pen, thumb presses into the grip.
+  mark(
+    round
+      ? "M92 7Q77 -20 63 -22Q43 -25 25 -12C14 -5 19 7 31 6L58 0L76 18"
+      : wide
+        ? "M99 3L78 -17Q67 -30 51 -23L23 -12Q9 -5 24 6Q34 11 53 -2L72 18"
+        : "M98 4Q74 -24 64 -25Q52 -28 24 -12Q12 -6 19 1Q24 8 37 3L55 -4L73 13",
+    skin,
+  );
+  mark("M28 4Q49 -2 54 -8L72 8L74 17L54 1L37 8Z", shadow, 0);
+  mark(
+    "M94 38Q70 42 54 23L33 18Q20 17 20 8Q19 -3 35 -4L59 -3Q73 -3 85 8L104 20",
+    skin,
+  );
+  mark(
+    "M25 3Q31 -1 43 1Q48 5 43 12Q31 14 25 10Q23 6 25 3Z",
+    polish[nails],
+    1,
+    edge,
+  );
+  mark("M50 2q3 4 0 9M56 3q3 4 0 7M69 -16l-5 6M75 -12l-5 6", "", 1, edge);
+  mark("M36 17Q51 17 55 21Q72 37 92 38Q67 42 53 26Z", shadow, 0);
+  if (shape === "slender" || shape === "fine")
+    mark("M28 5q5 -3 11 -2", "", 1.6, "#ffffff90");
+  if (profile === "Teen") mark("M92 12l1 1m6 4l1 1m-7 1l1 1", "", 1.8, edge);
+  if (old)
+    mark(
+      "M80 -8l-6 6M83 -5l-4 5M59 25l-2 4M64 27l-3 4M89 17q14 15 31 15M101 11q12 12 24 14M92 48q18 3 28 15M98 54l12 6M128 33l-9 19",
+      "",
+      1.25,
+      edge,
+    );
+  if (wide)
+    mark(
+      "M109 10l5 5M115 11l5 5M121 14l5 5M112 19l4 4M121 22l4 4",
+      "",
+      1,
+      edge,
+    );
+  ctx.save();
+  if (round) ctx.translate(-12, -6);
+  if (accessory === "Band")
+    mark("M134 23L148 30Q142 65 119 87L106 80Q127 56 134 23Z", "#ecb348");
+  if (accessory === "Watch") {
+    mark("M134 24L150 31Q144 62 119 88L105 80Q127 56 134 24Z", "#364059");
+    mark("M122 55a13 13 0 1 0 26 0a13 13 0 1 0 -26 0", "#f4f7f8", 3);
+    mark("M136 46L135 55L141 58");
+  }
+  ctx.restore();
+  let u = round ? -13 : 0;
+  ctx.translate(u, 0);
+  mark(
+    "M156 24L217 54L180 128L121 96Q149 69 156 24Z",
+    cuffs[sleeve] || cuffs.Navy,
+  );
+  mark("M166 30Q159 71 132 101M165 68l25 -6M159 83l15 12", "", 1.6, edge);
+  ctx.restore();
+}
+function classic(ctx, x, y, style, skin, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#26334b";
+  function path(d, fill) {
+    let p = new Path2D(d);
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill(p);
+    }
+    ctx.stroke(p);
+  }
+  path(
+    "M28 3Q53 -22 84 -11L126 16Q144 31 166 38L141 108L86 77Q64 74 40 49L21 24Z",
+    skin,
+  );
+  path(
+    "M0 0L12 -12L112 -40Q126 -42 125 -29L15 3Z",
+    style === "Pencil" ? "#ffbd4b" : style === "Marker" ? "#334666" : "#168c80",
+  );
+  path("M0 0L12 -12L15 3Z", "#ede3ce");
+  path(
+    "M53 16Q27 16 20 0Q16 -8 27 -12L56 -18Q72 -20 92 0M78 26Q46 30 35 18Q27 6 44 2L64 0L48 -4",
+    skin,
+  );
+  path("M40 22Q47 41 78 40M52 42Q65 57 88 55", null);
+  path("M145 25L202 49L170 137L119 106Z", "#34445e");
+  ctx.restore();
+}

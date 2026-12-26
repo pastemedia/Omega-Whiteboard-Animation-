@@ -1,0 +1,152 @@
+export const audio = new AudioContext(),
+  buffers = new Map();
+export function read(blob) {
+  return new Promise((res, rej) => {
+    let r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = rej;
+    r.readAsDataURL(blob);
+  });
+}
+export async function decode(src) {
+  if (buffers.has(src)) return buffers.get(src);
+  if (!/^data:[^,]*;base64,/.test(src)) throw Error("Invalid audio");
+  let bytes = Uint8Array.fromBase64(src.split(",")[1]);
+  const data = await audio.decodeAudioData(bytes.buffer);
+  buffers.set(src, data);
+  return data;
+}
+const waveCache = new Map();
+export function waveform(src) {
+  if (waveCache.has(src)) return waveCache.get(src);
+  let a = buffers.get(src).getChannelData(0),
+    points = [];
+  for (let i = 0; i < 220; i++) {
+    let peak = 0;
+    for (
+      let j = Math.floor((i * a.length) / 220);
+      j < ((i + 1) * a.length) / 220;
+      j += Math.max(1, Math.floor(a.length / 22000))
+    )
+      peak = Math.max(peak, Math.abs(a[j]));
+    points.push("M" + i + " " + (22 - peak * 21) + "v" + (peak * 42 + 0.5));
+  }
+  let d = points.join(" ");
+  waveCache.set(src, d);
+  return d;
+}
+export function channels(p) {
+  return [
+    p.voice && { role: "Voice", ...p.voice, id: "voice" },
+    p.music && { role: "Music", ...p.music, id: "music" },
+    ...(p.sounds || []),
+  ].filter(Boolean);
+}
+export function audible(p) {
+  let a = channels(p);
+  return a.filter((t) => !t.mute && (!a.some((x) => x.solo) || t.solo));
+}
+export function mix(ctx, project, from, only = null) {
+  let playing = [];
+  let tracks = audible(project),
+    voices = tracks.filter((t) => t.role === "Voice");
+  for (let t of tracks) {
+    if (only && t.id !== only) continue;
+    if (!t || from >= t.start + t.length) continue;
+    let source = ctx.createBufferSource(),
+      gain = ctx.createGain();
+    source.buffer = buffers.get(t.src);
+    let tail = source;
+    if (t.enhance) {
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 90;
+      const eq = ctx.createBiquadFilter();
+      eq.type = "peaking";
+      eq.frequency.value = 3200;
+      eq.gain.value = 3;
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -21;
+      compressor.ratio.value = 3;
+      compressor.attack.value = 0.005;
+      tail = source.connect(hp).connect(eq).connect(compressor);
+    }
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = t.pan || 0;
+    tail.connect(gain).connect(pan).connect(ctx.destination);
+    const offset = Math.max(0, from - t.start),
+      start = ctx.currentTime + Math.max(0, t.start - from);
+    function volume(s) {
+      let v = Math.min(
+        1,
+        s / Math.max(0.001, t.fade),
+        (t.length - s) / Math.max(0.001, t.fade),
+      );
+      if (!t.fade) v = 1;
+      let duck = 1;
+      if (t.role === "Music" && project.duck)
+        for (const voice of voices) {
+          let overlap = Math.min(
+            t.start + s - voice.start,
+            voice.start + voice.length - t.start - s,
+          );
+          duck = Math.min(
+            duck,
+            1 - 0.72 * Math.max(0, Math.min(1, 1 + overlap / 0.18)),
+          );
+        }
+      return v * t.volume * duck;
+    }
+    let points = [offset, t.length, t.fade, t.length - t.fade, t.length / 2];
+    for (const voice of voices) {
+      let delta = voice.start - t.start;
+      points.push(
+        delta - 0.18,
+        delta,
+        delta + voice.length,
+        delta + voice.length + 0.18,
+      );
+    }
+    gain.gain.setValueAtTime(volume(offset), start);
+    for (let s of points.sort((a, b) => a - b))
+      if (s > offset && s <= t.length)
+        gain.gain.linearRampToValueAtTime(volume(s), start + s - offset);
+    source.start(start, t.trim + offset, t.length - offset);
+    playing.push(source);
+  }
+  return () => playing.forEach((s) => s.stop());
+}
+export async function wav(project, seconds, only = null) {
+  if (!audible(project).length) return null;
+  let ctx = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
+  mix(ctx, project, 0, only);
+  let data = await ctx.startRendering(),
+    n = data.length * 4,
+    b = new ArrayBuffer(44 + n),
+    d = new DataView(b);
+  function str(i, s) {
+    for (let c of s) d.setUint8(i++, c.charCodeAt(0));
+  }
+  str(0, "RIFF");
+  d.setUint32(4, n + 36, true);
+  str(8, "WAVEfmt ");
+  d.setUint32(16, 16, true);
+  d.setUint16(20, 1, true);
+  d.setUint16(22, 2, true);
+  d.setUint32(24, 44100, true);
+  d.setUint32(28, 176400, true);
+  d.setUint16(32, 4, true);
+  d.setUint16(34, 16, true);
+  str(36, "data");
+  d.setUint32(40, n, true);
+  for (let c = 0; c < 2; c++) {
+    let a = data.getChannelData(c);
+    for (let i = 0; i < a.length; i++)
+      d.setInt16(
+        44 + i * 4 + c * 2,
+        Math.max(-1, Math.min(1, a[i])) * 32767,
+        true,
+      );
+  }
+  return new Uint8Array(b);
+}

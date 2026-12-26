@@ -1,0 +1,327 @@
+import React, { useState, useRef } from "react";
+import { zipSync, strToU8 } from "fflate";
+import { parse, uid } from "./engine";
+const api = window.ink;
+// Preserve paint order for filled layers. Greedy pen travel applies only to open strokes.
+export function travel(svg) {
+  const g = parse(svg);
+  if (g.paths.some((p) => p.fill !== "none") || g.paths.length > 3000)
+    return svg;
+  const rest = g.paths.map((p) => ({
+    ...p,
+    a: p.node.getPointAtLength(0),
+    b: p.node.getPointAtLength(p.len),
+  }));
+  let cur = { x: 0, y: 0 },
+    out = "";
+  while (rest.length) {
+    let best = Infinity,
+      index = 0,
+      back = false;
+    for (let i = 0; i < rest.length; i++) {
+      const { a, b } = rest[i];
+      const da = (a.x - cur.x) ** 2 + (a.y - cur.y) ** 2,
+        db = (b.x - cur.x) ** 2 + (b.y - cur.y) ** 2;
+      if (Math.min(da, db) < best) {
+        index = i;
+        best = Math.min(da, db);
+        back = db < da;
+      }
+    }
+    const p = rest.splice(index, 1)[0];
+    cur = back ? p.a : p.b;
+    out +=
+      '<path d="' +
+      p.d +
+      '" stroke="' +
+      p.stroke +
+      '" stroke-width="' +
+      p.width +
+      '"' +
+      (back ? ' data-reverse="1"' : "") +
+      "/>";
+  }
+  return (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' +
+    g.w +
+    " " +
+    g.h +
+    '" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+    out +
+    "</svg>"
+  );
+}
+async function trace(file, settings) {
+  const im = await createImageBitmap(file),
+    k = Math.min(1, settings.detail / Math.max(im.width, im.height));
+  const c = document.createElement("canvas"),
+    w = (c.width = Math.max(1, Math.round(im.width * k))),
+    h = (c.height = Math.max(1, Math.round(im.height * k)));
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(im, 0, 0, w, h);
+  im.close();
+  const rgba = ctx.getImageData(0, 0, w, h).data;
+  const lines = settings.mode === "Line art";
+  const options = {
+    ...(lines
+      ? {
+          mode: "lineart",
+          clustering: "bw",
+          binaryThreshold: settings.threshold,
+          adaptive: settings.adaptive,
+        }
+      : { preset: "poster", mode: "spline", maxColors: settings.colors }),
+    filterSpeckle: settings.dust,
+    simplify: settings.smooth,
+    optimize: 1,
+  };
+  const raw = await api.trace({
+    rgba: new Uint8Array(rgba.buffer),
+    width: w,
+    height: h,
+    options,
+  });
+  const doc = new DOMParser().parseFromString(raw, "image/svg+xml");
+  doc.documentElement.setAttribute("viewBox", "0 0 " + w + " " + h);
+  for (let e of doc.querySelectorAll("path,g")) {
+    let fill = e.getAttribute("fill");
+    if (
+      !lines &&
+      settings.clear &&
+      /^#[a-f0-9]{6}$/i.test(fill) &&
+      fill
+        .slice(1)
+        .match(/../g)
+        .every((hex) => parseInt(hex, 16) >= settings.white)
+    )
+      e.remove();
+    if (e.hasAttribute("stroke-width"))
+      e.setAttribute(
+        "stroke-width",
+        String(
+          Math.max(
+            0.25,
+            Number(e.getAttribute("stroke-width")) * settings.weight,
+          ),
+        ),
+      );
+  }
+  let svg = new XMLSerializer().serializeToString(doc.documentElement);
+  if (lines && settings.order) svg = travel(svg);
+  const count = parse(svg).paths.length;
+  return {
+    svg,
+    id: uid(),
+    name: file.name.replace(/\.[^.]+$/, ""),
+    style: "Personal",
+    category: "Traced drawings",
+    count,
+  };
+}
+export function TracePanel({ save, insert, preview, selected }) {
+  const [files, setFiles] = useState([]),
+    [done, setDone] = useState([]),
+    [busy, status] = useState(""),
+    [errors, report] = useState([]),
+    [saved, mark] = useState(false),
+    cancel = useRef(false);
+  const [settings, set] = useState({
+    mode: "Line art",
+    threshold: 165,
+    detail: 1024,
+    colors: 12,
+    smooth: 1,
+    dust: 3,
+    weight: 1,
+    adaptive: false,
+    order: true,
+    clear: true,
+    white: 242,
+  });
+  function field(key, name, min, max, step = 1) {
+    return (
+      <label>
+        {name} · {settings[key]}
+        <input
+          type="range"
+          {...{ min, max, step }}
+          value={settings[key]}
+          onChange={(e) => set({ ...settings, [key]: +e.target.value })}
+        />
+      </label>
+    );
+  }
+  function check(key, name) {
+    return (
+      <label>
+        <input
+          type="checkbox"
+          checked={settings[key]}
+          onChange={() => set({ ...settings, [key]: !settings[key] })}
+        />{" "}
+        {name}
+      </label>
+    );
+  }
+  function load(list) {
+    setFiles(
+      [...list].filter((f) => /\.(jpg|jpeg|png|webp|bmp|gif)$/i.test(f.name)),
+    );
+    setDone([]);
+    report([]);
+    mark(false);
+  }
+  async function run() {
+    cancel.current = false;
+    setDone([]);
+    report([]);
+    mark(false);
+    for (let [i, f] of files.entries()) {
+      if (cancel.current) break;
+      status(i + 1 + " / " + files.length);
+      try {
+        let result = await trace(f, settings);
+        if (!cancel.current) setDone((d) => [...d, result]);
+      } catch (e) {
+        if (!cancel.current) report((d) => [...d, f.name + " — " + e.message]);
+      }
+    }
+    status("");
+  }
+  return (
+    <div className="scroll tracer">
+      <h2>Auto Trace Studio</h2>
+      <p>VTracer • local processing</p>
+      <fieldset disabled={!!busy}>
+        <div className="row">
+          {[false, true].map((folder) => (
+            <label key={String(folder)} className="file">
+              {folder ? "Folder" : "Images"}
+              <input
+                type="file"
+                multiple
+                {...(folder ? { webkitdirectory: "" } : { accept: "image/*" })}
+                onChange={(e) => {
+                  load(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          ))}
+        </div>
+        {selected?.image && (
+          <button
+            onClick={async () =>
+              load([
+                new File(
+                  [Uint8Array.fromBase64(selected.image.split(",")[1])],
+                  selected.name + ".png",
+                  {
+                    type: selected.image.slice(5, selected.image.indexOf(";")),
+                  },
+                ),
+              ])
+            }
+          >
+            Use selected image
+          </button>
+        )}
+        <select
+          aria-label="Trace mode"
+          value={settings.mode}
+          onChange={(e) => set({ ...settings, mode: e.target.value })}
+        >
+          <option>Line art</option>
+          <option>Colour poster</option>
+        </select>
+        {settings.mode === "Line art" ? (
+          <>
+            {field("threshold", "Ink threshold", 1, 254)}
+            {check("adaptive", "Adaptive lighting")}
+            {field("weight", "Stroke weight", 0.25, 4, 0.25)}
+            {check("order", "Minimize pen travel")}
+          </>
+        ) : (
+          <>
+            {field("colors", "Colours", 2, 48)}
+            {check("clear", "Remove white fills")}
+            {settings.clear && field("white", "White cutoff", 185, 255)}
+          </>
+        )}
+        {field("detail", "Long edge (px)", 256, 2048, 128)}
+        {field("smooth", "Smoothing", 0, 4, 0.25)}
+        {field("dust", "Dust filter", 0, 16)}
+        <button className="primary wide" disabled={!files.length} onClick={run}>
+          Trace {files.length || ""} images
+        </button>
+      </fieldset>
+      {busy && (
+        <button
+          onClick={() => {
+            cancel.current = true;
+            api.cancelTrace();
+          }}
+        >
+          Cancel · {busy}
+        </button>
+      )}
+      {errors.map((m, i) => (
+        <p key={i}>{m}</p>
+      ))}
+      {!!done.length && !busy && (
+        <>
+          <button
+            className="wide active"
+            disabled={saved}
+            onClick={() => {
+              save(done);
+              mark(true);
+            }}
+          >
+            {saved ? "Saved to My library" : "Save all to My library"}
+          </button>
+          <button
+            onClick={() =>
+              done.length === 1
+                ? api.writeAsset(done[0].name, "svg", strToU8(done[0].svg))
+                : api.writeAsset(
+                    "InkTrail drawings",
+                    "zip",
+                    zipSync(
+                      Object.fromEntries(
+                        done.map((a, i) => [
+                          i +
+                            "-" +
+                            a.name.replace(/[^a-z0-9_-]/gi, "_") +
+                            ".svg",
+                          strToU8(a.svg),
+                        ]),
+                      ),
+                    ),
+                  )
+            }
+          >
+            Export SVG{done.length > 1 ? " pack" : ""}
+          </button>
+        </>
+      )}
+      {done.map((a) => (
+        <article key={a.id}>
+          <img
+            className="traced"
+            src={"data:image/svg+xml," + encodeURIComponent(a.svg)}
+          />
+          <small>
+            {a.name} · {a.count} paths
+          </small>
+          <div className="row">
+            <button onClick={() => preview(a)}>Preview</button>
+            <button onClick={() => insert(a)}>Add drawing</button>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}

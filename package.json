@@ -1,0 +1,32 @@
+{
+  "name": "inktrail",
+  "version": "2.1.0",
+  "main": "main.cjs",
+  "author": "SB Luwang",
+  "publisher": "Omega Offset Printers",
+  "scripts": {
+    "build": "bash model.sh && node library.cjs && esbuild studio.tsx --loader:.svg=text --bundle --outfile=dist/app.js --minify --legal-comments=external && cp index.html style.css assets/mark.svg dist/ && node speech-build.cjs",
+    "start": "electron .",
+    "package": "bash package.sh"
+  },
+  "private": true,
+  "devDependencies": {
+    "@iconify-json/fluent-emoji-flat": "^1.2.6",
+    "@resvg/resvg-js": "^2.6.2",
+    "@tabler/icons": "^3.34.1",
+    "@visioncortex/vtracer": "1.1.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "lucide-react": "^1.96.0",
+    "playwright-core": "^1.66.1",
+    "png-to-ico": "^3.0.1",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "resedit": "^2.0.3",
+    "svg-points": "^6.0.1",
+    "svgpath": "^2.7.3",
+    "three": "^0.188.0",
+    "vosk-browser": "0.0.8"
+  }
+}
