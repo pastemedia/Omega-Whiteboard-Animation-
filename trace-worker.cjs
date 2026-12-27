@@ -57,36 +57,56 @@ function centreline(rgba, width, height, opts) {
       ((b - a) * (d - c));
     return Math.min(opts.threshold, mean * 0.91);
   }
+  const active = new Int32Array(width * height);
+  let activeCount = 0;
   for (let i = 0; i < width * height; i++) {
     const k = i * 4;
-    mask[(Math.floor(i / width) + 1) * w + 1 + (i % width)] =
+    const x = i % width,
+      y = (i - x) / width;
+    if (
       0.299 * rgba[k] + 0.587 * rgba[k + 1] + 0.114 * rgba[k + 2] <
-      threshold(i % width, Math.floor(i / width));
+      threshold(x, y)
+    ) {
+      const idx = (y + 1) * w + 1 + x;
+      mask[idx] = 1;
+      active[activeCount++] = idx;
+    }
   }
   let changed = true;
+  const dead = [];
   for (let pass = 0; changed && pass < 128; pass++) {
     changed = false;
     for (let phase = 0; phase < 2; phase++) {
-      const dead = [];
-      for (let i = w + 1; i < mask.length - w - 1; i++) {
-        if (!mask[i]) continue;
+      dead.length = 0;
+      let write = 0;
+      for (let idx = 0; idx < activeCount; idx++) {
+        const i = active[idx];
         let n = 0,
           turns = 0;
         for (let k = 0; k < 8; k++) {
           const a = mask[i + delta[k]];
           n += a;
-          if (a && !mask[i + delta[(k + 1) % 8]]) turns++;
+          if (a && !mask[i + delta[(k + 1) & 7]]) turns++;
         }
-        if (n < 2 || n > 6 || turns !== 1) continue;
+        if (n < 2 || n > 6 || turns !== 1) {
+          active[write++] = i;
+          continue;
+        }
         const N = mask[i - w],
           E = mask[i + 1],
           S = mask[i + w],
           W = mask[i - 1];
-        if (phase ? N * E * W || N * S * W : N * E * S || E * S * W) continue;
+        if (phase ? N * E * W || N * S * W : N * E * S || E * S * W) {
+          active[write++] = i;
+          continue;
+        }
         dead.push(i);
       }
-      for (const i of dead) mask[i] = 0;
-      if (dead.length) changed = true;
+      if (dead.length) {
+        for (let j = 0; j < dead.length; j++) mask[dead[j]] = 0;
+        activeCount = write;
+        changed = true;
+      }
     }
   }
   const edges = new Uint8Array(mask.length),

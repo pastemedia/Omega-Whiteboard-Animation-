@@ -7,7 +7,7 @@ import { CanvasCues } from "./direction";
 import { monitor, HoverArt, InlineType, trim } from "./workspace";
 import { checkpoints } from "./checkpoints";
 import { Queue, Desk, Mixer, Nodes } from "./professional";
-import { registerHand, grips, pens } from "./hands";
+import { registerHand, pruneHands, grips, pens } from "./hands";
 import { smoothLine, ControlRoom, Storyboard, LetterPad } from "./workbench";
 import { Cast, StrokeEditor, Local, WaveEdit } from "./atelier";
 import {
@@ -32,6 +32,7 @@ import {
   videos,
   loadVideo,
   syncVideos,
+  releaseVideos,
 } from "./interchange";
 import { ScanLine } from "lucide-react";
 import { drawHand, handTypes, tones, cuffs, polish } from "./hands";
@@ -40,6 +41,7 @@ import React, {
   useRef as ref,
   useEffect as effect,
   useLayoutEffect,
+  useMemo,
 } from "react";
 import { createRoot } from "react-dom/client";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
@@ -86,7 +88,6 @@ import {
   FlipHorizontal,
   FlipVertical,
   Settings2,
-  Eye,
   Layers3,
   Frame,
   Music2,
@@ -105,10 +106,20 @@ import {
   schedule,
   ink,
   loadImage,
+  pruneImages,
   parse,
   split,
 } from "./engine";
-import { audio, buffers, read, decode, wav, mix, waveform } from "./audio";
+import {
+  audio,
+  buffers,
+  pruneAudio,
+  read,
+  decode,
+  wav,
+  mix,
+  waveform,
+} from "./audio";
 import { scripts, handwriting } from "./lettering";
 import { Templates } from "./templates";
 const api = window.ink;
@@ -153,8 +164,9 @@ function B({
   );
 }
 function N({ label, value, set, min = -1e7, max = 1e7, step = 1 }) {
-  let [v, V] = state("" + value);
-  effect(() => V("" + Number(value.toFixed(3))), [value]);
+  const num = Number.isFinite(value) ? value : 0;
+  let [v, V] = state("" + num);
+  effect(() => V("" + Number(num.toFixed(3))), [num]);
   return (
     <label>
       {label}
@@ -173,7 +185,7 @@ function N({ label, value, set, min = -1e7, max = 1e7, step = 1 }) {
           )
             set(+e.target.value);
         }}
-        onBlur={() => V("" + value)}
+        onBlur={() => V("" + num)}
       />
     </label>
   );
@@ -196,16 +208,25 @@ function image(svg) {
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
 const thumbnails = new Map();
+function cacheThumbnail(key, val) {
+  if (thumbnails.has(key)) thumbnails.delete(key);
+  thumbnails.set(key, val);
+  if (thumbnails.size > 200) thumbnails.delete(thumbnails.keys().next().value);
+}
 function Thumbnail({ src }) {
   const [url, setUrl] = state(thumbnails.get(src) || src);
   effect(() => {
     if (thumbnails.has(src)) {
-      setUrl(thumbnails.get(src));
+      const hit = thumbnails.get(src);
+      cacheThumbnail(src, hit);
+      setUrl(hit);
       return;
     }
     setUrl(src);
+    let alive = true;
     let im = new Image();
     im.onload = () => {
+      if (!alive) return;
       let c = document.createElement("canvas");
       let scale = 160 / Math.max(im.width, im.height);
       if (!Number.isFinite(scale)) return;
@@ -213,23 +234,50 @@ function Thumbnail({ src }) {
       c.height = Math.max(1, Math.round(im.height * scale));
       c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
       let webp = c.toDataURL("image/webp", 0.95);
-      thumbnails.set(src, webp);
+      cacheThumbnail(src, webp);
       setUrl(webp);
     };
     im.src = src;
     return () => {
+      alive = false;
       im.onload = null;
+      im.src = "";
     };
   }, [src]);
   return <img draggable="false" src={url} />;
 }
+const SvgThumb = React.memo(function SvgThumb({ svg }) {
+  const src = useMemo(() => image(svg), [svg]);
+  return <Thumbnail src={src} />;
+});
 function thumb(o) {
   if (o.video) return <strong>Video</strong>;
-  return o.svg || o.image ? (
-    <Thumbnail src={o.image || image(o.svg)} />
-  ) : (
-    <strong>{o.text}</strong>
-  );
+  if (o.svg) return <SvgThumb svg={o.svg} />;
+  return o.image ? <Thumbnail src={o.image} /> : <strong>{o.text}</strong>;
+}
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error)
+      return (
+        <div className="modal">
+          <div className="dialog">
+            <h2>Something went wrong</h2>
+            <p>{this.state.error.message || String(this.state.error)}</p>
+            <button onClick={() => this.setState({ error: null })}>
+              Retry
+            </button>
+          </div>
+        </div>
+      );
+    return this.props.children;
+  }
 }
 function pack(p) {
   const board = strToU8(JSON.stringify(p));
@@ -323,13 +371,21 @@ const LibraryPanel = React.memo(
     let visible = items.slice(0, limit),
       ids = visible.filter((o) => !o.svg && !loaded[o.id]).map((o) => o.id);
     effect(() => {
-      if (ids.length)
-        api.art(ids).then((s) =>
-          D((old) => ({
-            ...old,
-            ...Object.fromEntries(ids.map((id, i) => [id, s[i]])),
-          })),
-        );
+      if (!ids.length) return;
+      let alive = true;
+      api
+        .art(ids)
+        .then((s) => {
+          if (alive)
+            D((old) => ({
+              ...old,
+              ...Object.fromEntries(ids.map((id, i) => [id, s[i]])),
+            }));
+        })
+        .catch(() => {});
+      return () => {
+        alive = false;
+      };
     }, [ids.join(",")]);
     effect(() => L(48), [q, filter, cat, collection]);
     async function importFiles(e) {
@@ -688,7 +744,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
   effect(() => {
     let alive = true;
     loadGrip(p.profile).then(() => {
-      if (!alive) return;
+      if (!alive || !canvas.current) return;
       const ctx = canvas.current.getContext("2d");
       ctx.reset();
       ctx.fillStyle = "white";
@@ -702,7 +758,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
       ctx.quadraticCurveTo(left ? 465 : 35, 78, left ? 434 : 66, 102);
       ctx.stroke();
       drawHand(ctx, left ? 434 : 66, 102, p, 1.12);
-    });
+    }).catch(() => {});
     return () => {
       alive = false;
     };
@@ -839,6 +895,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
             accept="image/png,image/webp,image/jpeg"
             onChange={async (e) => {
               const file = e.target.files[0];
+              e.target.value = "";
               if (!file) return;
               const customHand = await read(file);
               registerHand(customHand, await loadImage(customHand));
@@ -1034,10 +1091,9 @@ function Preview({ asset, close, add, project }) {
     frame = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(frame);
-      r.renderer?.dispose();
-      r.renderer?.forceContextLoss();
+      r.dispose();
     };
-  }, []);
+  }, [asset, project]);
   return (
     <div className="modal">
       <div className="dialog">
@@ -1142,10 +1198,31 @@ function App() {
   const [about, setAbout] = state(false),
     [info, setInfo] = state<any>(null);
   effect(() => {
-    const refresh = () => api.about().then(setInfo);
+    let alive = true;
+    const refresh = () =>
+      api
+        .about()
+        .then((next) => {
+          if (!alive) return;
+          setInfo((prev) =>
+            prev &&
+            prev.version === next?.version &&
+            prev.ready === next?.ready &&
+            prev.busy === next?.busy &&
+            prev.automatic === next?.automatic &&
+            prev.locked === next?.locked &&
+            prev.message === next?.message
+              ? prev
+              : next,
+          );
+        })
+        .catch(() => {});
     refresh();
     const interval = setInterval(refresh, about ? 500 : 10000);
-    return () => clearInterval(interval);
+    return () => {
+      alive = false;
+      clearInterval(interval);
+    };
   }, [about]);
   const [fraction, Fraction] = state(0),
     [speech, Speech] = state("");
@@ -1226,11 +1303,14 @@ function App() {
     (a) =>
       a.id === sel || multi.includes(a.id) || (o?.group && a.group === o.group),
   );
-  const layers = [...items].sort(
-    (a, b) =>
-      (b.depth ?? b.lane ?? 0) - (a.depth ?? a.lane ?? 0) ||
-      items.indexOf(b) - items.indexOf(a),
-  );
+  const layers = useMemo(() => {
+    const pos = new Map(items.map((x, idx) => [x, idx]));
+    return [...items].sort(
+      (a, b) =>
+        (b.depth ?? b.lane ?? 0) - (a.depth ?? a.lane ?? 0) ||
+        pos.get(b) - pos.get(a),
+    );
+  }, [items]);
   const scenes = [...new Set(items.map((a) => a.scene || "Scene 1"))];
   effect(() => {
     const mode = {
@@ -1276,7 +1356,7 @@ function App() {
     future.current = [];
   }
   effect(() => {
-    void loadGrip(p.profile);
+    void loadGrip(p.profile).catch(() => {});
   }, [p.profile]);
   function change(patch, remember = true) {
     if (remember) history();
@@ -1303,11 +1383,27 @@ function App() {
       remember,
     );
   }
+  const selRef = ref(sel);
+  const multiRef = ref(multi);
+  selRef.current = sel;
+  multiRef.current = multi;
+  const playRestartRef = ref(null);
+  const scrollTimerRef = ref(null);
+  const recCleanupRef = ref(null);
+  const closeHandlerRef = ref(null);
+  const keyHandlerRef = ref(null);
+  const prevBoxRef = ref([]);
   function choose(item, extend = false) {
     Inline("");
     Multi(
       extend
-        ? [...new Set([...multi, sel].filter((i) => i && i !== item.id))]
+        ? [
+            ...new Set(
+              [...multiRef.current, selRef.current].filter(
+                (i) => i && i !== item.id,
+              ),
+            ),
+          ]
         : [],
     );
     edit();
@@ -1315,14 +1411,18 @@ function App() {
     A("Object");
     T("Select");
   }
-  function add(item) {
-    if (o?.scene && !item.scene) item.scene = o.scene;
-    const next = items.slice();
+  function add(item, baseBoard = null) {
+    const board = baseBoard || current.current;
+    const list = board.items;
+    const active = list.find((a) => a.id === selRef.current);
+    if (active?.scene && !item.scene) item.scene = active.scene;
+    const next = list.slice();
     const at = item.scene
-      ? items.findLastIndex((a) => a.scene === item.scene)
+      ? list.findLastIndex((a) => a.scene === item.scene)
       : -1;
     next.splice(at >= 0 ? at + 1 : next.length, 0, item);
-    change({ items: next });
+    history(board);
+    P({ ...board, items: next });
     choose(item);
   }
   function remove() {
@@ -1387,16 +1487,22 @@ function App() {
     };
   }
   effect(() => {
-    api.catalog().then((c) => {
-      C(c.rows);
-      F(c.prefs);
-      if (c.startup) void open("startup").catch(describe);
-    });
+    let alive = true;
+    api
+      .catalog()
+      .then((c) => {
+        if (!alive) return;
+        C(c.rows);
+        F(c.prefs);
+        if (c.startup) void open("startup").catch(describe);
+      })
+      .catch(() => {});
     window
       .queryLocalFonts?.()
-      .then((fs) =>
-        Fonts((prev) => [...new Set([...prev, ...fs.map((f) => f.family)])]),
-      )
+      .then((fs) => {
+        if (alive)
+          Fonts((prev) => [...new Set([...prev, ...fs.map((f) => f.family)])]);
+      })
       .catch(() => {});
     const r = (stage.current = new Stage());
     const stopMonitor = monitor(r);
@@ -1406,13 +1512,27 @@ function App() {
     );
     resize.observe(holder.current);
     return () => {
+      alive = false;
+      clearTimeout(playRestartRef.current);
+      clearTimeout(scrollTimerRef.current);
+      recCleanupRef.current?.();
       stopMonitor();
       resize.disconnect();
-      r.canvas.remove();
+      r.dispose();
     };
   }, []);
   effect(() => {
-    if (hub) api.projects().then(List);
+    if (!hub) return;
+    let alive = true;
+    api
+      .projects()
+      .then((rows) => {
+        if (alive) List(rows);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, [hub]);
   async function snapshot(board) {
     if (lastCopy.current === board) return;
@@ -1437,9 +1557,10 @@ function App() {
     const preview = document.createElement("canvas");
     preview.width = 180;
     preview.height = Math.round((180 * p.height) / p.width);
-    preview
-      .getContext("2d")
-      .drawImage(stage.current.canvas, 0, 0, preview.width, preview.height);
+    if (stage.current?.canvas.width > 0 && stage.current.canvas.height > 0)
+      preview
+        .getContext("2d")
+        .drawImage(stage.current.canvas, 0, 0, preview.width, preview.height);
     if (
       !(await api.save(
         pack(p),
@@ -1474,11 +1595,27 @@ function App() {
       busy.current = false;
     }
   }
-  useLayoutEffect(() => api.onClose(() => void guard(() => api.closeEditor())));
+  closeHandlerRef.current = () => void guard(() => api.closeEditor());
+  useLayoutEffect(() => api.onClose(() => closeHandlerRef.current?.()), []);
   effect(() => {
     api.editorReady();
   }, []);
   function replace(next, tour = false, unsaved = false) {
+    const activeAudio = new Set();
+    for (const ch of channels(next)) if (ch?.src) activeAudio.add(ch.src);
+    pruneAudio(activeAudio);
+    const activeVideos = new Set();
+    const activeImages = new Set();
+    const activeHands = new Set();
+    if (next.customHand) activeHands.add(next.customHand);
+    for (const it of next.items || []) {
+      if (it.video) activeVideos.add(it.id);
+      if (it.image) activeImages.add(it.image);
+      if (it.penStyle?.customHand) activeHands.add(it.penStyle.customHand);
+    }
+    releaseVideos(activeVideos);
+    pruneImages(activeImages);
+    pruneHands(activeHands);
     baseline.current = unsaved ? null : next;
     FilterFolder("");
     Folder("");
@@ -1554,12 +1691,24 @@ function App() {
         1,
       );
     } else quality.current = 1;
-    if ((o && time == null) || box.length)
-      Box(
+    if ((o && time == null) || prevBoxRef.current.length) {
+      const nextBox =
         o && time == null
           ? stage.current.bounds(o).map(([x, y]) => [x * w, y * h])
-          : [],
-      );
+          : [];
+      const prev = prevBoxRef.current;
+      const same =
+        prev.length === nextBox.length &&
+        prev.every(
+          (pt, idx) =>
+            Math.abs(pt[0] - nextBox[idx][0]) < 0.01 &&
+            Math.abs(pt[1] - nextBox[idx][1]) < 0.01,
+        );
+      if (!same) {
+        prevBoxRef.current = nextBox;
+        Box(nextBox);
+      }
+    }
     return () => {
       active = false;
     };
@@ -1667,13 +1816,18 @@ function App() {
         T("Select");
       }
     }
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    keyHandlerRef.current = key;
   });
+  effect(() => {
+    const onKey = (e) => keyHandlerRef.current?.(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   async function duplicate() {
-    let copy = { ...o, id: uid(), x: o.x + 45, y: o.y + 45 };
+    if (!o) return;
+    let copy = { ...structuredClone(o), id: uid(), x: o.x + 45, y: o.y + 45 };
     if (copy.video) await loadVideo(copy);
-    add(copy);
+    add(copy, current.current);
   }
   function updateCam(data) {
     edit();
@@ -1845,10 +1999,9 @@ function App() {
       );
       return;
     }
-    let k = Math.max(
-        0.02,
-        Math.hypot(x - a.x, y - a.y) / Math.hypot(g.x - a.x, g.y - a.y),
-      ),
+    const baseDist = Math.hypot(g.x - a.x, g.y - a.y);
+    if (g.kind === "size" && baseDist < 1e-6) return;
+    let k = Math.max(0.02, baseDist < 1e-6 ? 1 : Math.hypot(x - a.x, y - a.y) / baseDist),
       snap = (n) => (grid ? Math.round(n / 40) * 40 : n);
     patch(
       g.kind === "size"
@@ -1871,12 +2024,20 @@ function App() {
     gesture.current = null;
     Guides([]);
     if (g?.kind !== "draw" || g.points.length < 2) return;
-    let xs = g.points.map((a) => a[0]),
-      ys = g.points.map((a) => a[1]),
-      l = Math.min(...xs) - thick,
-      t = Math.min(...ys) - thick,
-      w = Math.max(...xs) - l + thick,
-      h = Math.max(...ys) - t + thick;
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (const [px, py] of g.points) {
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
+    let l = minX - thick,
+      t = minY - thick,
+      w = maxX - l + thick,
+      h = maxY - t + thick;
     add(
       create(
         "Drawing",
@@ -1982,7 +2143,17 @@ function App() {
       source?.disconnect();
       token.stream?.getTracks().forEach((t) => t.stop());
       Level(-60);
+      if (recCleanupRef.current === stopActive) recCleanupRef.current = null;
     };
+    const stopActive = () => {
+      token.cancelled = true;
+      try {
+        if (rec.current && rec.current.state !== "inactive") rec.current.stop();
+      } catch {}
+      rec.current = null;
+      cleanup();
+    };
+    recCleanupRef.current = stopActive;
     try {
       await audio.resume();
       if (token.cancelled) return;
@@ -2017,8 +2188,7 @@ function App() {
         Waiting("Recording in " + n);
         await new Promise((done) => setTimeout(done, 1000));
         if (token.cancelled) {
-          clearInterval(timer);
-          source.disconnect();
+          cleanup();
           return;
         }
       }
@@ -2026,6 +2196,12 @@ function App() {
         chunks = [],
         start = time ?? 0;
       r.ondataavailable = (e) => chunks.push(e.data);
+      r.onerror = () => {
+        cleanup();
+        W(false);
+        rec.current = null;
+        pendingAudio.current = false;
+      };
       r.onstop = () => {
         cleanup();
         W(false);
@@ -2087,7 +2263,7 @@ function App() {
       Background(false);
       SetPaused(false);
       pauseRef.current = false;
-      if (!parallel) await syncVideos(items, time, true);
+      if (!parallel) await syncVideos(current.current.items, time, true);
     }
   }
   const [format, Format] = state("MP4"),
@@ -2363,6 +2539,7 @@ function App() {
     >
       {desk && !hub && !modal && (
         <Desk
+          playing={play}
           {...{ o, p, index, plan, cursor, change, patch, seek, view, stage }}
           V={(v) => {
             edit();
@@ -2472,7 +2649,8 @@ function App() {
             audio.resume();
             if (play) {
               Y(false);
-              setTimeout(() => Y(true), 50);
+              clearTimeout(playRestartRef.current);
+              playRestartRef.current = setTimeout(() => Y(true), 50);
             }
             U(0);
             if (!play) Y(true);
@@ -3109,7 +3287,9 @@ function App() {
                                 onClick={async () => {
                                   Working("voice");
                                   try {
-                                    const length = buffers.get(t.src).duration;
+                                    const srcBuf = buffers.get(t.src);
+                                    if (!srcBuf) throw Error("Audio source has not loaded");
+                                    const length = srcBuf.duration;
                                     const bytes = await wav(
                                       {
                                         voice: {
@@ -3199,7 +3379,9 @@ function App() {
                           {t.role === "Voice" && (
                             <button
                               onClick={() => {
-                                const range = voiceEdges(buffers.get(t.src), t);
+                                const srcBuf = buffers.get(t.src);
+                                if (!srcBuf) return;
+                                const range = voiceEdges(srcBuf, t);
                                 if (range) update(range);
                                 else
                                   alert(
@@ -3298,12 +3480,12 @@ function App() {
                                   trim: v,
                                   length: Math.min(
                                     t.length,
-                                    buffers.get(t.src).duration - v,
+                                    (buffers.get(t.src)?.duration || t.length + v) - v,
                                   ),
                                 })
                               }
                               min={0}
-                              max={buffers.get(t.src).duration - 0.01}
+                              max={Math.max(0, (buffers.get(t.src)?.duration || 0.01) - 0.01)}
                               step={0.1}
                             />
                             <N
@@ -3311,7 +3493,7 @@ function App() {
                               value={t.length}
                               set={(v) => update({ length: v })}
                               min={0.01}
-                              max={buffers.get(t.src).duration - t.trim}
+                              max={Math.max(0.01, (buffers.get(t.src)?.duration || 0.01) - t.trim)}
                               step={0.1}
                             />
                             <N
@@ -3363,6 +3545,7 @@ function App() {
                   accept=".srt,.vtt"
                   onChange={async (e) => {
                     let f = e.target.files[0];
+                    e.target.value = "";
                     if (f) change({ captions: parseSRT(await f.text()) });
                   }}
                 />
@@ -3489,7 +3672,13 @@ function App() {
               onDrop={(e) => {
                 e.preventDefault();
                 let data = e.dataTransfer.getData("application/ink");
-                if (data) insert(JSON.parse(data), point(e));
+                if (data) {
+                  try {
+                    const parsed = JSON.parse(data);
+                    if (parsed && typeof parsed.svg === "string")
+                      insert(parsed, point(e));
+                  } catch {}
+                }
               }}
               onWheel={(e) => {
                 let k = clamp(cam.zoom * Math.exp(-e.deltaY * 0.0015), 1, 3000),
@@ -4599,8 +4788,8 @@ function App() {
                     key={items[i].id}
                     title={"Camera · " + items[i].name}
                     style={{
-                      left: (100 * v.draw) / total + "%",
-                      width: (100 * items[i].duration) / total + "%",
+                      left: (100 * v.draw) / Math.max(1e-6, total) + "%",
+                      width: (100 * items[i].duration) / Math.max(1e-6, total) + "%",
                     }}
                     onClick={() => {
                       choose(items[i]);
@@ -4663,10 +4852,11 @@ function App() {
                           key={a.id}
                           className={"clip " + (a === o ? "selected" : "")}
                           style={{
-                            left: (plan[i].start / total) * 100 + "%",
+                            left: (plan[i].start / Math.max(1e-6, total)) * 100 + "%",
                             zIndex: a === o ? 2 : 1,
                             width:
-                              ((plan[i].end - plan[i].start) * 100) / total +
+                              ((plan[i].end - plan[i].start) * 100) /
+                                Math.max(1e-6, total) +
                               "%",
                           }}
                           role="button"
@@ -4784,10 +4974,15 @@ function App() {
                                     ((plan[i].draw -
                                       plan[i].start +
                                       ((k.f - (a.inPoint ?? 0)) /
-                                        ((a.outPoint ?? 1) -
-                                          (a.inPoint ?? 0))) *
+                                        Math.max(
+                                          1e-6,
+                                          (a.outPoint ?? 1) - (a.inPoint ?? 0),
+                                        )) *
                                         a.duration) /
-                                      (plan[i].end - plan[i].start)) *
+                                      Math.max(
+                                        1e-6,
+                                        plan[i].end - plan[i].start,
+                                      )) *
                                       100 +
                                     "%",
                                 }}
@@ -4806,12 +5001,13 @@ function App() {
                   title={a.name}
                   className={"wave " + a.role.toLowerCase()}
                   style={{
-                    marginLeft: (a.start / total) * 100 + "%",
-                    width: (a.length / total) * 100 + "%",
+                    marginLeft: (a.start / Math.max(1e-6, total)) * 100 + "%",
+                    width: (a.length / Math.max(1e-6, total)) * 100 + "%",
                   }}
                   onClick={() => {
                     M("Audio");
-                    setTimeout(
+                    clearTimeout(scrollTimerRef.current);
+                    scrollTimerRef.current = setTimeout(
                       () =>
                         document
                           .getElementById("sound-" + a.id)
@@ -4826,9 +5022,9 @@ function App() {
                   <svg
                     preserveAspectRatio="none"
                     viewBox={[
-                      (220 * a.trim) / buffers.get(a.src).duration,
+                      (220 * a.trim) / Math.max(1e-6, buffers.get(a.src)?.duration || 1),
                       0,
-                      (220 * a.length) / buffers.get(a.src).duration,
+                      (220 * a.length) / Math.max(1e-6, buffers.get(a.src)?.duration || 1),
                       44,
                     ].join(" ")}
                   >
@@ -5273,7 +5469,11 @@ function App() {
                     disabled={recording}
                     accept=".inktrail"
                     multiple
-                    onChange={(e) => batch([...e.target.files])}
+                    onChange={(e) => {
+                      const files = [...e.target.files];
+                      e.target.value = "";
+                      batch(files);
+                    }}
                   />
                 </label>
                 <B
@@ -5435,6 +5635,7 @@ async function drawFrames(
       p.height,
     );
     let blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
+    if (!blob) throw Error("Failed to encode frame");
     const bytes = new Uint8Array(await blob.arrayBuffer());
     if (cached && !full) full = !(await cached.write(i, bytes));
     await api.frame(bytes);
@@ -5475,7 +5676,7 @@ if (api.receive) {
       fail(e);
     }
   });
-} else createRoot(document.getElementById("root")).render(<App />);
+} else createRoot(document.getElementById("root")).render(<ErrorBoundary><App /></ErrorBoundary>);
 
 function Review({ p, total, plan, fonts }) {
   const issues = [];

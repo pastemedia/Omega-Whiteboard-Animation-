@@ -3,6 +3,8 @@ const fs = require("fs"),
 fs.mkdirSync("dist",{recursive:true});
 const temp = "dist/library-" + process.pid + ".tmp";
 const db = new DatabaseSync(temp);
+let closed = false;
+try {
 db.exec(
   "drop table if exists art; create virtual table art using fts5(id UNINDEXED,name,category,style,tags,svg UNINDEXED);begin",
 );
@@ -133,7 +135,7 @@ for (const [name, meta] of Object.entries(icons)) {
       "utf8",
     )
     .replace(/<path stroke="none"[^>]*>/g, "")
-    .replace("currentColor", "#192743")
+    .replaceAll("currentColor", "#192743")
     .replace('stroke-width="2"', 'stroke-width="1.45"');
   add("t-" + name, name, meta.category, "Outline", meta.tags.join(" "), svg);
 }
@@ -143,4 +145,11 @@ console.log(
   db.prepare("select style,count(*) as total from art group by style").all(),
 );
 db.close();
+closed = true;
 fs.renameSync(temp,"dist/library.db");
+} finally {
+  if (!closed) {
+    try { db.close(); } catch {}
+    fs.rmSync(temp, { force: true });
+  }
+}

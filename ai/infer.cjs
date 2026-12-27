@@ -45,34 +45,40 @@ async function infer({ task, data, language }) {
           normalize: true,
         });
         for (let i = 0; i < queries.length; i++) {
-          const scored = names.map(([id, sketch], n) => {
-            let score = 0;
-            for (let j = 0; j < 384; j++)
-              score += vectors[n * 384 + j] * keys[i * 384 + j];
-            return { id, score: score / 330 + (sketch ? 0.046 : 0) };
-          });
-          results.push(
-            scored
-              .sort((a, b) => b.score - a.score)
-              .slice(0, 64)
-              .map((x) => x.id),
-          );
+          const kBase = i * 384;
+          const top = [];
+          for (let n = 0; n < names.length; n++) {
+            const vBase = n * 384;
+            let dot = 0;
+            for (let j = 0; j < 384; j++) dot += vectors[vBase + j] * keys[kBase + j];
+            const score = dot / 330 + (names[n][1] ? 0.046 : 0);
+            if (top.length === 64 && score <= top[63].score) continue;
+            let pos = top.length;
+            while (pos > 0 && score > top[pos - 1].score) pos--;
+            top.splice(pos, 0, { id: names[n][0], score });
+            if (top.length > 64) top.pop();
+          }
+          results.push(top.map((x) => x.id));
         }
       }
       return results;
     }
     if (task === "captions") {
+      if (!data || !(data instanceof Float32Array || ArrayBuffer.isView(data) || typeof data === "string"))
+        throw Error("Invalid audio data");
       const opts = {
         chunk_length_s: 25,
         stride_length_s: 4,
         return_timestamps: true,
         task: "transcribe",
       };
-      if (language && language !== "Detect")
+      if (typeof language === "string" && language && language !== "Detect")
         opts.language = language.toLowerCase();
       return (await pipe(data, opts)).chunks;
     }
     if (task === "script") {
+      if (typeof data !== "string" || !data.trim())
+        throw Error("Enter a topic first");
       const topic = data.trim().slice(0, 450);
       const generate = async (instruction) =>
         (
@@ -101,7 +107,11 @@ async function infer({ task, data, language }) {
         ).values(),
       ].join("\n");
     }
-    if (!/^data:image\/(png|jpeg|webp);base64,/.test(data))
+    if (
+      typeof data !== "string" ||
+      data.length > 40 * 1024 * 1024 ||
+      !/^data:image\/(png|jpeg|webp);base64,/.test(data)
+    )
       throw Error("Select a PNG, JPEG or WebP image");
     const image = await RawImage.fromBlob(
       new Blob([Buffer.from(data.split(",")[1], "base64")]),
@@ -121,8 +131,17 @@ module.exports = infer;
 if (process.send)
   process.once("message", async (input) => {
     try {
-      process.send({ result: await infer(input) }, () => process.exit(0));
+      const result = await infer(input);
+      try {
+        process.send({ result }, () => process.exit(0));
+      } catch {
+        process.exit(0);
+      }
     } catch (e) {
-      process.send({ error: String(e.message) }, () => process.exit(1));
+      try {
+        process.send({ error: String(e?.message || e) }, () => process.exit(1));
+      } catch {
+        process.exit(1);
+      }
     }
   });

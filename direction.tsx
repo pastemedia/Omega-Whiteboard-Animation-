@@ -82,14 +82,23 @@ export function Directions({ p, change, o, patch, cam, recall }) {
   );
 }
 
-export function Flight({ p, items, stage, index, plan }) {
+export const Flight = React.memo(function Flight({
+  p,
+  items,
+  stage,
+  index,
+  plan,
+}) {
   const s = plan[index];
-  if (!stage || !s || s.lane) return null;
-  const a = Array.from({ length: 65 }, (_, i) => {
-    const c = directorCamera(p, s.start + ((s.end - s.start) * i) / 64);
-    const [x, y] = stage.project(c.x, c.y);
-    return [x * 1000, y * 1000];
-  });
+  const a = React.useMemo(() => {
+    if (!stage || !s || s.lane) return null;
+    return Array.from({ length: 65 }, (_, i) => {
+      const c = directorCamera(p, s.start + ((s.end - s.start) * i) / 64);
+      const [x, y] = stage.project(c.x, c.y);
+      return [x * 1000, y * 1000];
+    });
+  }, [p, stage, s?.start, s?.end, s?.lane]);
+  if (!a) return null;
   return (
     <svg
       className="flight"
@@ -120,7 +129,7 @@ export function Flight({ p, items, stage, index, plan }) {
         ))}
     </svg>
   );
-}
+});
 export function PenKeys({ o, patch }) {
   const [at, At] = useState(50);
   const keys = o.penKeys || [];
@@ -324,7 +333,12 @@ export function CameraTrack({ p, change, cam, cursor, total, recall }) {
           </button>
           <button
             title="Copy view to entered time"
-            disabled={at < 0 || at > total || keys.some((c) => c.time === at)}
+            disabled={
+              !Number.isFinite(at) ||
+              at < 0 ||
+              at > total ||
+              keys.some((c) => c.time === at)
+            }
             onClick={() =>
               change({
                 cameraCues: [...keys, { ...k, time: at }].sort(
@@ -399,8 +413,10 @@ function Route({ keys, recall, update }) {
         style={{ touchAction: "none" }}
         onPointerMove={(e) => {
           if (!drag.current) return;
+          const ctm = e.currentTarget.getScreenCTM();
+          if (!ctm) return;
           const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
-            e.currentTarget.getScreenCTM().inverse(),
+            ctm.inverse(),
           );
           drag.current.end = pt;
           Ghost(pt);
@@ -452,11 +468,13 @@ function Route({ keys, recall, update }) {
             transform={"translate(" + pt(k.x, k.y) + ")"}
             onPointerDown={(e) => {
               const svg = e.currentTarget.ownerSVGElement;
+              const ctm = svg?.getScreenCTM();
+              if (!ctm) return;
               svg.setPointerCapture(e.pointerId);
               drag.current = {
                 i,
                 start: new DOMPoint(e.clientX, e.clientY).matrixTransform(
-                  svg.getScreenCTM().inverse(),
+                  ctm.inverse(),
                 ),
               };
             }}

@@ -1,7 +1,8 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { zipSync, strToU8 } from "fflate";
 import { parse, uid } from "./engine";
 const api = window.ink;
+const SVG_NS = "http://www.w3.org/2000/svg";
 // Preserve paint order for filled layers. Greedy pen travel applies only to open strokes.
 export function travel(svg) {
   const g = parse(svg);
@@ -12,8 +13,14 @@ export function travel(svg) {
     a: p.node.getPointAtLength(0),
     b: p.node.getPointAtLength(p.len),
   }));
-  let cur = { x: 0, y: 0 },
-    out = "";
+  const doc = document.implementation.createDocument(SVG_NS, "svg", null);
+  const root = doc.documentElement;
+  root.setAttribute("xmlns", SVG_NS);
+  root.setAttribute("viewBox", "0 0 " + g.w + " " + g.h);
+  root.setAttribute("fill", "none");
+  root.setAttribute("stroke-linecap", "round");
+  root.setAttribute("stroke-linejoin", "round");
+  let cur = { x: 0, y: 0 };
   while (rest.length) {
     let best = Infinity,
       index = 0,
@@ -28,44 +35,36 @@ export function travel(svg) {
         back = db < da;
       }
     }
-    const p = rest.splice(index, 1)[0];
+    const p = rest[index];
+    rest[index] = rest[rest.length - 1];
+    rest.pop();
     cur = back ? p.a : p.b;
-    out +=
-      '<path d="' +
-      p.d +
-      '" stroke="' +
-      p.stroke +
-      '" stroke-width="' +
-      p.width +
-      '"' +
-      ' data-speed="' +
-      p.speed +
-      '"' +
-      (back ? ' data-reverse="1"' : "") +
-      "/>";
+    const el = doc.createElementNS(SVG_NS, "path");
+    el.setAttribute("d", p.d);
+    el.setAttribute("stroke", p.stroke);
+    el.setAttribute("stroke-width", String(p.width));
+    el.setAttribute("data-speed", String(p.speed));
+    if (back) el.setAttribute("data-reverse", "1");
+    root.appendChild(el);
   }
-  return (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' +
-    g.w +
-    " " +
-    g.h +
-    '" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
-    out +
-    "</svg>"
-  );
+  return new XMLSerializer().serializeToString(root);
 }
 async function trace(file, settings) {
-  const im = await createImageBitmap(file),
-    k = Math.min(1, settings.detail / Math.max(im.width, im.height));
-  const c = document.createElement("canvas"),
-    w = (c.width = Math.max(1, Math.round(im.width * k))),
-    h = (c.height = Math.max(1, Math.round(im.height * k)));
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(im, 0, 0, w, h);
-  im.close();
-  const rgba = ctx.getImageData(0, 0, w, h).data;
+  const im = await createImageBitmap(file);
+  const c = document.createElement("canvas");
+  let w, h, rgba;
+  try {
+    const k = Math.min(1, settings.detail / Math.max(im.width, im.height));
+    w = c.width = Math.max(1, Math.round(im.width * k));
+    h = c.height = Math.max(1, Math.round(im.height * k));
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(im, 0, 0, w, h);
+    rgba = ctx.getImageData(0, 0, w, h).data;
+  } finally {
+    im.close();
+  }
   const lines = settings.mode !== "Colour poster";
   const options = {
     ...(lines
@@ -94,6 +93,8 @@ async function trace(file, settings) {
     options,
   });
   const doc = new DOMParser().parseFromString(raw, "image/svg+xml");
+  if (doc.querySelector("parsererror") || doc.documentElement.localName !== "svg")
+    throw Error("Invalid traced SVG output");
   doc.documentElement.setAttribute("viewBox", "0 0 " + w + " " + h);
   for (let e of doc.querySelectorAll("path,g")) {
     let fill = e.getAttribute("fill");
@@ -107,16 +108,14 @@ async function trace(file, settings) {
         .every((hex) => parseInt(hex, 16) >= settings.white)
     )
       e.remove();
-    if (e.hasAttribute("stroke-width"))
-      e.setAttribute(
-        "stroke-width",
-        String(
-          Math.max(
-            0.25,
-            Number(e.getAttribute("stroke-width")) * settings.weight,
-          ),
-        ),
-      );
+    if (e.hasAttribute("stroke-width")) {
+      const sw = parseFloat(e.getAttribute("stroke-width"));
+      if (Number.isFinite(sw))
+        e.setAttribute(
+          "stroke-width",
+          String(Math.max(0.25, sw * settings.weight)),
+        );
+    }
   }
   let svg = new XMLSerializer().serializeToString(doc.documentElement);
   if (lines && settings.order) svg = travel(svg);
@@ -131,13 +130,32 @@ async function trace(file, settings) {
     count,
   };
 }
-export function TracePanel({ save, insert, preview, selected }) {
+export const TracePanel = React.memo(function TracePanel({
+  save,
+  insert,
+  preview,
+  selected,
+}) {
   const [files, setFiles] = useState([]),
     [done, setDone] = useState([]),
     [busy, status] = useState(""),
     [errors, report] = useState([]),
     [saved, mark] = useState(false),
     cancel = useRef(false);
+  useEffect(
+    () => () => {
+      cancel.current = true;
+      api.cancelTrace();
+    },
+    [],
+  );
+  const previews = useMemo(
+    () =>
+      Object.fromEntries(
+        done.map((a) => [a.id, "data:image/svg+xml," + encodeURIComponent(a.svg)]),
+      ),
+    [done],
+  );
   const [settings, set] = useState({
     mode: "Line art",
     threshold: 165,
@@ -377,10 +395,7 @@ export function TracePanel({ save, insert, preview, selected }) {
             <summary>Compare original</summary>
             <img className="traced" src={a.source} />
           </details>
-          <img
-            className="traced"
-            src={"data:image/svg+xml," + encodeURIComponent(a.svg)}
-          />
+          <img className="traced" src={previews[a.id]} />
           <small>
             {a.name} · {a.count} paths
           </small>
@@ -399,4 +414,4 @@ export function TracePanel({ save, insert, preview, selected }) {
       ))}
     </div>
   );
-}
+});

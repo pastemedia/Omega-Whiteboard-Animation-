@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; font-src 'self'; worker-src 'self' blob:"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; font-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'"
     />
     <title>InkTrail Studio Professional</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
-  <body style="margin: 0">
+  <body>
     <div id="root"></div>
     <script src="./vosk.js"></script>
     <script src="./app.js"></script>

@@ -7,10 +7,18 @@ function open() {
       const db = r.result;
       if (!db.objectStoreNames.contains("jobs"))
         db.createObjectStore("jobs", { keyPath: "id", autoIncrement: true });
-      db.createObjectStore("frames");
+      if (!db.objectStoreNames.contains("frames"))
+        db.createObjectStore("frames");
     };
     r.onsuccess = () => ok(r.result);
-    r.onerror = () => fail(r.error);
+    r.onerror = () => {
+      opening = null;
+      fail(r.error);
+    };
+    r.onblocked = () => {
+      opening = null;
+      fail(Error("Queue database blocked"));
+    };
   }));
 }
 async function access(fn, write = false) {
@@ -22,7 +30,8 @@ async function access(fn, write = false) {
     );
     const r = fn(tx.objectStore("jobs"), tx.objectStore("frames"));
     tx.oncomplete = () => ok(r?.result);
-    tx.onabort = () => fail(tx.error);
+    tx.onerror = () => fail(tx.error || Error("Database error"));
+    tx.onabort = () => fail(tx.error || Error("Database aborted"));
   });
 }
 const range = (id) => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
@@ -56,11 +65,18 @@ async function digest(bytes) {
 export async function checkpoints(id, mb = 1024) {
   if (!id || !mb) return null;
   let cache = true;
-  const { quota, usage } = await navigator.storage.estimate();
-  let remaining = Math.min(
-    mb * 1024 * 1024,
-    Math.max(0, quota - usage - 256 * 1024 * 1024),
-  );
+  let jobBudget = mb * 1024 * 1024;
+  let diskHeadroom = jobBudget;
+  try {
+    const est = await navigator.storage.estimate();
+    const quota = Number.isFinite(est?.quota)
+      ? est.quota
+      : jobBudget + 256 * 1024 * 1024;
+    const usage = Number.isFinite(est?.usage) ? est.usage : 0;
+    diskHeadroom = Math.max(0, quota - usage - 256 * 1024 * 1024);
+  } catch {
+    diskHeadroom = jobBudget;
+  }
   return {
     async read(i) {
       const value = await access((j, f) => f.get([id, i]));
@@ -68,14 +84,19 @@ export async function checkpoints(id, mb = 1024) {
       try {
         const bytes = new Uint8Array(await value.blob.arrayBuffer());
         if ((await digest(bytes)) !== value.hash) return null;
-        remaining -= bytes.length;
+        jobBudget -= bytes.length;
         return bytes;
       } catch {
         return null;
       }
     },
     async write(i, bytes) {
-      if (!cache || remaining < bytes.length) return false;
+      if (
+        !cache ||
+        jobBudget < bytes.length ||
+        diskHeadroom < bytes.length
+      )
+        return false;
       const hash = await digest(bytes);
       try {
         await access(
@@ -83,7 +104,8 @@ export async function checkpoints(id, mb = 1024) {
             f.put({ version: "12.0.0", hash, blob: new Blob([bytes]) }, [id, i]),
           true,
         );
-        remaining -= bytes.length;
+        jobBudget -= bytes.length;
+        diskHeadroom -= bytes.length;
         return true;
       } catch {
         cache = false;

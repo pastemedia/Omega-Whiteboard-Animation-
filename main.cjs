@@ -98,10 +98,17 @@ handle("lips", async (bytes) => {
 });
 const ffmpeg =
   process.platform === "win32" ? path.join(root, "ffmpeg.exe") : "ffmpeg";
+const encoderCache = new Map();
 async function encoder(gpu, width, height, kind = "h264") {
   if (gpu && Number.isInteger(width) && Number.isInteger(height)) {
     for (const codec of ["nvenc", "qsv", "amf"].map((k) => kind + "_" + k)) {
       if (typeof gpu === "string" && gpu !== "Auto" && gpu !== codec) continue;
+      const cacheKey = kind + ":" + codec + ":" + width + "x" + height;
+      if (encoderCache.has(cacheKey)) {
+        const cached = encoderCache.get(cacheKey);
+        if (cached) return cached;
+        continue;
+      }
       const opts = [
         "-c:v",
         codec,
@@ -129,8 +136,11 @@ async function encoder(gpu, width, height, kind = "h264") {
           ],
           { windowsHide: true, timeout: 7000 },
         );
+        encoderCache.set(cacheKey, opts);
         return opts;
-      } catch {}
+      } catch {
+        encoderCache.set(cacheKey, null);
+      }
     }
   }
   if (kind !== "h264") return null;
@@ -147,7 +157,7 @@ async function encoder(gpu, width, height, kind = "h264") {
 }
 handle("cancelTrace", () => tracing?.terminate());
 handle("english", () =>
-  fs.readFileSync(path.join(root, "assets/english.tar.gz")),
+  fs.promises.readFile(path.join(root, "assets/english.tar.gz")),
 );
 handle("writeAsset", async (name, ext, bytes) => {
   if (
@@ -173,20 +183,21 @@ handle("writeAsset", async (name, ext, bytes) => {
   return !!filePath;
 });
 
+const stmtCatalog = db.prepare(
+  "select id,name,style,category from art order by rowid",
+);
+const stmtSearch = db.prepare("select id from art where art match ? order by rank");
+const stmtArt = db.prepare("select svg from art where rowid=?");
+const stmtCount = db.prepare("select count(*) as n from art");
 handle("catalog", () => ({
   startup: !!launchFile,
-  rows: db
-    .prepare("select id,name,style,category from art order by rowid")
-    .all(),
+  rows: stmtCatalog.all(),
   prefs: preferences(),
 }));
 handle("search", (q) => {
   let words = q.match(/[\p{L}\p{N}]+/gu)?.slice(0, 10);
   return words
-    ? db
-        .prepare("select id from art where art match ? order by rank")
-        .all(words.map((w) => '"' + w + '"*').join(" "))
-        .map((o) => o.id)
+    ? stmtSearch.all(words.map((w) => '"' + w + '"*').join(" ")).map((o) => o.id)
     : [];
 });
 const artRows = new Map(
@@ -195,13 +206,19 @@ const artRows = new Map(
     .all()
     .map((r) => [r.id, r.rowid]),
 );
-handle("art", (ids) => {
-  const read = db.prepare("select svg from art where rowid=?");
-  return ids.map((id) => read.get(artRows.get(id) ?? -1)?.svg);
-});
+handle("art", (ids) => ids.map((id) => stmtArt.get(artRows.get(id) ?? -1)?.svg));
+let tmpSeq = 0;
 function atomic(file, data) {
-  fs.writeFileSync(file + ".tmp", data);
-  fs.renameSync(file + ".tmp", file);
+  const temp = file + "." + process.pid + "." + ++tmpSeq + ".tmp";
+  try {
+    fs.writeFileSync(temp, data);
+    fs.renameSync(temp, file);
+  } catch (err) {
+    try {
+      fs.rmSync(temp, { force: true });
+    } catch {}
+    throw err;
+  }
 }
 handle("prefs", (p) => !safe && atomic(prefs, JSON.stringify(p)));
 const filters = [{ name: "InkTrail project", extensions: ["inktrail"] }];
@@ -212,7 +229,7 @@ handle("save", async (data, name, thumbnail) => {
   });
   if (filePath) {
     if (fs.existsSync(filePath) && filePath.endsWith(".inktrail")) {
-      const old = fs.readFileSync(filePath);
+      const old = await fs.promises.readFile(filePath);
       if (old[0] === 80 && old[1] === 75)
         projects.snapshot(
           old,
@@ -262,10 +279,10 @@ handle("open", async (kind, id) => {
     const file = launchFile;
     launchFile = null;
     if (!file) return null;
-    const stat = fs.statSync(file);
+    const stat = await fs.promises.stat(file);
     if (!stat.isFile() || stat.size > 1024 ** 3)
       throw Error("Choose a local project up to 1 GB");
-    const data = fs.readFileSync(file);
+    const data = await fs.promises.readFile(file);
     projects.remember(file);
     return data;
   }
@@ -276,7 +293,7 @@ handle("open", async (kind, id) => {
     ],
   });
   if (!r.canceled) {
-    const data = fs.readFileSync(r.filePaths[0]);
+    const data = await fs.promises.readFile(r.filePaths[0]);
     projects.remember(r.filePaths[0]);
     return data;
   }
@@ -406,21 +423,21 @@ handle("modelPack", async () => {
     fs.rmSync(stage, { recursive: true, force: true });
   }
 });
-handle("diagnostics", () =>
-  [
+handle("diagnostics", () => {
+  const fsInfo = fs.statfsSync(home);
+  return [
     process.platform,
     process.arch,
     "Electron " + process.versions.electron,
-    Math.round(
-      (fs.statfsSync(home).bavail * fs.statfsSync(home).bsize) / 1073741824,
-    ) + " GB profile disk free",
+    Math.round((fsInfo.bavail * fsInfo.bsize) / 1073741824) +
+      " GB profile disk free",
     "Model index " +
       (fs.existsSync(path.join(root, "dist", "semantic.bin"))
         ? "available"
         : "missing"),
 
     Math.round(require("os").freemem() / 1048576) + " MB available",
-    db.prepare("select count(*) as n from art").get().n + " illustrations",
+    stmtCount.get().n + " illustrations",
     ...[
       "dist/fonts",
       "assets/english.tar.gz",
@@ -432,13 +449,12 @@ handle("diagnostics", () =>
       (file) =>
         file + (fs.existsSync(path.join(root, file)) ? " ✓" : " missing"),
     ),
-  ].join(" · "),
-);
+  ].join(" · ");
+});
 handle("diagnose", async (w, h) => {
-  const result = [];
-  for (const codec of ["h264_nvenc", "h264_qsv", "h264_amf"])
-    if ((await encoder(codec, w, h))[1] === codec) result.push(codec);
-  return result;
+  const codecs = ["h264_nvenc", "h264_qsv", "h264_amf"];
+  const results = await Promise.all(codecs.map((codec) => encoder(codec, w, h)));
+  return codecs.filter((codec, i) => results[i]?.[1] === codec);
 });
 handle("fullscreen", () => win.setFullScreen(!win.isFullScreen()));
 let screenWindow;
@@ -461,6 +477,9 @@ handle("monitor", async () => {
     },
   });
   screenWindow = monitor;
+  monitor.once("closed", () => {
+    if (screenWindow === monitor) screenWindow = null;
+  });
   monitor.setMenu(null);
   monitor.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   monitor.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -610,11 +629,12 @@ handle(
                       "-movflags",
                       "+faststart",
                     ];
+    const hasAudio = !!(wav && !sequenceMode && format !== "GIF");
     const dir = fs.mkdtempSync(path.join(path.dirname(filePath), ".ink-")),
       out = path.join(dir, sequenceMode ? "frames" : "video." + ext),
       audio = path.join(dir, "track.wav");
     if (sequenceMode) fs.mkdirSync(out);
-    if (wav) fs.writeFileSync(audio, wav);
+    if (hasAudio) await fs.promises.writeFile(audio, wav);
     const proc = spawn(
       ffmpeg,
       [
@@ -628,7 +648,7 @@ handle(
         "png",
         "-i",
         "pipe:0",
-        ...(wav
+        ...(hasAudio
           ? [
               "-ss",
               String(offset),
@@ -646,21 +666,32 @@ handle(
       ],
       { windowsHide: true },
     );
-    const j = (job = { omega, proc, filePath, dir, out, err: "" });
+    const j = (job = { omega, proc, filePath, dir, out, err: "", closed: false });
     proc.stderr.on("data", (b) => (j.err = (j.err + b).slice(-2048)));
     proc.stdin.on("error", (e) => (j.err += e.message));
     proc.on("error", (e) => (j.err += e.message));
-    j.exit = new Promise((resolve) => proc.once("close", resolve));
+    j.exit = new Promise((resolve) =>
+      proc.once("close", (code) => {
+        j.closed = true;
+        resolve(code);
+      }),
+    );
     return opts[1];
   },
 );
 handle("frame", async (data) => {
   const j = job;
-  if (!j || j.err || j.proc.stdin.destroyed)
+  if (!j || j.err || j.closed || j.proc.stdin.destroyed)
     throw Error(j?.err || "Encoder closed");
-  await new Promise((res, rej) =>
-    j.proc.stdin.write(data, (e) => (e ? rej(e) : res(true))),
-  );
+  await new Promise((res, rej) => {
+    const onClose = () => rej(Error(j.err || "Encoder closed"));
+    j.proc.once("close", onClose);
+    j.proc.stdin.write(data, (e) => {
+      j.proc.removeListener("close", onClose);
+      if (e) rej(e);
+      else res(true);
+    });
+  });
 });
 handle("finish", async (cancel) => {
   let j = job;
@@ -676,7 +707,7 @@ handle("finish", async (cancel) => {
       if (j.omega) {
         const { zipSync, strToU8 } = require("fflate");
         let { project, media, board } = j.omega;
-        const video = fs.readFileSync(j.out);
+        const video = await fs.promises.readFile(j.out);
         if (
           video.length +
             board.length +
@@ -711,7 +742,9 @@ app.whenReady().then(() => {
   }
   session.defaultSession.setPermissionRequestHandler((wc, p, cb, details) =>
     cb(
-      wc === win.webContents &&
+      win &&
+        !win.isDestroyed() &&
+        wc === win.webContents &&
         (p === "local-fonts" ||
           (p === "media" && !details.mediaTypes?.includes("video"))),
     ),

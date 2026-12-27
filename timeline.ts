@@ -94,16 +94,25 @@ export function linkedTrim(p, plan, index, duration) {
   const shift = (t) => (t >= boundary ? t + delta : t);
   const audio = (t) => (t ? { ...t, start: shift(t.start) } : t);
   const shifted = new Set();
+  const prevEnd = new Map();
   const items = p.items.map((v, i) => {
+    const lane = plan[i].lane;
+    const prior = prevEnd.get(lane) ?? -Infinity;
+    prevEnd.set(lane, Math.max(prior, plan[i].end));
     if (i === index) return { ...v, duration };
     if (v.locked && plan[i].start >= boundary)
       throw Error("Unlock later clips before a linked trim.");
-    const lane = plan[i].lane;
     const firstLater = !shifted.has(lane) && plan[i].start >= boundary;
     if (plan[i].start >= boundary) shifted.add(lane);
     if (v.at != null) return { ...v, at: shift(v.at) };
-    if (lane !== plan[index].lane && firstLater && lane !== 0)
-      return { ...v, at: shift(plan[i].start) };
+    if (lane !== plan[index].lane && firstLater && lane !== 0) {
+      const nextStart = shift(plan[i].start);
+      if (nextStart < prior)
+        throw Error(
+          "An overlay clip would overlap an earlier clip on the same lane.",
+        );
+      return { ...v, at: nextStart };
+    }
     return v;
   });
   const cameraCues = p.cameraCues?.map((c) => ({ ...c, time: shift(c.time) }));

@@ -15,7 +15,7 @@ module.exports = async function offline(task, data, language) {
       try {
         await require("node:util").promisify(execFile)(
           path.join(
-            process.env.SystemRoot,
+            process.env.SystemRoot || "C:\\Windows",
             "System32",
             "WindowsPowerShell",
             "v1.0",
@@ -25,7 +25,10 @@ module.exports = async function offline(task, data, language) {
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            fs.readFileSync(path.join(__dirname, "ai", "speak.ps1"), "utf8"),
+            await fs.promises.readFile(
+              path.join(__dirname, "ai", "speak.ps1"),
+              "utf8",
+            ),
           ],
           {
             windowsHide: true,
@@ -49,11 +52,11 @@ module.exports = async function offline(task, data, language) {
         );
         if (task === "voices")
           return JSON.parse(
-            fs.readFileSync(out, "utf8").replace(/^\uFEFF/, ""),
+            (await fs.promises.readFile(out, "utf8")).replace(/^\uFEFF/, ""),
           );
-        return fs.readFileSync(out);
+        return await fs.promises.readFile(out);
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        await fs.promises.rm(dir, { recursive: true, force: true });
       }
     }
     if (
@@ -71,18 +74,66 @@ module.exports = async function offline(task, data, language) {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
         windowsHide: true,
       });
-      const timer = setTimeout(() => child.kill(), 900000);
-      child.once("error", reject);
-      child.once("exit", () => {
+      let settled = false,
+        escalate = null;
+      const timer = setTimeout(() => {
+        try {
+          child.kill("SIGTERM");
+        } catch {}
+        escalate = setTimeout(() => {
+          try {
+            child.kill("SIGKILL");
+          } catch {}
+        }, 2000);
+        escalate.unref?.();
+      }, 900000);
+      function clearTimers() {
         clearTimeout(timer);
-        reject(
-          Error("Local model stopped. Check available memory and model files."),
-        );
+        if (escalate) clearTimeout(escalate);
+      }
+      let pendingOutcome = null;
+      function finish(err, value) {
+        if (settled) return;
+        settled = true;
+        clearTimers();
+        if (err) reject(err);
+        else resolve(value);
+      }
+      child.once("error", (err) => {
+        clearTimers();
+        if (child.exitCode === null && child.signalCode === null) {
+          pendingOutcome = { err };
+          try {
+            child.kill("SIGKILL");
+          } catch {}
+        } else finish(err);
       });
-      child.once("message", (m) =>
-        m.error ? reject(Error(m.error)) : resolve(m.result),
-      );
-      child.send({ task, data, language });
+      child.once("message", (m) => {
+        clearTimers();
+        pendingOutcome = m.error
+          ? { err: Error(m.error) }
+          : { value: m.result };
+      });
+      child.once("exit", () => {
+        if (pendingOutcome) finish(pendingOutcome.err, pendingOutcome.value);
+        else
+          finish(
+            Error(
+              "Local model stopped. Check available memory and model files.",
+            ),
+          );
+      });
+      try {
+        child.send({ task, data, language });
+      } catch (err) {
+        clearTimers();
+        pendingOutcome = { err };
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          finish(err);
+        }
+      }
     });
   } finally {
     active = false;

@@ -4,6 +4,7 @@
   scrollbar-color: #424853 transparent;
 }
 body {
+  margin: 0;
   background: #15171e;
   color: #e9ecf3;
   font:
@@ -1552,7 +1553,7 @@ main:is(
     [data-layout="Quick Create"]
   )
   aside.left {
-  width: min(330px, 30vw);
+  width: var(--library, min(330px, 30vw));
 }
 main[data-layout="Audio"] .timeline {
   height: 28vh;
@@ -1692,7 +1693,11 @@ main[data-size="Compact"] aside :is(button, input, textarea, select) {
   gap: 4px;
 }
 .practice button {
-  font-family: "Noto Sans Meetei Mayek";
+  font-family:
+    "Noto Sans Meetei Mayek", "Noto Sans Devanagari", "Noto Sans Bengali",
+    "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Kannada",
+    "Noto Sans Malayalam", "Noto Sans Oriya", "Noto Sans Tamil",
+    "Noto Sans Telugu", "Noto Sans Thai", "Noto Sans Arabic", sans-serif;
   font-size: 18px;
   justify-content: center;
 }

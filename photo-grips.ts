@@ -61,41 +61,63 @@ export const photos = shots.map((s) => "Marker · " + s[0]);
 export const variants = adapted.map((_, i) => "Studio cutout " + (i + 1));
 const images = new Map(),
   loads = new Map();
+let studioGripsPromise = null;
+function loadStudioGrips() {
+  if (!studioGripsPromise) {
+    studioGripsPromise = (async () => {
+      const im = new Image();
+      im.src = "./studio-grips.png";
+      await im.decode();
+      return im;
+    })().catch((err) => {
+      studioGripsPromise = null;
+      throw err;
+    });
+  }
+  return studioGripsPromise;
+}
 export function loadGrip(name) {
   const i = photos.indexOf(name),
     j = variants.indexOf(name);
   if (i < 0 && j < 0) return Promise.resolve();
-  if (!loads.has(name))
-    loads.set(
-      name,
-      (async () => {
-        const im = new Image();
-        im.src =
-          i >= 0 ? "./grip" + shots[i][1] + ".jpeg" : "./studio-grips.png";
-        await im.decode();
-        const c = document.createElement("canvas"),
-          ctx = c.getContext("2d");
-        if (i >= 0) {
-          const [, id, x, y, width, mask] = shots[i];
-          const scale = 1024 / width;
-          c.width = Math.ceil((2056 - x) * scale);
-          c.height = Math.ceil(1152 * scale);
-          ctx.scale(scale, scale);
-          ctx.translate(8 - x, 0);
-          ctx.clip(new Path2D(mask), "evenodd");
-          ctx.drawImage(im, 0, 0, 2048, 1152);
-          images.set(name, { c, x: 8 * scale, y: y * scale, k: 312 / 1024 });
-        } else {
-          const [x, y] = adapted[j],
-            u = (j % 2) * 627,
-            v = Math.floor(j / 2) * 418;
-          c.width = 627;
-          c.height = 418;
-          ctx.drawImage(im, u, v, 627, 418, 0, 0, 627, 418);
-          images.set(name, { c, x: x - u, y: y - v, k: 0.57 });
-        }
-      })(),
-    );
+  if (!loads.has(name)) {
+    const task = (async () => {
+      const im =
+        i >= 0
+          ? await (async () => {
+              const img = new Image();
+              img.src = "./grip" + shots[i][1] + ".jpeg";
+              await img.decode();
+              return img;
+            })()
+          : await loadStudioGrips();
+      const c = document.createElement("canvas"),
+        ctx = c.getContext("2d");
+      if (i >= 0) {
+        const [, , x, y, width, mask] = shots[i];
+        const scale = 1024 / width;
+        c.width = Math.ceil((2056 - x) * scale);
+        c.height = Math.ceil(1152 * scale);
+        ctx.scale(scale, scale);
+        ctx.translate(8 - x, 0);
+        ctx.clip(new Path2D(mask), "evenodd");
+        ctx.drawImage(im, 0, 0, 2048, 1152);
+        images.set(name, { c, x: 8 * scale, y: y * scale, k: 312 / 1024 });
+      } else {
+        const [x, y] = adapted[j],
+          u = (j % 2) * 627,
+          v = Math.floor(j / 2) * 418;
+        c.width = 627;
+        c.height = 418;
+        ctx.drawImage(im, u, v, 627, 418, 0, 0, 627, 418);
+        images.set(name, { c, x: x - u, y: y - v, k: 0.57 });
+      }
+    })().catch((err) => {
+      loads.delete(name);
+      throw err;
+    });
+    loads.set(name, task);
+  }
   return loads.get(name);
 }
 // Position each cuff in its own forearm coordinates. The far end stays outside the frame.
@@ -113,10 +135,26 @@ const wrists = [
   [0.5, 176, -77, 65],
   [0.77, 145, -117, 63],
 ];
+let sleevePaths = null;
+function getSleevePaths() {
+  if (!sleevePaths) {
+    sleevePaths = {
+      shape: new Path2D(
+        "M11 -42Q36 -52 82 -51Q176 -71 360 -77L12000 -110V125L358 81Q240 78 161 63Q82 60 55 48L10 39Z",
+      ),
+      crease: new Path2D(
+        "M36 -45Q58 -21 122 -24Q66 -20 36 -36M40 45Q78 11 153 25Q96 20 63 51",
+      ),
+      cuff: new Path2D(
+        "M0 -49Q14 -55 37 -48Q46 -9 38 48Q27 54 0 49Q-9 6 0 -49Z",
+      ),
+      stitch: new Path2D("M4 -45Q-4 10 4 46M33 -46Q41 -8 34 47"),
+    };
+  }
+  return sleevePaths;
+}
 function sleeve(ctx, color, r) {
-  const shape = new Path2D(
-    "M11 -42Q36 -52 82 -51Q176 -71 360 -77L12000 -110V125L358 81Q240 78 161 63Q82 60 55 48L10 39Z",
-  );
+  const { shape, crease, cuff, stitch } = getSleevePaths();
   function textile(path, light) {
     ctx.fillStyle = color;
     ctx.fill(path);
@@ -145,24 +183,17 @@ function sleeve(ctx, color, r) {
   textile(shape, 0.14);
   ctx.shadowColor = "transparent";
   ctx.fillStyle = "#0003";
-  ctx.fill(
-    new Path2D(
-      "M36 -45Q58 -21 122 -24Q66 -20 36 -36M40 45Q78 11 153 25Q96 20 63 51",
-    ),
-  );
+  ctx.fill(crease);
   ctx.shadowColor = "#0b101850";
   ctx.shadowOffsetX = 2;
   ctx.shadowOffsetY = 2;
   ctx.shadowBlur = 3;
-  textile(
-    new Path2D("M0 -49Q14 -55 37 -48Q46 -9 38 48Q27 54 0 49Q-9 6 0 -49Z"),
-    0.2,
-  );
+  textile(cuff, 0.2);
   ctx.shadowColor = "transparent";
   ctx.lineWidth = 0.8;
   ctx.strokeStyle = "#ffffff4d";
   ctx.setLineDash([2, 2]);
-  ctx.stroke(new Path2D("M4 -45Q-4 10 4 46M33 -46Q41 -8 34 47"));
+  ctx.stroke(stitch);
 }
 export function paintGrip(ctx, name, lift, color) {
   const photo = images.get(name);
@@ -186,9 +217,11 @@ export function paintGrip(ctx, name, lift, color) {
   ctx.drawImage(c, -x * k, -y * k, c.width * k, c.height * k);
   ctx.restore();
   if (color) {
+    ctx.save();
     ctx.rotate(angle);
     ctx.translate(u, v);
     sleeve(ctx, color, r);
+    ctx.restore();
   }
 
   return true;

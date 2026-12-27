@@ -3,7 +3,7 @@ import { shotLengths } from "./pace";
 import { buffers } from "./audio";
 import { schedule } from "./motion";
 import { Display } from "./workspace";
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { create, home, label, parse, ink } from "./engine";
 import { channels, wav } from "./audio";
 const api = window.ink;
@@ -44,12 +44,14 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
     word = name.trim() || o.text.trim();
   function draw(e, start = false) {
     if (!start && !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
-      e.currentTarget.getScreenCTM().inverse(),
-    );
+    const ctm = e.currentTarget.getScreenCTM();
+    if (!ctm) return;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
     const pt = [Math.round(p.x), Math.round(p.y)];
     set((prev) =>
-      start ? [...prev, [pt]] : [...prev.slice(0, -1), [...prev.at(-1), pt]],
+      start || !prev.length
+        ? [...prev, [pt]]
+        : [...prev.slice(0, -1), [...prev.at(-1), pt]],
     );
   }
   function write(t) {
@@ -186,16 +188,22 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
         <button
           disabled={!word || !style || !lines.length}
           onClick={() => {
-            const xs = lines.flat().map((p) => p[0]),
-              min = Math.min(...xs);
+            let min = Infinity,
+              max = -Infinity;
+            for (const l of lines)
+              for (const p of l) {
+                if (p[0] < min) min = p[0];
+                if (p[0] > max) max = p[0];
+              }
+            if (!Number.isFinite(min)) return;
             savePrefs({
               lettering: {
                 ...bank,
                 [style]: {
-                  ...bank[style],
+                  ...(Object.hasOwn(bank, style) ? bank[style] : {}),
                   [word]: {
                     min,
-                    width: Math.max(...xs) - min,
+                    width: max - min,
                     lines: lines.map((l) =>
                       l.length === 1 ? [l[0], [l[0][0] + 1, l[0][1]]] : l,
                     ),
@@ -233,41 +241,60 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
             const f = e.target.files[0];
             if (!f) return;
             e.target.value = "";
-            if (f.size > 4000000) throw Error("Maximum style size is 4 MB");
-            const { style: key, samples } = JSON.parse(await f.text());
-            if (
-              !key ||
-              typeof key !== "string" ||
-              !samples ||
-              typeof samples !== "object" ||
-              Array.isArray(samples) ||
-              !Object.keys(samples).length ||
-              !Object.entries(samples).every(
-                ([k, v]) =>
-                  k &&
-                  Number.isFinite(v.min) &&
-                  Number.isFinite(v.width) &&
-                  v.width >= 0 &&
-                  Array.isArray(v.lines) &&
-                  v.lines.length &&
-                  v.lines.every(
-                    (l) =>
-                      Array.isArray(l) &&
-                      l.length &&
-                      l.every(
-                        (p) =>
-                          Array.isArray(p) &&
-                          p.length === 2 &&
-                          p.every(Number.isFinite),
-                      ),
-                  ),
+            try {
+              if (f.size > 4000000) throw Error("Maximum style size is 4 MB");
+              const forbidden = (k) =>
+                k === "__proto__" || k === "constructor" || k === "prototype";
+              const parsed = JSON.parse(await f.text());
+              const key = parsed?.style,
+                samples = parsed?.samples;
+              if (
+                !key ||
+                typeof key !== "string" ||
+                forbidden(key) ||
+                !samples ||
+                typeof samples !== "object" ||
+                Array.isArray(samples) ||
+                !Object.keys(samples).length ||
+                !Object.entries(samples).every(
+                  ([k, v]) =>
+                    k &&
+                    !forbidden(k) &&
+                    v &&
+                    typeof v === "object" &&
+                    !Array.isArray(v) &&
+                    Number.isFinite(v.min) &&
+                    Number.isFinite(v.width) &&
+                    v.width >= 0 &&
+                    Array.isArray(v.lines) &&
+                    v.lines.length &&
+                    v.lines.every(
+                      (l) =>
+                        Array.isArray(l) &&
+                        l.length &&
+                        l.every(
+                          (p) =>
+                            Array.isArray(p) &&
+                            p.length === 2 &&
+                            p.every(Number.isFinite),
+                        ),
+                    ),
+                )
               )
-            )
-              throw Error("Invalid handwriting style");
-            savePrefs({
-              lettering: { ...bank, [key]: { ...bank[key], ...samples } },
-            });
-            S(key);
+                throw Error("Invalid handwriting style");
+              savePrefs({
+                lettering: {
+                  ...bank,
+                  [key]: {
+                    ...(Object.hasOwn(bank, key) ? bank[key] : {}),
+                    ...samples,
+                  },
+                },
+              });
+              S(key);
+            } catch (err) {
+              alert(err?.message || "Invalid handwriting style");
+            }
           }}
         />
       </label>
@@ -522,20 +549,28 @@ export function Storyboard({
     [shot, Shot] = useState(0);
   const match = semantic && review?.text === draft ? review : null;
   const examples = match?.rows[shot] || [];
+  const catalogMap = useMemo(
+    () => new Map(catalog.map((a) => [a.id, a.name])),
+    [catalog],
+  );
+  const lines = useMemo(() => storyLines(draft), [draft]);
   const [thumbs, Thumbs] = useState({});
   React.useEffect(() => {
     let active = true;
     Thumbs({});
     if (examples.length)
-      api.art(examples).then((images) => {
-        if (active)
-          Thumbs(Object.fromEntries(examples.map((id, i) => [id, images[i]])));
-      });
+      api
+        .art(examples)
+        .then((images) => {
+          if (active)
+            Thumbs(Object.fromEntries(examples.map((id, i) => [id, images[i]])));
+        })
+        .catch(() => {});
     return () => {
       active = false;
     };
   }, [match?.rows, shot]);
-  const count = storyLines(draft).length;
+  const count = lines.length;
   return (
     <details className="director">
       <summary>Script to storyboard</summary>
@@ -585,9 +620,9 @@ export function Storyboard({
             disabled={busy || !count || count > 120}
             onClick={() =>
               work("Finding alternatives", async () => {
-                const rows = (
-                  await api.offline("semantic", storyLines(draft))
-                ).map((ids) => ids.slice(0, 6));
+                const rows = (await api.offline("semantic", lines)).map((ids) =>
+                  ids.slice(0, 6),
+                );
                 Shot(0);
                 Review({ text: draft, rows, picks: {} });
               })
@@ -602,7 +637,7 @@ export function Storyboard({
                 value={shot}
                 onChange={(e) => Shot(+e.target.value)}
               >
-                {storyLines(draft).map((s, i) => (
+                {lines.map((s, i) => (
                   <option key={i} value={i}>
                     {i + 1}. {s.slice(0, 42)}
                   </option>
@@ -612,7 +647,7 @@ export function Storyboard({
                 {examples.map((id) => (
                   <button
                     key={id}
-                    title={catalog.find((a) => a.id === id)?.name || id}
+                    title={catalogMap.get(id) || id}
                     aria-pressed={match.picks[shot] === id}
                     onClick={() =>
                       Review({

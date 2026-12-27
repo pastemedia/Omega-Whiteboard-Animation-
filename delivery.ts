@@ -1,16 +1,24 @@
 import { zipSync, strToU8 } from "fflate";
 import { schedule } from "./motion";
 
+let loadingSlides = null;
 async function loadSlides() {
-  if (!window.PptxGenJS)
-    await new Promise((ok, fail) => {
-      const js = document.createElement("script");
-      js.src = "./slides.js";
-      js.onload = ok;
-      js.onerror = () =>
-        fail(Error("Reinstall InkTrail to restore the slide exporter."));
-      document.head.append(js);
-    });
+  if (!window.PptxGenJS) {
+    if (!loadingSlides) {
+      loadingSlides = new Promise((ok, fail) => {
+        const js = document.createElement("script");
+        js.src = "./slides.js";
+        js.onload = ok;
+        js.onerror = () => {
+          js.remove();
+          loadingSlides = null;
+          fail(Error("Reinstall InkTrail to restore the slide exporter."));
+        };
+        document.head.append(js);
+      });
+    }
+    await loadingSlides;
+  }
   return new window.PptxGenJS();
 }
 export async function slides(p, plan, frame, stamp) {
@@ -223,7 +231,13 @@ export async function editorial(p, plan, frame, seconds, renderSound) {
     files[s.file] = new Uint8Array(await blob.arrayBuffer());
   }
   const sound = await renderSound();
-  if (sound) files["mix.wav"] = sound;
+  if (sound) {
+    if (bytes + sound.length > 256 * 1024 ** 2)
+      throw Error(
+        "Divide the storyboard into shorter projects before OTIO export.",
+      );
+    files["mix.wav"] = sound;
+  }
   files["story.otio"] = strToU8(
     JSON.stringify(timeline(p, shots, seconds, !!sound)),
   );

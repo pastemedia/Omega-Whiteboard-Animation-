@@ -135,6 +135,8 @@ function ShotPreview({ topic, cover }) {
   useEffect(() => {
     let live = true,
       timer;
+    Art([]);
+    Step(0);
     const delayed = setTimeout(async () => {
       try {
         const rows = await window.ink.art(
@@ -153,7 +155,7 @@ function ShotPreview({ topic, cover }) {
       clearInterval(timer);
     };
   }, [topic]);
-  return art.length ? (
+  return art.length && art[step] ? (
     <>
       <HoverArt key={step} svg={art[step]} />
       <strong>{topic.beats[step]}</strong>
@@ -171,10 +173,12 @@ export function Templates({ choose }) {
     [category, select] = useState("All"),
     [icons, set] = useState({});
   useEffect(() => {
+    let alive = true;
     const ids = [...new Set(topics.map((t) => t.icon))];
     window.ink
       .art(ids)
-      .then((rows) =>
+      .then((rows) => {
+        if (!alive) return;
         set(
           Object.fromEntries(
             ids.map((id, i) => [
@@ -182,17 +186,25 @@ export function Templates({ choose }) {
               "data:image/svg+xml," + encodeURIComponent(rows[i]),
             ]),
           ),
-        ),
-      );
+        );
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, []);
-  const result = topics.filter(
-    (t) =>
-      (category === "All" || t.category === category) &&
-      [t.name, ...t.beats]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+  const categories = React.useMemo(
+    () => ["All", ...new Set(topics.map((t) => t.category))],
+    [],
   );
+  const result = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return topics.filter(
+      (t) =>
+        (category === "All" || t.category === category) &&
+        (!q || [t.name, ...t.beats].join(" ").toLowerCase().includes(q)),
+    );
+  }, [category, query]);
   return (
     <div className="catalogue">
       <div className="row">
@@ -209,7 +221,7 @@ export function Templates({ choose }) {
           value={category}
           onChange={(e) => select(e.target.value)}
         >
-          {["All", ...new Set(topics.map((t) => t.category))].map((c) => (
+          {categories.map((c) => (
             <option key={c}>{c}</option>
           ))}
         </select>
@@ -251,7 +263,7 @@ export function Templates({ choose }) {
           </select>
         </label>
       </div>
-      <div className="storyGrid" key={category + query}>
+      <div className="storyGrid">
         {result.map((t) => (
           <button
             key={t.name}

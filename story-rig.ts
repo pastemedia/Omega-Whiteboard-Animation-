@@ -22,18 +22,23 @@ export function storyRig(svg: string, name: string) {
       };
       const el = sources[i];
       if (layer === "head_group") {
-        const [, x, y] = el
-          .closest("#head_group")
-          .getAttribute("transform")
-          .match(/rotate\([^ ]+ ([^ ]+) ([^)]+)\)/);
-        pivots.Head = [+x, +y + 44];
+        const headGroup = el.closest("#head_group");
+        const match = headGroup
+          ?.getAttribute("transform")
+          ?.match(/rotate\([^ ]+ ([^ ]+) ([^)]+)\)/);
+        if (!match) throw Error("Incomplete Story cast head transform");
+        pivots.Head = [+match[1], +match[2] + 44];
         part.joint = "Head";
       }
       const leg = layer === "legs";
       if (!leg && layer !== "arms" && layer !== "arms_back") return part;
       const group = el.closest("#" + layer);
+      if (!group || !group.children.length || group.children.length % 2 !== 0)
+        throw Error("Unexpected Story cast group");
       let branch = el;
-      while (branch.parentElement !== group) branch = branch.parentElement;
+      while (branch && branch.parentElement !== group)
+        branch = branch.parentElement;
+      if (!branch) throw Error("Unexpected Story cast hierarchy");
       const half = group.children.length / 2;
       const n = Array.from(group.children).indexOf(branch);
       const side = n < half ? "Left" : "Right",
@@ -42,10 +47,8 @@ export function storyRig(svg: string, name: string) {
       const base = side + parent,
         distal = side + child;
       if (n % half === 0) {
-        const coords = branch
-          .getAttribute("d")
-          .match(/-?[\d.]+/g)
-          .map(Number);
+        const rawCoords = branch.getAttribute("d")?.match(/-?[\d.]+/g);
+        const coords = rawCoords ? rawCoords.map(Number) : [];
         if (coords.length !== 6 || !coords.every(Number.isFinite))
           throw Error("Unexpected Story cast limb");
         pivots[base] = coords.slice(0, 2);

@@ -102,9 +102,23 @@ export const pens = Object.fromEntries(
   ),
 );
 import { paintGrip, photos, variants } from "./photo-grips";
+const pick = (obj, k) => (Object.hasOwn(obj, k) ? obj[k] : undefined);
+const pathCache = new Map();
+function getPath(d) {
+  let p = pathCache.get(d);
+  if (!p) {
+    p = new Path2D(d);
+    pathCache.set(d, p);
+  }
+  return p;
+}
 const custom = new Map();
 export function registerHand(src, image) {
   custom.set(src, image);
+}
+export function pruneHands(activeSrcs = new Set()) {
+  for (const key of custom.keys())
+    if (!activeSrcs.has(key)) custom.delete(key);
 }
 const sprite = new Image();
 sprite.src = "./markers.png";
@@ -259,15 +273,19 @@ export function drawHand(ctx, x, y, project, size) {
       ctx,
       profile,
       lift,
-      project.bareWrist ? null : cuffs[sleeve] || cuffs.Navy,
+      project.bareWrist ? null : pick(cuffs, sleeve) || cuffs.Navy,
     )
   ) {
     ctx.restore();
     return;
   }
   if (profile === "Custom" && custom.has(project.customHand)) {
-    const im = custom.get(project.customHand),
-      k = 335 / Math.max(im.width, im.height);
+    const im = custom.get(project.customHand);
+    if (!im.width || !im.height) {
+      ctx.restore();
+      return;
+    }
+    const k = 335 / Math.max(im.width, im.height);
     ctx.shadowColor = "#21161c40";
     ctx.shadowBlur = 4 + lift * 10;
     ctx.shadowOffsetY = 4 + lift * 10;
@@ -312,21 +330,21 @@ export function drawHand(ctx, x, y, project, size) {
   if (
     profile === "Classic" &&
     tool !== "Chalk" &&
-    !pens[tool] &&
-    !grips[project.hold]
+    !pick(pens, tool) &&
+    !pick(grips, project.hold)
   ) {
     classic(ctx, 0, 0, tool, skin, 1);
     ctx.restore();
     return;
   }
-  let [length, breadth, shape] = profiles[profile] || profiles.Adult;
+  let [length, breadth, shape] = pick(profiles, profile) || profiles.Adult;
   let old = ["fine", "lined"].includes(shape),
     round = shape === "round",
     wide = ["lined", "wide"].includes(shape);
   ctx.scale(length, length * breadth);
   ctx.lineCap = ctx.lineJoin = "round";
   function mark(d, fill = "", width = 1.65, color = "#312c38") {
-    let p = new Path2D(d);
+    let p = getPath(d);
     if (fill) {
       ctx.fillStyle = fill;
       ctx.fill(p);
@@ -369,7 +387,7 @@ export function drawHand(ctx, x, y, project, size) {
   mark("M69 26Q44 29 32 15Q24 2 38 -3L73 -2", skin);
   ctx.restore();
   ctx.save();
-  const pressure = (project.grip || 0) + (grips[project.hold] || 0);
+  const pressure = (project.grip || 0) + (pick(grips, project.hold) || 0);
   ctx.rotate(-0.38 + pressure * 0.035 - lift * 0.06);
   if (Object.hasOwn(pens, tool)) {
     const [color, broad] = pens[tool];
@@ -435,7 +453,7 @@ export function drawHand(ctx, x, y, project, size) {
   );
   mark(
     "M25 3Q31 -1 43 1Q48 5 43 12Q31 14 25 10Q23 6 25 3Z",
-    polish[nails],
+    pick(polish, nails),
     1,
     edge,
   );
@@ -490,11 +508,11 @@ export function drawHand(ctx, x, y, project, size) {
   ctx.translate(u, 0);
   mark(
     "M156 24L217 54L180 128L121 96Q149 69 156 24Z",
-    cuffs[sleeve] || cuffs.Navy,
+    pick(cuffs, sleeve) || cuffs.Navy,
   );
   if (["Woven", "Twin stripe", "Check"].includes(project.stitch)) {
     ctx.save();
-    ctx.clip(new Path2D("M156 24L217 54L180 128L121 96Q149 69 156 24Z"));
+    ctx.clip(getPath("M156 24L217 54L180 128L121 96Q149 69 156 24Z"));
     const thread = "#fff6cfbf";
     mark("M171 29Q162 76 134 104M177 29Q168 77 140 107", "", 3, thread);
     if (project.stitch === "Woven") {
@@ -527,7 +545,7 @@ function classic(ctx, x, y, style, skin, size) {
   ctx.lineJoin = "round";
   ctx.strokeStyle = "#26334b";
   function path(d, fill) {
-    let p = new Path2D(d);
+    let p = getPath(d);
     if (fill) {
       ctx.fillStyle = fill;
       ctx.fill(p);

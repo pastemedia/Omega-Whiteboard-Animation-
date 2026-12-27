@@ -19,20 +19,24 @@ function outline(svg) {
   return svg.replace(/<text ([^>]+)>([^<]+)<\/text>/g, (_, attrs, label) => {
     const attr = (k) =>
       attrs.match(new RegExp("(?:^| )" + k + '="([^"]+)"'))?.[1];
-    const scale = +attr("font-size") / 15;
+    const fontSize = Number(attr("font-size"));
+    const scale = (Number.isFinite(fontSize) ? fontSize : 15) / 15;
+    const xVal = Number(attr("x"));
+    const yVal = Number(attr("y"));
+    const chars = [...label];
     const start =
-      +attr("x") -
+      (Number.isFinite(xVal) ? xVal : 0) -
       (attr("text-anchor") === "middle"
-        ? ((label.length * 10 - 2) * scale) / 2
+        ? ((chars.length * 10 - 2) * scale) / 2
         : 0);
-    return [...label]
+    return chars
       .map((ch, i) => {
-        if (!strokes[ch]) throw Error("Unknown scene label");
+        if (!Object.hasOwn(strokes, ch)) throw Error("Unknown scene label");
         return (
           '<path transform="translate(' +
           (start + i * scale * 10) +
           " " +
-          Number(attr("y")) +
+          (Number.isFinite(yVal) ? yVal : 0) +
           ") scale(" +
           scale +
           ')" fill="none" stroke="' +
@@ -49,6 +53,7 @@ module.exports = function scenes(add, original = false) {
   const files = unzipSync(readFileSync(__dirname + "/assets/semiflat.zip"));
   const { items } = JSON.parse(strFromU8(files["manifest.json"]));
   for (const { id, title, category, palette, path } of items) {
+    if (!Object.hasOwn(files, path)) throw Error("Missing scene asset: " + path);
     const svg = strFromU8(files[path]);
     add(
       "semiflat-" + String(id).padStart(3, "0"),

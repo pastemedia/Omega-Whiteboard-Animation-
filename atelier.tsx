@@ -2,7 +2,7 @@ import { storyRig } from "./story-rig";
 import { planStrokes, travelLength } from "./strokes";
 import { presentationText } from "./interchange";
 import { Storyboard } from "./workbench";
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useMemo, useEffect } from "react";
 import { rig } from "./sketchbook.cjs";
 import { parse, create, loadImage, uid } from "./engine";
 import { channels, read, waveform, buffers } from "./audio";
@@ -21,12 +21,35 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
   );
   const [loading, Loading] = useState(false);
   const [rigError, RigError] = useState("");
-  const story = catalog.filter(a=>a.id.startsWith("story-cast-"));
+  const aliveRef = useRef(true);
+  useEffect(
+    () => () => {
+      aliveRef.current = false;
+    },
+    [],
+  );
+  const story = useMemo(
+    () => catalog.filter((a) => a.id.startsWith("story-cast-")),
+    [catalog],
+  );
+  const storyGroups = useMemo(() => {
+    const map = new Map();
+    for (const a of story) {
+      let arr = map.get(a.category);
+      if (!arr) {
+        arr = [];
+        map.set(a.category, arr);
+      }
+      arr.push(a);
+    }
+    return Array.from(map.entries());
+  }, [story]);
   const [progress, seek] = useState(0);
-  const bones = rig.pose(cfg, progress / 100);
+  const bones = useMemo(() => rig.pose(cfg, progress / 100), [cfg, progress]);
   const handles = [],
     drag = useRef(null);
   const svg = rig.character({ ...cfg, bones, handles }, cfg.action);
+  const svgUrl = useMemo(() => url(svg), [svg]);
   const poses = cfg.poses || [];
   const setPose = (bones) =>
     set({
@@ -55,12 +78,12 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
       </select>
     </label>
   );
-  const data = {
+  const makeData = () => ({
     actor: cfg,
     name: cfg.name,
     svg: rig.character({ ...cfg, bones: rig.pose(cfg, 0) }, cfg.action),
     effect: "Instant",
-  };
+  });
   return (
     <div className="scroll kit">
       <h2>Character studio</h2>
@@ -71,20 +94,21 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
           Loading(true);RigError("");
           try{
             const [source]=await api.art([row.id]);
+            if(!aliveRef.current)return;
             set(storyRig(source,row.name));seek(0);
-          }catch(err){RigError(err.message)}finally{Loading(false)}
+          }catch(err){if(aliveRef.current)RigError(err?.message||String(err))}finally{if(aliveRef.current)Loading(false)}
         }}>
           <option value="" disabled>{loading?"Loading…":"Load a pose…"}</option>
-          {Array.from(new Set(story.map(a=>a.category))).map(cat=>
+          {storyGroups.map(([cat, list])=>
             <optgroup key={cat} label={cat.split(" - ").pop()}>
-              {story.filter(a=>a.category===cat).map(a=><option value={a.id} key={a.id}>{a.name}</option>)}
+              {list.map(a=><option value={a.id} key={a.id}>{a.name}</option>)}
             </optgroup>)}
         </select>
       </label>
       {rigError&&<p role="alert">{rigError}</p>}
       {cfg.cutout?.chains&&<small>Open Skeleton to drag wrists and ankles. Props stay fixed until attached.</small>}
       <Cutout {...{ cfg, set }} />
-      <img className="portrait" src={url(svg)} />
+      <img className="portrait" src={svgUrl} />
       <label>
         Profile name
         <input
@@ -125,7 +149,7 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
               create(
                 cfg.name,
                 {
-                  ...data,
+                  ...makeData(),
                   w: cfg.cutout
                     ? (52600 * cfg.cutout.w) / cfg.cutout.h / view.zoom
                     : 48000 / view.zoom,
@@ -139,7 +163,7 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
         >
           Add character
         </button>
-        {o?.actor && <button onClick={() => patch(data)}>Apply</button>}
+        {o?.actor && <button onClick={() => patch(makeData())}>Apply</button>}
       </div>
       <details>
         <summary>Motion presets</summary>
@@ -354,14 +378,16 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
           aria-label="Pose canvas"
           onPointerMove={(e) => {
             if (!drag.current) return;
+            const ctm = e.currentTarget.getScreenCTM();
+            if (!ctm) return;
             const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
-              e.currentTarget.getScreenCTM().inverse(),
+              ctm.inverse(),
             );
             setPose({ ...bones, ...rig.solve(drag.current, [pt.x, pt.y]) });
           }}
           onLostPointerCapture={() => (drag.current = null)}
         >
-          <image href={url(svg)} x={cfg.cutout?0:-110} y={cfg.cutout?0:-55} width={cfg.cutout?.w||230} height={cfg.cutout?.h||252} />
+          <image href={svgUrl} x={cfg.cutout?0:-110} y={cfg.cutout?0:-55} width={cfg.cutout?.w||230} height={cfg.cutout?.h||252} />
           {handles.map((h, i) => (
             <circle
               key={i}
@@ -696,6 +722,10 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
 import { jumps } from "./strokes";
 export function StrokeEditor({ o, patch, close }) {
   const geom = React.useMemo(() => (o.svg ? parse(o.svg) : null), [o.svg]);
+  const bgUrl = React.useMemo(
+    () => (o.svg ? url(o.svg) : o.image),
+    [o.svg, o.image],
+  );
   const [rows, setRows] = useState(geom?.paths || []),
     [sel, S] = useState(0),
     [route, R] = useState(o.route || []),
@@ -832,6 +862,7 @@ export function StrokeEditor({ o, patch, close }) {
               }}
               onPointerUp={() => (drawing.current = false)}
               onPointerCancel={() => (drawing.current = false)}
+              onLostPointerCapture={() => (drawing.current = false)}
             >
               {mode === "Order" ? (
                 <g transform={"scale(" + 1 / geom.w + " " + 1 / geom.h + ")"}>
@@ -863,7 +894,7 @@ export function StrokeEditor({ o, patch, close }) {
               ) : (
                 <>
                   <image
-                    href={o.svg ? url(o.svg) : o.image}
+                    href={bgUrl}
                     width="1"
                     height="1"
                     preserveAspectRatio="none"
@@ -1081,7 +1112,9 @@ export function StrokeEditor({ o, patch, close }) {
 export function WaveEdit({ t, update }) {
   const [range, set] = useState([0, 1]),
     anchor = useRef(null);
-  const duration = buffers.get(t.src).duration;
+  const buf = buffers.get(t.src);
+  if (!buf || !(buf.duration > 0)) return null;
+  const duration = buf.duration;
   function pos(e) {
     const r = e.currentTarget.getBoundingClientRect();
     return Math.max(0, Math.min(1, (e.clientX - r.x) / r.width));
@@ -1134,7 +1167,7 @@ export function WaveEdit({ t, update }) {
     </>
   );
 }
-export function Local({
+export const Local = React.memo(function Local({
   actors,
   catalog,
   p,
@@ -1193,9 +1226,11 @@ export function Local({
   }
   async function captions() {
     const t = sounds[track];
+    const buf = buffers.get(t?.src);
+    if (!buf || !(t.length > 0)) throw Error("Audio source has not loaded");
     const ctx = new OfflineAudioContext(1, Math.ceil(16000 * t.length), 16000),
       source = ctx.createBufferSource();
-    source.buffer = buffers.get(t.src);
+    source.buffer = buf;
     source.connect(ctx.destination);
     source.start(0, t.trim, t.length);
     const a = await ctx.startRendering();
@@ -1234,7 +1269,7 @@ export function Local({
             const script = /\.(pptx|docx)$/i.test(file.name)
               ? await presentationText(file)
               : await file.text();
-            D([draft, script].filter(Boolean).join("\n"));
+            D((prev) => [prev, script].filter(Boolean).join("\n"));
           }}
         />
       </label>
@@ -1402,7 +1437,7 @@ export function Local({
       )}
     </div>
   );
-}
+});
 
 function Cutout({ cfg, set }) {
   const [suggest, Suggest] = useState(false);
@@ -1562,8 +1597,10 @@ function Cutout({ cfg, set }) {
             viewBox={"0 0 " + model.w + " " + model.h}
             onClick={(e) => {
               if (!pivot) return;
+              const ctm = e.currentTarget.getScreenCTM();
+              if (!ctm) return;
               const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
-                e.currentTarget.getScreenCTM().inverse(),
+                ctm.inverse(),
               );
               update({ pivots: { ...model.pivots, [joint]: [pt.x, pt.y] } });
               P(false);

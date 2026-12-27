@@ -19,9 +19,17 @@ export async function decode(src) {
   return data;
 }
 const waveCache = new Map();
+export function pruneAudio(activeSources = new Set()) {
+  for (const key of buffers.keys())
+    if (!activeSources.has(key)) buffers.delete(key);
+  for (const key of waveCache.keys())
+    if (!activeSources.has(key)) waveCache.delete(key);
+}
 export function waveform(src) {
   if (waveCache.has(src)) return waveCache.get(src);
-  let a = buffers.get(src).getChannelData(0),
+  const buf = buffers.get(src);
+  if (!buf) return "";
+  let a = buf.getChannelData(0),
     points = [];
   for (let i = 0; i < 220; i++) {
     let peak = 0;
@@ -133,14 +141,13 @@ export function mix(ctx, project, from, only = null) {
     tail.connect(gain).connect(pan).connect(ctx.destination);
     const offset = Math.max(0, from - t.start),
       start = ctx.currentTime + Math.max(0, t.start - from);
+    const fadeIn = t.fadeIn ?? t.fade ?? 0,
+      fadeOut = t.fadeOut ?? t.fade ?? 0;
     function volume(s) {
       let v = Math.min(
-        1,
-        s / Math.max(0.001, t.fadeIn ?? t.fade ?? 0),
-        (t.length - s) / Math.max(0.001, t.fadeOut ?? t.fade ?? 0),
+        fadeIn > 0 ? Math.min(1, s / fadeIn) : 1,
+        fadeOut > 0 ? Math.min(1, (t.length - s) / fadeOut) : 1,
       );
-      if (!(t.fadeIn ?? t.fade) && s === 0) v = 1;
-      if (!(t.fadeOut ?? t.fade) && s === t.length) v = 1;
       let duck = 1;
       if (t.role === "Music" && project.duck)
         for (const voice of voices) {
@@ -158,8 +165,8 @@ export function mix(ctx, project, from, only = null) {
     let points = [
       offset,
       t.length,
-      t.fadeIn ?? t.fade,
-      t.length - (t.fadeOut ?? t.fade),
+      fadeIn,
+      t.length - fadeOut,
       t.length / 2,
     ];
     for (const voice of voices) {
@@ -172,16 +179,25 @@ export function mix(ctx, project, from, only = null) {
       );
     }
     gain.gain.setValueAtTime(volume(offset), start);
-    for (let s of points.sort((a, b) => a - b))
+    for (let s of points.filter(Number.isFinite).sort((a, b) => a - b))
       if (s > offset && s <= t.length)
         gain.gain.linearRampToValueAtTime(volume(s), start + s - offset);
     source.start(start, t.trim + offset, t.length - offset);
     playing.push(source);
   }
-  return () => playing.forEach((s) => s.stop());
+  return () =>
+    playing.forEach((s) => {
+      try {
+        s.stop();
+      } catch {}
+      try {
+        s.disconnect();
+      } catch {}
+    });
 }
 export async function wav(project, seconds, only = null) {
-  if (!audible(project).length) return null;
+  if (!(seconds > 0) || !audible(project).some((t) => !only || t.id === only))
+    return null;
   let ctx = new OfflineAudioContext(2, Math.ceil(seconds * 44100), 44100);
   mix(ctx, project, 0, only);
   let data = await ctx.startRendering(),
@@ -205,14 +221,12 @@ export async function wav(project, seconds, only = null) {
   d.setUint32(40, n, true);
   const scale =
     project.masterMix && !only ? mixGain(data, project.loudness) : 1;
-  for (let c = 0; c < 2; c++) {
-    let a = data.getChannelData(c);
-    for (let i = 0; i < a.length; i++)
-      d.setInt16(
-        44 + i * 4 + c * 2,
-        Math.max(-1, Math.min(1, a[i] * scale)) * 32767,
-        true,
-      );
+  const L = data.getChannelData(0),
+    R = data.getChannelData(1);
+  for (let i = 0; i < L.length; i++) {
+    const pos = 44 + i * 4;
+    d.setInt16(pos, Math.max(-1, Math.min(1, L[i] * scale)) * 32767, true);
+    d.setInt16(pos + 2, Math.max(-1, Math.min(1, R[i] * scale)) * 32767, true);
   }
   return new Uint8Array(b);
 }
@@ -223,16 +237,17 @@ export function gateVoice(input) {
     input.length,
     input.sampleRate,
   );
-  const n = Math.floor(input.sampleRate * 0.02),
+  if (!input.length) return data;
+  const n = Math.max(1, Math.floor(input.sampleRate * 0.02)),
     amp = [];
   for (let i = 0; i < input.length; i += n) {
+    const end = Math.min(i + n, input.length);
     let energy = 0;
     for (let c = 0; c < input.numberOfChannels; c++) {
       const src = input.getChannelData(c);
-      for (let j = i; j < Math.min(i + n, input.length); j++)
-        energy += src[j] * src[j];
+      for (let j = i; j < end; j++) energy += src[j] * src[j];
     }
-    amp.push(Math.sqrt(energy / (n * input.numberOfChannels)));
+    amp.push(Math.sqrt(energy / ((end - i) * input.numberOfChannels)));
   }
   const floor = Math.min(
     0.025,

@@ -15,7 +15,9 @@ module.exports = function projects(home, root, atomic) {
   const thumbs = path.join(home, "previews.json");
   let covers = {};
   try {
-    covers = JSON.parse(fs.readFileSync(thumbs, "utf8"));
+    const parsed = JSON.parse(fs.readFileSync(thumbs, "utf8"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+      covers = parsed;
   } catch {}
   function remember(file, thumbnail) {
     if (!/\.(inktrail|omotion)$/i.test(file)) return;
@@ -64,13 +66,13 @@ module.exports = function projects(home, root, atomic) {
       ),
       data,
     );
-    const seen = new Map();
+    const seen = new Map(),
+      rank = new Map();
     for (const item of versions()) {
-      seen.set(item.board, (seen.get(item.board) || 0) + 1);
-      if (
-        seen.get(item.board) > 5 ||
-        [...seen.keys()].indexOf(item.board) >= 10
-      )
+      if (!rank.has(item.board)) rank.set(item.board, rank.size);
+      const count = (seen.get(item.board) || 0) + 1;
+      seen.set(item.board, count);
+      if (count > 5 || rank.get(item.board) >= 10)
         fs.rmSync(path.join(folder, item.id), { force: true });
     }
   }

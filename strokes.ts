@@ -5,11 +5,11 @@ const ends = (p) => [
   p.node.getPointAtLength(p.len),
 ];
 const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
-export function travelLength(rows) {
+export function travelLength(rows, cache = null) {
   let sum = 0,
     at;
   for (const p of rows) {
-    const e = ends(p),
+    const e = cache?.get(p.node) || ends(p),
       b = Number(!!p.backwards);
     if (at) sum += distance(at, e[b]);
     at = e[1 - b];
@@ -18,9 +18,18 @@ export function travelLength(rows) {
 }
 export function planStrokes(rows, clean = false) {
   const seen = new Set(),
+    epCache = new Map(),
     out = [],
     group = [];
   let at;
+  function getEnds(row) {
+    let e = epCache.get(row.node);
+    if (!e) {
+      e = ends(row);
+      epCache.set(row.node, e);
+    }
+    return e;
+  }
   function flush() {
     while (group.length) {
       let index = 0,
@@ -55,7 +64,7 @@ export function planStrokes(rows, clean = false) {
     return true;
   });
   for (const row of filtered) {
-    const points = ends(row);
+    const points = getEnds(row);
     if (row.fixed || row.fill !== "none") {
       flush();
       out.push(row);
@@ -66,22 +75,29 @@ export function planStrokes(rows, clean = false) {
     if (group.length === 512) flush();
   }
   flush();
-  return travelLength(out) <= travelLength(filtered) ? out : filtered;
+  return travelLength(out, epCache) <= travelLength(filtered, epCache)
+    ? out
+    : filtered;
 }
 
 // One segment per lift. Use the same direction and path lengths as playback.
 export function jumps(rows) {
-  return rows.slice(1).map((p, i) => {
-    const a = rows[i],
-      u = ends(a)[a.backwards ? 0 : 1],
-      v = ends(p)[p.backwards ? 1 : 0];
-    return {
-      x1: u.x,
-      y1: u.y,
+  if (rows.length < 2) return [];
+  const result = [];
+  let prev = ends(rows[0])[rows[0].backwards ? 0 : 1];
+  for (let i = 1; i < rows.length; i++) {
+    const p = rows[i],
+      e = ends(p),
+      v = e[p.backwards ? 1 : 0];
+    result.push({
+      x1: prev.x,
+      y1: prev.y,
       x2: v.x,
       y2: v.y,
-      length: distance(u, v),
-      index: i + 1,
-    };
-  });
+      length: distance(prev, v),
+      index: i,
+    });
+    prev = e[p.backwards ? 0 : 1];
+  }
+  return result;
 }

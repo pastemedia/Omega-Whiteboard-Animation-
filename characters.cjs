@@ -6,6 +6,7 @@ module.exports = function characters(add) {
   );
   const { items } = JSON.parse(strFromU8(files["manifest.json"]));
   for (const { id, title, category, description, path } of items) {
+    if (!Object.hasOwn(files, path)) throw Error("Missing character asset: " + path);
     const svg = strFromU8(files[path]);
     add(
       "story-cast-" + String(id).padStart(3, "0"),

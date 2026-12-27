@@ -76,19 +76,28 @@ export function cameraAt(items, time) {
   while (first > 0 && shots[first].draw > shots[first + 1]?.start) first--;
   for (let i = first; i < shots.length; i++) {
     const { start, draw, o } = shots[i];
+    const nextStart = shots[i + 1]?.start ?? Infinity;
     if (time < start) return prev;
-    if (time < draw)
-      return between(prev, o.cam, (time - start) / (draw - start), o, o.bend);
-    const limit = Math.min(time, shots[i + 1]?.start ?? Infinity);
+    if (time < draw) {
+      if (time < nextStart)
+        return between(prev, o.cam, (time - start) / (draw - start), o, o.bend);
+      prev =
+        draw > start
+          ? between(prev, o.cam, (nextStart - start) / (draw - start), o, o.bend)
+          : o.cam;
+      continue;
+    }
+    const limit = Math.min(time, nextStart);
     const f =
       (o.inPoint ?? 0) +
-      clamp((limit - draw) / o.duration, 0, 1) *
+      (o.duration > 0 ? clamp((limit - draw) / o.duration, 0, 1) : 1) *
         ((o.outPoint ?? 1) - (o.inPoint ?? 0));
     let t = 0;
     prev = o.cam;
-    for (const key of o.keys) {
+    for (const key of o.keys || []) {
       if (f < key.f) {
-        prev = between(prev, key.cam, (f - t) / (key.f - t), o, o.bend);
+        if (key.f > t)
+          prev = between(prev, key.cam, (f - t) / (key.f - t), o, o.bend);
         break;
       }
       prev = key.cam;
@@ -103,7 +112,7 @@ export function cameraAt(items, time) {
         y: prev.y + pos.y - origin.y,
       };
     }
-    if (o.shake) {
+    if (o.shake && prev.zoom > 0) {
       const size = (o.shake * 100) / prev.zoom;
       prev = {
         ...prev,
@@ -111,7 +120,7 @@ export function cameraAt(items, time) {
         y: prev.y + size * 0.7 * Math.sin(limit * 23),
       };
     }
-    if (i + 1 === shots.length || time < shots[i + 1].start) return prev;
+    if (i + 1 === shots.length || time < nextStart) return prev;
   }
   return prev;
 }
@@ -130,7 +139,12 @@ export function animated(o, f) {
     last = 0;
   for (let key of o.motion || []) {
     if (f < key.f)
-      return { ...o, ...between(a, key.pose, (f - last) / (key.f - last), o) };
+      return {
+        ...o,
+        ...(key.f > last
+          ? between(a, key.pose, (f - last) / (key.f - last), o)
+          : a),
+      };
     a = key.pose;
     last = key.f;
   }
@@ -148,5 +162,6 @@ export function directorCamera(project, time) {
   const a = cues[i - 1],
     b = cues[i];
   if (b.cut && time < b.time) return a.cam;
+  if (!(b.time > a.time)) return b.cam;
   return between(a.cam, b.cam, (time - a.time) / (b.time - a.time), b, b.bend);
 }

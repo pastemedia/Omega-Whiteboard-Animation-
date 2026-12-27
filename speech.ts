@@ -12,6 +12,9 @@ async function speechModel() {
   }
 }
 export async function recognize(track, status, group = 8) {
+  const buf = buffers.get(track?.src);
+  if (!buf || !(track.length > 0))
+    throw Error("Audio source has not loaded");
   status("Loading English model…");
   let model;
   try {
@@ -26,14 +29,15 @@ export async function recognize(track, status, group = 8) {
     16000,
   );
   let source = ctx.createBufferSource();
-  source.buffer = buffers.get(track.src);
+  source.buffer = buf;
   source.connect(ctx.destination);
   source.start(0, track.trim, track.length);
   const data = (await ctx.startRendering()).getChannelData(0),
     r = new model.KaldiRecognizer(16000);
   r.setWords(true);
   const captions = [];
-  let pending;
+  let pending = null,
+    finalOnly = false;
   function accept({ result }) {
     const words = result?.result || [];
     for (let i = 0; i < words.length; i += group) {
@@ -44,16 +48,25 @@ export async function recognize(track, status, group = 8) {
         text: a.map((w) => w.word).join(" "),
       });
     }
-    pending?.();
+    const done = pending;
+    pending = null;
+    done?.();
   }
   r.on("result", accept);
-  r.on("partialresult", () => pending?.());
-  async function send(fn) {
+  r.on("partialresult", () => {
+    if (!finalOnly && pending) {
+      const done = pending;
+      pending = null;
+      done();
+    }
+  });
+  async function send(fn, waitFinal = false) {
+    finalOnly = waitFinal;
     await new Promise((resolve, reject) => {
-      let timer = setTimeout(
-        () => reject(Error("Speech worker timed out")),
-        60000,
-      );
+      let timer = setTimeout(() => {
+        pending = null;
+        reject(Error("Speech worker timed out"));
+      }, 60000);
       pending = () => {
         clearTimeout(timer);
         resolve();
@@ -66,16 +79,33 @@ export async function recognize(track, status, group = 8) {
       status("Transcribing " + Math.round((i / data.length) * 100) + "%");
       await send(() => r.acceptWaveformFloat(data.slice(i, i + 16000), 16000));
     }
-    await send(() => r.retrieveFinalResult());
+    await send(() => r.retrieveFinalResult(), true);
   } finally {
+    pending = null;
     r.remove();
   }
   if (!captions.length)
     throw Error("No English speech detected in this track.");
   return captions;
 }
-const stamp = (t) =>
-  new Date(Math.round(t * 1000)).toISOString().slice(11, 23).replace(".", ",");
+const stamp = (t) => {
+  const totalMs = Math.max(0, Number.isFinite(t) ? Math.round(t * 1000) : 0);
+  const ms = totalMs % 1000;
+  const totalSec = Math.floor(totalMs / 1000);
+  const s = totalSec % 60;
+  const totalMin = Math.floor(totalSec / 60);
+  const m = totalMin % 60;
+  const h = Math.floor(totalMin / 60);
+  return (
+    String(h).padStart(2, "0") +
+    ":" +
+    String(m).padStart(2, "0") +
+    ":" +
+    String(s).padStart(2, "0") +
+    "," +
+    String(ms).padStart(3, "0")
+  );
+};
 export function saveSRT(p, vtt = false) {
   const stampAt = (t) => (vtt ? stamp(t).replace(",", ".") : stamp(t));
   return window.ink.writeAsset(
@@ -101,14 +131,17 @@ export function saveSRT(p, vtt = false) {
   );
 }
 export function parseSRT(text) {
+  const clean = String(text ?? "")
+    .replace(/^\uFEFF/, "")
+    .replace(/\r/g, "")
+    .trim();
+  if (!clean) return [];
   const seconds = (t) =>
     t
       .replace(",", ".")
       .split(":")
       .reduce((n, x) => 60 * n + Number(x), 0);
-  let list = text
-    .replace(/\r/g, "")
-    .trim()
+  let list = clean
     .split(/\n\s*\n/)
     .filter(
       (b) =>

@@ -57,6 +57,7 @@ for (const [name, font] of Object.entries({
 }
 const esc = (s) =>
   s.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+let measureCtx = null;
 export function label(text, font) {
   let glyphs = fonts[font],
     lines = text.split("\n"),
@@ -95,7 +96,7 @@ export function label(text, font) {
       ratio: width / height,
     };
   }
-  let ctx = document.createElement("canvas").getContext("2d");
+  const ctx = (measureCtx ??= document.createElement("canvas").getContext("2d"));
   ctx.font = '100px "' + font + '"';
   return {
     svg: "",
@@ -278,6 +279,19 @@ export function split(o) {
   });
 }
 export const images = new Map();
+export function pruneImages(activeSrcs = new Set()) {
+  for (const key of images.keys()) if (!activeSrcs.has(key)) images.delete(key);
+}
+const arrayKeys = new WeakMap();
+function arrayKey(a) {
+  if (!a) return "";
+  let s = arrayKeys.get(a);
+  if (s == null) {
+    s = JSON.stringify(a);
+    arrayKeys.set(a, s);
+  }
+  return s;
+}
 export async function loadImage(src) {
   if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(src))
     throw Error("Unsupported image");
@@ -434,20 +448,31 @@ function paint(c, o, geom, f) {
           : progress),
       done = l >= p.len - 0.00001;
     const rev = !!o.backwards !== !!p.backwards;
-    const point = p.node.getPointAtLength(rev ? p.len - l : l);
-    const reach = Math.min(p.len * 0.08, Math.max(1, w * 0.012));
-    const tangent = p.node.getPointAtLength(
-      rev ? Math.min(p.len, p.len - l + reach) : Math.max(0, l - reach),
-    );
-    const ahead = p.node.getPointAtLength(
-      rev ? Math.max(0, p.len - l - reach) : Math.min(p.len, l + reach),
-    );
-    tip = [
-      point.x / w,
-      point.y / h,
-      Math.atan2(ahead.y - tangent.y, ahead.x - tangent.x),
-      0,
-    ];
+    const stepLen = p.len / p.speed;
+    const nextLeft = left - stepLen;
+    const inJump =
+      f < 1 &&
+      nextLeft > 0 &&
+      i + 1 < ordered.length &&
+      gap(p, ordered[i + 1]) > nextLeft;
+    const needTip = f < 1 && (nextLeft <= 0 || inJump || i === ordered.length - 1);
+    let point;
+    if (needTip) {
+      point = p.node.getPointAtLength(rev ? p.len - l : l);
+      const reach = Math.min(p.len * 0.08, Math.max(1, w * 0.012));
+      const tangent = p.node.getPointAtLength(
+        rev ? Math.min(p.len, p.len - l + reach) : Math.max(0, l - reach),
+      );
+      const ahead = p.node.getPointAtLength(
+        rev ? Math.max(0, p.len - l - reach) : Math.min(p.len, l + reach),
+      );
+      tip = [
+        point.x / w,
+        point.y / h,
+        Math.atan2(ahead.y - tangent.y, ahead.x - tangent.x),
+        0,
+      ];
+    }
     ctx.globalAlpha = p.opacity * (p.fillAlpha ?? 1);
     if (p.fill !== "none" && (done || o.wash) && (!fillPass || f > 0.78)) {
       if (fillPass) ctx.globalAlpha *= clamp((f - 0.78) / 0.22, 0, 1);
@@ -609,9 +634,6 @@ function paint(c, o, geom, f) {
                 pressure *
                   (0.44 * Math.sin(t * 12) - 0.52 * Math.cos(t * 6.28)),
             );
-          ctx.beginPath();
-          ctx.moveTo(...a);
-          ctx.lineTo(...b);
           if (o.medium === "Dry brush") {
             const base = ctx.lineWidth;
             ctx.lineWidth = base * 0.13;
@@ -624,7 +646,12 @@ function paint(c, o, geom, f) {
               ctx.lineTo(b[0] + dx, b[1] + dy);
               ctx.stroke();
             }
-          } else ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(...a);
+            ctx.lineTo(...b);
+            ctx.stroke();
+          }
           if (grain) {
             ctx.fillStyle = ctx.strokeStyle;
             for (let k = 0; k < 6; k++) {
@@ -692,11 +719,32 @@ export class Stage {
   renderer;
   scene = new T.Scene();
   cam = new T.PerspectiveCamera(45, 1, 0.1, 1e8);
+  plane = new T.PlaneGeometry(1, 1);
   cache = new Map();
   orderedItems;
   lookup;
   order;
   canvas = document.createElement("canvas");
+  _frustum = new T.Frustum();
+  _projMatrix = new T.Matrix4();
+  _sphere = new T.Sphere();
+  _camOffset = new T.Vector3();
+  _tipVec = new T.Vector3();
+
+  dispose() {
+    for (const e of this.cache.values()) {
+      e.tex.dispose();
+      e.mesh.material.dispose();
+    }
+    this.cache.clear();
+    this.plane.dispose();
+    if (this.renderer) {
+      this.renderer.dispose();
+      this.renderer.forceContextLoss();
+      this.renderer = null;
+    }
+    this.canvas.remove();
+  }
 
   project(x, y) {
     v.set(x, -y, 0).project(this.cam);
@@ -757,10 +805,9 @@ export class Stage {
     this.cam.position
       .set(0, 0, 54000 / Math.tan(Math.PI / 8) / cam.zoom)
       .applyQuaternion(this.cam.quaternion)
-      .add(new T.Vector3(cam.x, -cam.y, 0));
+      .add(this._camOffset.set(cam.x, -cam.y, 0));
     this.cam.updateMatrixWorld();
-    let tip,
-      plan = schedule(project.items);
+    let plan = schedule(project.items);
     scene.clear();
     if (this.orderedItems !== project.items) {
       this.orderedItems = project.items;
@@ -774,7 +821,6 @@ export class Stage {
     const live = this.lookup;
     for (let [id, e] of cache)
       if (!live.has(id)) {
-        e.mesh.geometry.dispose();
         e.tex.dispose();
         e.mesh.material.dispose();
         cache.delete(id);
@@ -783,18 +829,22 @@ export class Stage {
     const touched = new Set();
 
     const byID = this.lookup;
+    const audibleTracks =
+      time != null && project.items.some((it) => it.actor?.sync)
+        ? audible(project)
+        : null;
     function phase(o, i) {
       const f = clamp((time - plan[i].draw) / o.duration, 0, 1);
       const t = f === 1 ? 1 : (f * clamp(o.cycles || 1, 1, 100)) % 1;
       return (o.inPoint ?? 0) + t * ((o.outPoint ?? 1) - (o.inPoint ?? 0));
     }
-    const frustum = new T.Frustum().setFromProjectionMatrix(
-      new T.Matrix4().multiplyMatrices(
+    const frustum = this._frustum.setFromProjectionMatrix(
+      this._projMatrix.multiplyMatrices(
         this.cam.projectionMatrix,
         this.cam.matrixWorldInverse,
       ),
     );
-    const sphere = new T.Sphere();
+    const sphere = this._sphere;
 
     this.order.forEach(({ o, i }) => {
       let s = plan[i],
@@ -823,8 +873,8 @@ export class Stage {
           sec = (o.timeOffset || 0) + Math.max(0, time - s.draw);
         let mouth = 0,
           viseme;
-        if (a.sync)
-          for (const voice of audible(project)) {
+        if (a.sync && audibleTracks)
+          for (const voice of audibleTracks) {
             if (
               (a.speaker && voice.id !== a.speaker) ||
               voice.role !== "Voice" ||
@@ -864,6 +914,7 @@ export class Stage {
           const rise = Math.sin(sec * 3.3) * 0.006 * a.breathe * o.h;
           o = { ...o, h: o.h + rise, y: o.y - rise / 2 };
         }
+        const basePose = rig.pose(a, f);
         const cfg = {
           ...a,
           walkPhase: ((sec * 7 * (a.tempo || 1)) / (2 * Math.PI)) % 1,
@@ -889,10 +940,10 @@ export class Stage {
                 (a.alive ? Math.round(Math.sin(sec * 1.63)) : 0),
           bones: a.sway
             ? {
-                ...rig.pose(a, f),
-                Head: (rig.pose(a, f).Head || 0) + Math.sin(sec * 3) * a.sway,
+                ...basePose,
+                Head: (basePose.Head || 0) + Math.sin(sec * 3) * a.sway,
               }
-            : rig.pose(a, f),
+            : basePose,
           viseme: acting?.viseme || viseme,
           mood: acting
             ? acting.mood
@@ -945,7 +996,7 @@ export class Stage {
           tex = new T.CanvasTexture(c);
         tex.colorSpace = T.SRGBColorSpace;
         let mesh = new T.Mesh(
-          new T.PlaneGeometry(1, 1),
+          this.plane,
           new T.MeshBasicMaterial({
             map: tex,
             transparent: true,
@@ -961,15 +1012,17 @@ export class Stage {
       if (e.svg !== o.svg) {
         e.svg = o.svg;
         e.geom = o.svg ? parse(o.svg) : null;
-        for (let p of e.geom?.paths || [])
-          p.parts = p.d
-            .split(/(?=M)/)
-            .filter(Boolean)
-            .map((d) => {
-              let n = p.node.cloneNode();
-              n.setAttribute("d", d);
-              return { line: new Path2D(d), len: n.getTotalLength() };
-            });
+        for (let p of e.geom?.paths || []) {
+          const segs = p.d.split(/(?=M)/).filter(Boolean);
+          p.parts =
+            segs.length === 1
+              ? [{ line: p.line, len: p.len }]
+              : segs.map((d) => {
+                  let n = p.node.cloneNode();
+                  n.setAttribute("d", d);
+                  return { line: new Path2D(d), len: n.getTotalLength() };
+                });
+        }
       }
       let key = [
         w,
@@ -989,14 +1042,14 @@ export class Stage {
         o.dynamics,
         o.corner,
         o.mask,
-        JSON.stringify(o.penData),
+        arrayKey(o.penData),
         o.natural,
         o.medium,
         o.pressure,
         o.wobble,
         o.wash,
         o.brush,
-        JSON.stringify(o.route),
+        arrayKey(o.route),
       ].join("|");
       if (o.video || e.key !== key || e.last !== o.svg || e.image !== o.image) {
         // WebGL texture storage has immutable dimensions. Reallocate on zoom
@@ -1063,7 +1116,7 @@ export class Stage {
         handVisible(o, raw)
       ) {
         let pt = mesh.localToWorld(
-          new T.Vector3(e.tip[0] - 0.5, 0.5 - e.tip[1], 0),
+          this._tipVec.set(e.tip[0] - 0.5, 0.5 - e.tip[1], 0),
         );
         if (!(o.outlineFirst && draw > 0.78))
           tips.push([
@@ -1089,7 +1142,6 @@ export class Stage {
       if (touched.has(id)) continue;
       if ((pixels += e.c.width * e.c.height) > 32 * 1024 * 1024) {
         e.tex.dispose();
-        e.mesh.geometry.dispose();
         e.mesh.material.dispose();
         cache.delete(id);
       }

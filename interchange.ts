@@ -79,6 +79,17 @@ export async function omegaPack(p, total, stopped) {
   return { project, media, board: strToU8(JSON.stringify(p)) };
 }
 export const videos = new Map();
+export function releaseVideos(activeIds = new Set()) {
+  for (const [id, v] of videos) {
+    if (activeIds.has(id)) continue;
+    try {
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+    } catch {}
+    videos.delete(id);
+  }
+}
 export async function loadVideo(o) {
   if (!/^data:video\/[\w.+-]+;base64,/.test(o.video))
     throw Error("Invalid video");
@@ -99,7 +110,7 @@ export async function syncVideos(items, time, exact = false) {
     items.map(async (o, i) => {
       if (!o.video) return;
       let v = videos.get(o.id);
-      if (!v) return;
+      if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
       let target = clamp(
         ((time ?? plan[i].draw) - plan[i].draw) * (o.rate || 1) +
           (o.offset || 0),
@@ -113,16 +124,26 @@ export async function syncVideos(items, time, exact = false) {
         return;
       }
       await new Promise((ok, fail) => {
-        let timer = setTimeout(() => fail(Error("Video seek timeout")), 15000);
+        const ac = new AbortController();
+        const timer = setTimeout(() => {
+          ac.abort();
+          fail(Error("Video seek timeout"));
+        }, 15000);
         v.addEventListener(
           "seeked",
           () => {
             clearTimeout(timer);
             ok();
           },
-          { once: true },
+          { once: true, signal: ac.signal },
         );
-        v.currentTime = target;
+        try {
+          v.currentTime = target;
+        } catch (err) {
+          clearTimeout(timer);
+          ac.abort();
+          fail(err);
+        }
       });
     }),
   );
@@ -137,26 +158,28 @@ export async function unpackProject(bytes, base, preferEdit) {
     },
   });
   if (
-    z["board.crc32"] &&
-    (!z["board.json"] ||
+    Object.hasOwn(z, "board.crc32") &&
+    (!Object.hasOwn(z, "board.json") ||
       strFromU8(z["board.crc32"]) !== checkValue(z["board.json"]))
   )
     throw Error(
       "Project checksum failed. Open an earlier copy from Recovery history.",
     );
-  if (z["board.json"] && (!preferEdit || !z["edit.json"]))
+  if (Object.hasOwn(z, "board.json") && (!preferEdit || !Object.hasOwn(z, "edit.json")))
     return JSON.parse(strFromU8(z["board.json"]));
-  if (!z["edit.json"]) throw Error("Missing project manifest");
+  if (!Object.hasOwn(z, "edit.json")) throw Error("Missing project manifest");
   let edit = JSON.parse(strFromU8(z["edit.json"]));
   if (
     edit.version !== 1 ||
     !Array.isArray(edit.clips) ||
     !Array.isArray(edit.media) ||
-    edit.clips.length > 10000
+    edit.clips.length > 10000 ||
+    typeof edit.ratio !== "string"
   )
     throw Error("Unsupported Omega project");
   const [a, b] = edit.ratio.split(":").map(Number);
-  if (!a || !b) throw Error("Invalid Omega aspect ratio");
+  if (!(a > 0 && b > 0 && Number.isFinite(a) && Number.isFinite(b)))
+    throw Error("Invalid Omega aspect ratio");
   const width = (1080 * a) / b,
     height = 1080;
   let result = {
@@ -168,26 +191,37 @@ export async function unpackProject(bytes, base, preferEdit) {
     sounds: [],
   };
   const issues = new Set();
+  const mediaById = new Map(edit.media.map((x) => [x.id, x]));
+  const srcCache = new Map();
   for (let c of edit.clips) {
     if (edit.mute?.includes(c.track)) continue;
     if (!(c.len > 0 && c.at >= 0 && Number.isFinite(c.len + c.at)))
       throw Error("Invalid clip timing");
-    let m = edit.media.find((x) => x.id === c.asset),
+    const offset = Number.isFinite(c.offset) ? Math.max(0, c.offset) : 0;
+    let m = mediaById.get(c.asset),
       src;
     if (
       m &&
-      z[m.id] &&
+      typeof m.id === "string" &&
+      Object.hasOwn(z, m.id) &&
+      typeof m.type === "string" &&
       /^(audio|image|video)\/[\w.+-]+$/.test(m.type.split(";")[0])
-    )
-      src = await read(new Blob([z[m.id]], { type: m.type.split(";")[0] }));
+    ) {
+      if (srcCache.has(m.id)) src = srcCache.get(m.id);
+      else {
+        src = await read(new Blob([z[m.id]], { type: m.type.split(";")[0] }));
+        srcCache.set(m.id, src);
+      }
+    }
     if (c.kind === "scene") {
       issues.add("Generated backgrounds omitted");
       continue;
     }
     if (c.kind === "audio" || c.kind === "video") {
       try {
+        if (!src) throw Error("Missing media");
         let data = await decode(src),
-          length = Math.min(data.duration - c.offset, c.len);
+          length = Math.min(data.duration - offset, c.len);
         if (length > 0)
           result.sounds.push({
             id: uid(),
@@ -200,7 +234,7 @@ export async function unpackProject(bytes, base, preferEdit) {
               2,
             ),
             pan: clamp((c.pan || 0) / 100, -1, 1),
-            trim: c.offset,
+            trim: offset,
             length,
             start: c.at,
             fade: 0,
@@ -211,7 +245,7 @@ export async function unpackProject(bytes, base, preferEdit) {
       }
       if (c.kind === "audio") continue;
     }
-    const o = create(m?.name || c.text || "Layer", {
+    const o = create(m?.name || (typeof c.text === "string" ? c.text : "") || "Layer", {
       lane: c.track,
       at: c.at,
       transition: 0,
@@ -223,30 +257,50 @@ export async function unpackProject(bytes, base, preferEdit) {
     let w = width,
       h = height;
     if (c.kind === "text") {
-      const data = label(c.text, "Arial");
+      const text = typeof c.text === "string" ? c.text : "";
+      const data = label(text, "Arial");
       h =
         (c.font || 8) *
         Math.min(width, height) *
         0.0145 *
-        c.text.split("\n").length;
+        text.split("\n").length;
       w = h * data.ratio;
-      Object.assign(o, { font: "Arial", text: c.text, color: c.color });
+      Object.assign(o, { font: "Arial", text, color: c.color });
     } else {
       let iw, ih;
       if (c.kind === "video") {
-        Object.assign(o, { video: src, rate: c.speed, offset: c.offset });
+        if (!src) {
+          issues.add("Missing video skipped");
+          continue;
+        }
+        Object.assign(o, { video: src, rate: c.speed, offset });
         let v = await loadVideo(o);
         iw = v.videoWidth;
         ih = v.videoHeight;
       } else if (c.kind === "image") {
-        if (m?.type === "image/svg+xml") {
+        if (!m || !Object.hasOwn(z, m.id)) {
+          issues.add("Missing image skipped");
+          continue;
+        }
+        if (m.type === "image/svg+xml") {
           let svg = strFromU8(z[m.id]);
+          let doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+          if (
+            doc.querySelector("parsererror") ||
+            doc.documentElement.localName !== "svg"
+          ) {
+            issues.add("Invalid SVG skipped");
+            continue;
+          }
           o.svg = svg;
-          let g = new DOMParser().parseFromString(svg, "image/svg+xml")
-            .documentElement.viewBox.baseVal;
-          iw = g.width || 1;
-          ih = g.height || 1;
+          let g = doc.documentElement.viewBox?.baseVal;
+          iw = g?.width || parseFloat(doc.documentElement.getAttribute("width")) || 1;
+          ih = g?.height || parseFloat(doc.documentElement.getAttribute("height")) || 1;
         } else {
+          if (!src) {
+            issues.add("Missing image skipped");
+            continue;
+          }
           let im = await loadImage(src);
           iw = im.width;
           ih = im.height;
@@ -254,6 +308,10 @@ export async function unpackProject(bytes, base, preferEdit) {
         }
       } else {
         issues.add("Unknown layer skipped");
+        continue;
+      }
+      if (!(iw > 0 && ih > 0 && Number.isFinite(iw) && Number.isFinite(ih))) {
+        issues.add("Invalid media dimensions skipped");
         continue;
       }
       let k = (c.fit === "Fill" ? Math.max : Math.min)(width / iw, height / ih);

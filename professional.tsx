@@ -9,17 +9,24 @@ import { queue, enqueue, prioritize, discard, count } from "./checkpoints";
 export function Queue({ p, pack, batch, disabled }) {
   const [list, set] = useState([]),
     [busy, B] = useState(false);
-  const refresh = async () =>
-    set(
-      await Promise.all(
-        (await queue()).map(async (job) => ({
-          ...job,
-          frames: await count(job.id),
-        })),
-      ),
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+    },
+    [],
+  );
+  const refresh = async () => {
+    const rows = await Promise.all(
+      (await queue()).map(async (job) => ({
+        ...job,
+        frames: await count(job.id),
+      })),
     );
+    if (alive.current) set(rows);
+  };
   useEffect(() => {
-    refresh();
+    refresh().catch(() => {});
   }, []);
   async function run(parallel) {
     B(true);
@@ -38,7 +45,7 @@ export function Queue({ p, pack, batch, disabled }) {
         parallel,
       );
     } finally {
-      B(false);
+      if (alive.current) B(false);
     }
   }
   return (
@@ -52,8 +59,15 @@ export function Queue({ p, pack, batch, disabled }) {
       <button
         disabled={disabled || busy}
         onClick={async () => {
-          await enqueue(p.name, pack(p));
-          await refresh();
+          B(true);
+          try {
+            await enqueue(p.name, pack(p));
+            await refresh();
+          } catch (e) {
+            alert(e?.message || String(e));
+          } finally {
+            if (alive.current) B(false);
+          }
         }}
       >
         Queue current board
@@ -98,20 +112,27 @@ export function Nodes({ o, patch }) {
   const { paths, w, h } = useMemo(() => parse(o.svg), [o.svg]);
   const [index, I] = useState(0),
     [draft, D] = useState(null);
+  useEffect(() => {
+    D(null);
+  }, [o.svg]);
   const i = Math.min(index, paths.length - 1),
     p = paths[i];
-  const segs =
-    draft ||
-    svgpath(p.d)
-      .abs()
-      .unshort()
-      .iterate((s, i, x, y) =>
-        s[0] === "H"
-          ? [["L", s[1], y]]
-          : s[0] === "V"
-            ? [["L", x, s[1]]]
-            : undefined,
-      ).segments;
+  const baseSegs = useMemo(
+    () =>
+      svgpath(p.d)
+        .abs()
+        .unshort()
+        .iterate((s, _idx, x, y) =>
+          s[0] === "H"
+            ? [["L", s[1], y]]
+            : s[0] === "V"
+              ? [["L", x, s[1]]]
+              : undefined,
+        ).segments,
+    [p.d],
+  );
+  const bgPath = useMemo(() => paths.map((q) => q.d).join(" "), [paths]);
+  const segs = draft || baseSegs;
   const d = segs.map(([k, ...values]) => k + values.join(" ")).join(" ");
   const pts = [];
   segs.forEach((seg, n) => {
@@ -119,7 +140,7 @@ export function Nodes({ o, patch }) {
       for (let j = 1; j < seg.length; j += 2)
         pts.push({ n, j, x: seg[j], y: seg[j + 1] });
   });
-  function apply(remove = false) {
+  function apply(remove = false, speedOverride = null) {
     const doc = document.implementation.createDocument(
       "http://www.w3.org/2000/svg",
       "svg",
@@ -135,7 +156,7 @@ export function Nodes({ o, patch }) {
         "stroke-width": q.width,
         opacity: q.opacity,
         "fill-rule": q.rule,
-        "data-speed": q.speed,
+        "data-speed": i === j && speedOverride != null ? speedOverride : q.speed,
         "data-fixed": q.fixed ? "1" : "0",
         "data-reverse": q.backwards ? "1" : "0",
       }))
@@ -170,10 +191,7 @@ export function Nodes({ o, patch }) {
           max="4"
           step=".1"
           value={p.speed}
-          onChange={(e) => {
-            p.speed = +e.target.value;
-            apply();
-          }}
+          onChange={(e) => apply(false, +e.target.value)}
         />
         {p.speed.toFixed(1)}
       </label>
@@ -182,7 +200,7 @@ export function Nodes({ o, patch }) {
         viewBox={[-w * 0.05, -h * 0.05, 1.1 * w, 1.1 * h].join(" ")}
       >
         <path
-          d={paths.map((q) => q.d).join(" ")}
+          d={bgPath}
           stroke="#bbc5ce"
           fill="none"
           strokeWidth={w / 200}
@@ -200,12 +218,16 @@ export function Nodes({ o, patch }) {
             }
             onPointerMove={(e) => {
               if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              const ctm = e.currentTarget.ownerSVGElement?.getScreenCTM();
+              if (!ctm) return;
               const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
-                e.currentTarget.ownerSVGElement.getScreenCTM().inverse(),
+                ctm.inverse(),
               );
-              const a = structuredClone(segs);
-              a[n][j] = +pt.x.toFixed(2);
-              a[n][j + 1] = +pt.y.toFixed(2);
+              const a = segs.slice();
+              const seg = a[n].slice();
+              seg[j] = +pt.x.toFixed(2);
+              seg[j + 1] = +pt.y.toFixed(2);
+              a[n] = seg;
               D(a);
             }}
           />
@@ -220,8 +242,8 @@ export function Nodes({ o, patch }) {
 }
 
 export function Mixer({ t, update }) {
+  const b = buffers.get(t.src);
   const levels = useMemo(() => {
-    const b = buffers.get(t.src);
     if (!b) return null;
     let power = 0,
       n = 0,
@@ -246,7 +268,7 @@ export function Mixer({ t, update }) {
       }
     }
     return { peak, rms: Math.sqrt(power / Math.max(1, n)), first, last };
-  }, [t.src, t.trim, t.length]);
+  }, [b, t.trim, t.length]);
   if (!levels) return null;
   const db = (v) => (20 * Math.log10(Math.max(0.00001, v))).toFixed(1);
   return (
@@ -356,23 +378,28 @@ export function Desk({
     600,
   );
   useEffect(() => {
+    const c = mirror.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    const blit = () => {
+      const src = stage.current?.canvas;
+      if (src && src.width > 0 && src.height > 0 && c.width > 0 && c.height > 0)
+        ctx.drawImage(src, 0, 0, c.width, c.height);
+    };
+    if (!playing) {
+      blit();
+      return;
+    }
     let id;
     function copy() {
-      const c = mirror.current;
-      if (c && stage.current)
-        c.getContext("2d").drawImage(
-          stage.current.canvas,
-          0,
-          0,
-          c.width,
-          c.height,
-        );
+      blit();
       id = requestAnimationFrame(copy);
     }
     copy();
     return () => cancelAnimationFrame(id);
-  }, []);
+  }, [playing, p, view, cursor, stage]);
   function ripple(duration) {
+    if (!s) return;
     const delta = duration - o.duration;
     change({
       items: items.map((v, i) =>
@@ -440,8 +467,10 @@ export function Desk({
           className="pad"
           viewBox={[-extent, -extent, extent * 2, extent * 2].join(" ")}
           onClick={(e) => {
+            const ctm = e.currentTarget.getScreenCTM();
+            if (!ctm) return;
             const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(
-              e.currentTarget.getScreenCTM().inverse(),
+              ctm.inverse(),
             );
             V({ ...view, x: q.x, y: q.y });
           }}
@@ -534,7 +563,7 @@ export function Desk({
                 ))}
             </select>
           </label>
-          {!s.lane && (
+          {s && !s.lane && (
             <details>
               <summary>Shot controls</summary>
               <label>
@@ -583,7 +612,7 @@ export function Desk({
             Ripple trim to cursor
           </button>
           <button
-            disabled={!inside || o.locked || s.lane !== 0}
+            disabled={!inside || o.locked || !s || s.lane !== 0}
             onClick={() => {
               try {
                 change(linkedTrim(p, plan, index, cut));

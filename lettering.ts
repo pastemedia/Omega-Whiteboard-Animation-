@@ -63,11 +63,11 @@ export async function handwriting(text, font) {
   root.setAttribute("viewBox", "0 0 " + w + " " + h);
   const paths = [...root.querySelectorAll("path")];
   if (!paths.length) throw Error("No strokes found");
-  const order = (p) => {
-    const [x, y] = p
-      .getAttribute("d")
-      .match(/-?\d+(?:\.\d+)?/g)
-      .map(Number);
+  const coordRe = /(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/;
+  const keyed = paths.map((p) => {
+    const m = coordRe.exec(p.getAttribute("d") || "");
+    const x = m ? Number(m[1]) : 0,
+      y = m ? Number(m[2]) : 0;
     const row = Math.max(0, Math.min(lines.length - 1, Math.floor(y / 200)));
     const dist = directions[row] ? w - x : x;
     // Delay floating dots and vowel marks until their base cluster.
@@ -75,10 +75,13 @@ export async function handwriting(text, font) {
     const cluster = end === -1 ? clusters[row].length : end;
     const yy = y - row * 200;
     const mark = yy < 62 || yy > 143;
-    return row * 100000 + cluster * 4 + (mark ? 2 : 0) + dist / w;
-  };
-  paths
-    .sort((a, b) => order(a) - order(b))
-    .forEach((p) => p.parentNode.appendChild(p));
+    return {
+      p,
+      key: row * 100000 + cluster * 4 + (mark ? 2 : 0) + dist / w,
+    };
+  });
+  keyed
+    .sort((a, b) => a.key - b.key)
+    .forEach(({ p }) => p.parentNode.appendChild(p));
   return { svg: new XMLSerializer().serializeToString(root), ratio: w / h };
 }

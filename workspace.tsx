@@ -17,8 +17,13 @@ export function monitor(stage) {
       const bitmap = await createImageBitmap(c, {
         resizeWidth: Math.min(c.width, 1280),
       });
-      if (active) channel.postMessage(bitmap);
-      bitmap.close();
+      try {
+        if (active) channel.postMessage(bitmap);
+      } finally {
+        bitmap.close();
+      }
+    } catch {
+      /* Ignore transient canvas/context capture errors while monitor watches. */
     } finally {
       pending = false;
     }
@@ -32,9 +37,12 @@ export function monitor(stage) {
 export function HoverArt({ svg }) {
   const ref = useRef(null);
   useEffect(() => {
+    if (!svg) return;
     const { w, h, paths } = parse(svg),
       c = ref.current,
       x = c.getContext("2d");
+    if (!(w > 0 && h > 0)) return;
+    x.reset();
     const scale = Math.min(c.width / w, c.height / h);
     x.translate((c.width - w * scale) / 2, (c.height - h * scale) / 2);
     x.scale(scale, scale);
@@ -119,7 +127,26 @@ export function trim(e, item, items, scale, change, plan, markers) {
     ...markers.map((m) => m.at),
     ...plan.flatMap((s) => [s.start, s.end]),
   ];
+  const ac = new AbortController();
+  const old = clip.style.width;
+  const finish = (event) => {
+    ac.abort();
+    clip.style.width = old;
+    delete handle.dataset.value;
+    if (
+      event?.type === "pointerup" &&
+      handle.isConnected &&
+      duration !== item.duration
+    )
+      change({
+        items: items.map((v) => (v === item ? { ...item, duration } : v)),
+      });
+  };
   const move = (event) => {
+    if (!handle.isConnected || !clip.isConnected) {
+      finish(null);
+      return;
+    }
     duration = Math.max(0.1, item.duration + (event.clientX - start) / scale);
     if (!event.altKey)
       for (const target of points)
@@ -135,21 +162,9 @@ export function trim(e, item, items, scale, change, plan, markers) {
       Math.max(12, base + (duration - item.duration) * scale) + "px";
     handle.dataset.value = duration + "s";
   };
-  const finish = (event) => {
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", finish);
-    window.removeEventListener("pointercancel", finish);
-    clip.style.width = old;
-    delete handle.dataset.value;
-    if (event.type === "pointerup" && duration !== item.duration)
-      change({
-        items: items.map((v) => (v === item ? { ...item, duration } : v)),
-      });
-  };
-  const old = clip.style.width;
-  window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", finish);
-  window.addEventListener("pointercancel", finish);
+  window.addEventListener("pointermove", move, { signal: ac.signal });
+  window.addEventListener("pointerup", finish, { signal: ac.signal });
+  window.addEventListener("pointercancel", finish, { signal: ac.signal });
 }
 export function Display({ prefs, savePrefs }) {
   return (

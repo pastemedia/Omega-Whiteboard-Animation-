@@ -77,14 +77,7 @@ export async function scanBoard(p, total, rate, signal, tick) {
     }
     return ranges;
   } finally {
-    for (const e of stage.cache.values()) {
-      e.tex.dispose();
-      e.mesh.geometry.dispose();
-      e.mesh.material.dispose();
-    }
-    stage.cache.clear();
-    stage.renderer?.dispose();
-    stage.renderer?.forceContextLoss();
+    stage.dispose();
   }
 }
 export function GapReview({ p, total, plan, change, jump }) {

@@ -17,9 +17,11 @@ function candidate(release, current = pkg.version) {
   const name = "InkTrail-" + v + "-Setup-x64.exe";
   const url =
     "https://github.com/" + repo + "/releases/download/v" + v + "/" + name;
-  const asset = release.assets.find(
-    (a) => a.name === name && a.browser_download_url === url,
-  );
+  const asset = Array.isArray(release?.assets)
+    ? release.assets.find(
+        (a) => a.name === name && a.browser_download_url === url,
+      )
+    : null;
   if (
     !/^sha256:[a-f0-9]{64}$/.test(asset?.digest) ||
     !Number.isSafeInteger(asset.size) ||
@@ -65,7 +67,14 @@ function updater(home, get) {
         "https://api.github.com/repos/" + repo + "/releases/latest",
         { signal: AbortSignal.timeout(15000), cache: "no-store" },
       );
-      if (!res.ok) throw Error();
+      if (!res.ok) {
+        await res.body?.cancel?.().catch(() => {});
+        throw Error();
+      }
+      if (res.url && new URL(res.url).protocol !== "https:") {
+        await res.body?.cancel?.().catch(() => {});
+        throw Error();
+      }
       target = candidate(await res.json());
       if (!target) {
         state.message = "You have the latest version.";
@@ -79,7 +88,14 @@ function updater(home, get) {
         const download = await get(target.url, {
           signal: AbortSignal.timeout(900000),
         });
-        if (!download.ok) throw Error();
+        if (!download.ok) {
+          await download.body?.cancel?.().catch(() => {});
+          throw Error();
+        }
+        if (download.url && new URL(download.url).protocol !== "https:") {
+          await download.body?.cancel?.().catch(() => {});
+          throw Error();
+        }
         let received = 0;
         const temp = file + "." + crypto.randomUUID() + ".part";
         try {
@@ -120,7 +136,9 @@ function updater(home, get) {
     state,
     check,
     configure(value) {
-      fs.writeFileSync(settings, JSON.stringify({ automatic: value === true }));
+      const temp = settings + "." + process.pid + ".tmp";
+      fs.writeFileSync(temp, JSON.stringify({ automatic: value === true }));
+      fs.renameSync(temp, settings);
       state.automatic = value === true;
       if (state.automatic) void check();
     },

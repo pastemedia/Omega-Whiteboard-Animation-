@@ -22,16 +22,25 @@ export function mixGain(data, target = null) {
       let total = 0;
       for (let i = start; i < end; i++) {
         const x = a[i],
-          y = a[i + 1] || 0;
+          y = i + 1 < a.length ? a[i + 1] : 0;
         total += x * x;
-        peak = Math.max(peak, Math.abs(x));
-        const h = (y - (a[i - 1] || 0)) / 2,
-          k = ((a[i + 2] || 0) - x) / 2;
-        const b = 3 * (y - x) - 2 * h - k,
-          d = 2 * (x - y) + h + k;
-        for (let n = 1; n < 4; n++) {
-          const t = n * 0.25;
-          peak = Math.max(peak, Math.abs(x + t * (h + t * (b + t * d))));
+        const absX = Math.abs(x);
+        if (absX > peak) peak = absX;
+        const prev = i > 0 ? a[i - 1] : 0,
+          next2 = i + 2 < a.length ? a[i + 2] : 0;
+        if (
+          Math.max(Math.abs(prev), absX, Math.abs(y), Math.abs(next2)) * 1.25 >
+          peak
+        ) {
+          const h = (y - prev) / 2,
+            k = (next2 - x) / 2;
+          const b = 3 * (y - x) - 2 * h - k,
+            d = 2 * (x - y) + h + k;
+          for (let n = 1; n < 4; n++) {
+            const t = n * 0.25;
+            const p = Math.abs(x + t * (h + t * (b + t * d)));
+            if (p > peak) peak = p;
+          }
         }
       }
       if (total > (end - start) * 0.00001) {
@@ -57,7 +66,7 @@ export function mixGain(data, target = null) {
 export function voiceEdges(buffer, t) {
   const rate = buffer.sampleRate,
     block = Math.max(1, Math.round(rate * 0.02));
-  const from = Math.round(t.trim * rate),
+  const from = Math.max(0, Math.round(t.trim * rate)),
     to = Math.min(buffer.length, Math.round((t.trim + t.length) * rate));
   let first = to,
     last = from;

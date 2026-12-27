@@ -70,20 +70,22 @@ function Example({ entry, side, onPick }) {
   const canvas = useRef(null);
   useEffect(() => {
     let alive = true;
-    loadGrip(entry.style.profile).then(() => {
-      if (!alive) return;
-      const c = canvas.current.getContext("2d");
-      c.reset();
-      c.fillStyle = entry.style.hand === "Chalk" ? "#285253" : "#f9f8f1";
-      c.fillRect(0, 0, 240, 168);
-      drawHand(
-        c,
-        side === "Left" ? 229 : 11,
-        63,
-        { ...entry.style, side, nails: "Natural" },
-        markerSets.includes(entry) ? 0.6 : 0.85,
-      );
-    });
+    loadGrip(entry.style.profile)
+      .then(() => {
+        if (!alive || !canvas.current) return;
+        const c = canvas.current.getContext("2d");
+        c.reset();
+        c.fillStyle = entry.style.hand === "Chalk" ? "#285253" : "#f9f8f1";
+        c.fillRect(0, 0, 240, 168);
+        drawHand(
+          c,
+          side === "Left" ? 229 : 11,
+          63,
+          { ...entry.style, side, nails: "Natural" },
+          markerSets.includes(entry) ? 0.6 : 0.85,
+        );
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };
@@ -99,19 +101,22 @@ function Example({ entry, side, onPick }) {
   );
 }
 export function HandShelf({ p, change }) {
+  const [open, setOpen] = React.useState(false);
   return (
-    <details>
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>Illustrated hand sets</summary>
-      <div className="hands9">
-        {sets.map((entry) => (
-          <Example
-            key={entry.name}
-            entry={entry}
-            side={p.side}
-            onPick={(style) => change({ ...style, nails: "Natural" })}
-          />
-        ))}
-      </div>
+      {open && (
+        <div className="hands9">
+          {sets.map((entry) => (
+            <Example
+              key={entry.name}
+              entry={entry}
+              side={p.side}
+              onPick={(style) => change({ ...style, nails: "Natural" })}
+            />
+          ))}
+        </div>
+      )}
     </details>
   );
 }
