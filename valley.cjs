@@ -850,6 +850,113 @@ scenes.push(
       p("M282 214h27v20h20v27h-20v21h-27v-21h-20v-27h20Z", red),
   ],
 );
+// Field science series. Keep earlier scene identifiers stable.
+const sunshine =
+  d(0, 0, 26, gold) +
+  repeat(12, (i) => at(p("M0-36V-47", "none", 4), 0, 0, 1, 30 * i));
+const breeze = p(
+  "M0 10H92C118 10 107-20 88-7M15 25H134Q161 26 148 44M37 40H94",
+);
+const turbine =
+  p("M-5 0L-10 157H10L5 0Z", white) +
+  repeat(3, (i) =>
+    at(p("M0 0Q-17-22 0-82Q5-90 6-76L8-23Z", ivory), 0, 0, 1, 120 * i),
+  ) +
+  d(0, 0, 10, red);
+const panel =
+  p("M-72-40H94L67 42H-98Z", navy) +
+  repeat(5, (i) =>
+    p("M" + (-45 + i * 28) + "-40l-26 82", "none", 1.7),
+  ).replaceAll("stroke-width=", 'stroke="#d5f6ff" stroke-width=') +
+  '<path d="M-80-13H85M-89 14H76" stroke="#d5f6ff"/>';
+const bulb =
+  p("M-24 39C-24 12-58 3-51-35C-38-95 42-90 51-34C59 4 24 12 24 39Z", gold) +
+  p("M-9 40L-20-18L-7-10L1-24L11-11L20-18L9 40") +
+  b(-25, 38, 50, 32, navy, 7) +
+  p("M-23 47H23M-23 58H23").replace(
+    "stroke-width",
+    'stroke="white" stroke-width',
+  ) +
+  repeat(7, (i) => at(p("M0-88V-105", "none", 5), 0, -2, 1, -105 + 35 * i));
+const battery =
+  b(-12, -56, 24, 16, navy) +
+  b(-35, -44, 70, 100, leaf, 11) +
+  b(-35, -44, 70, 39, red, 7) +
+  p("M-10-25H10M0-35V-15M-10 32H10");
+scenes.push(
+  [
+    "Wind farm above the valley",
+    "renewable energy air wind turbine generation",
+    p("M18 233Q110 90 225 189T423 162Q527 91 582 183V301H18Z", blue) +
+      p("M18 234Q120 166 301 227T582 207V307H18Z", leaf) +
+      p("M18 296Q187 213 330 268T582 262V314H18Z", ivory) +
+      at(turbine, 405, 155, 0.62) +
+      at(turbine, 510, 188, 0.7) +
+      at(turbine, 205, 121, 1.08) +
+      at(breeze, 36, 73, 0.62) +
+      at(breeze, 313, 62, 0.8) +
+      p("M50 261l-8-14m8 14l4-20m7 20l7-11M309 289l-7-11m14 11l5-16"),
+  ],
+  [
+    "Capture sunlight",
+    "solar panels electricity power photovoltaic renewable",
+    at(sunshine, 123, 79, 1.2) +
+      repeat(3, (i) =>
+        at(
+          p("M0 0l73 77m-20-4l20 4l-4-21", "none", 4),
+          134 + i * 47,
+          108 - i * 23,
+          0.37,
+        ),
+      ) +
+      p("M50 287Q262 246 554 286L574 311H34Z", leaf) +
+      repeat(2, (i) =>
+        at(
+          b(-10, 24, 20, 73, white) +
+            b(-39, 90, 78, 11, navy) +
+            at(panel, 0, 0),
+          221 + i * 205,
+          186,
+          1.05,
+        ),
+      ) +
+      at(breeze, 344, 55, 1.15),
+  ],
+  [
+    "Close a simple circuit",
+    "switch battery lamp light bulb conductor electricity",
+    p("M121 123V67H257V118M121 232V282H448V216", "none", 5) +
+      at(battery, 121, 176) +
+      at(bulb, 448, 146, 1.02) +
+      p("M323 118V202H423", "none", 5) +
+      b(239, 99, 102, 38, ivory, 10) +
+      p("M257 118H323", "none", 7) +
+      d(257, 118, 7, red) +
+      d(323, 118, 7, red) +
+      p("M191 52l13 15l-13 14M271 267l-14 15l14 13", "none", 4),
+  ],
+  [
+    "Store energy for the night",
+    "solar storage rechargeable battery sun moon night",
+    at(sunshine, 95, 86) +
+      at(panel, 106, 226, 0.81) +
+      p(
+        "M76 143V178M109 143V178M144 143V178M187 219H258M245 206l13 13l-13 13",
+        "none",
+        4,
+      ) +
+      at(battery, 300, 195, 1.16) +
+      p("M343 219H397M384 206l13 13l-13 13", "none", 4) +
+      at(bulb, 487, 213, 0.83) +
+      p(
+        "M472 21C417 48 457 111 521 79C507 141 388 103 417 42Q431 16 472 21Z",
+        blue,
+      ) +
+      repeat(3, (i) =>
+        at(p("M0-10V10M-10 0H10"), 501 + i * 27, 27 + (i % 2) * 22),
+      ),
+  ],
+);
 module.exports = (add) => {
   scenes.forEach(([name, tags, body], i) =>
     add(

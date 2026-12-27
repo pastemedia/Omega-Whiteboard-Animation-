@@ -167,7 +167,9 @@ export function PenKeys({ o, patch }) {
 export function CameraTrack({ p, change, cam, cursor, total, recall }) {
   const [at, At] = useState(0),
     [cut, Cut] = useState(false),
-    [bend, Bend] = useState(0);
+    [bend, Bend] = useState(0),
+    [easing, Easing] = useState("Smooth"),
+    [curve, Curve] = useState([0.42, 0, 0.58, 1]);
   const keys = p.cameraCues || [];
   return (
     <details className="direction">
@@ -219,6 +221,56 @@ export function CameraTrack({ p, change, cam, cursor, total, recall }) {
           />
         </label>
       )}
+      {!cut && (
+        <>
+          <label>
+            Camera easing
+            <select
+              aria-label="Camera easing"
+              value={easing}
+              onChange={(e) => Easing(e.target.value)}
+            >
+              {["Smooth", "Linear", "Ease in", "Ease out", "Bézier"].map(
+                (x) => (
+                  <option key={x}>{x}</option>
+                ),
+              )}
+            </select>
+          </label>
+          {easing === "Bézier" && (
+            <div className="curve10">
+              <svg viewBox="0 0 110 110" aria-label="Camera speed curve">
+                <path d="M5 105L105 5" stroke="currentColor" opacity=".25" />
+                <path
+                  d={`M5 105 C${5 + 100 * curve[0]} ${105 - 100 * curve[1]}, ${5 + 100 * curve[2]} ${105 - 100 * curve[3]},105 5`}
+                  stroke="#16ab95"
+                  strokeWidth="3"
+                  fill="none"
+                />
+              </svg>
+              <div>
+                {["Start X", "Start Y", "End X", "End Y"].map((label, i) => (
+                  <label key={i}>
+                    {label}
+                    <input
+                      type="range"
+                      min="0"
+                      max="1"
+                      step=".01"
+                      value={curve[i]}
+                      onChange={(e) =>
+                        Curve(
+                          curve.map((x, j) => (i === j ? +e.target.value : x)),
+                        )
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
       <button
         disabled={at < 0 || at > total || !Number.isFinite(at)}
         onClick={() =>
@@ -226,24 +278,40 @@ export function CameraTrack({ p, change, cam, cursor, total, recall }) {
             independentCamera: true,
             cameraCues: [
               ...keys.filter((c) => c.time !== at),
-              { time: at, cam: { ...cam }, cut, bend },
+              { time: at, cam: { ...cam }, cut, bend, easing, curve },
             ].sort((a, b) => a.time - b.time),
           })
         }
       >
         Save timed view
       </button>
+      <Route keys={keys} recall={recall} />
       {keys.map((k) => (
         <div className="row" key={k.time}>
           <button
             onClick={() => {
               At(k.time);
               Bend(k.bend || 0);
-              Cut(k.cut);
+              Cut(!!k.cut);
+              Easing(k.easing || "Smooth");
+              Curve(k.curve || [0.42, 0, 0.58, 1]);
               recall(k.cam);
             }}
           >
             {k.time}s · {k.cut ? "Cut" : "Glide"}
+          </button>
+          <button
+            title="Copy view to entered time"
+            disabled={at < 0 || at > total || keys.some((c) => c.time === at)}
+            onClick={() =>
+              change({
+                cameraCues: [...keys, { ...k, time: at }].sort(
+                  (a, b) => a.time - b.time,
+                ),
+              })
+            }
+          >
+            Copy
           </button>
           <button
             title="Remove timed view"
@@ -254,5 +322,66 @@ export function CameraTrack({ p, change, cam, cursor, total, recall }) {
         </div>
       ))}
     </details>
+  );
+}
+
+function Route({ keys, recall }) {
+  if (keys.length < 2) return null;
+  const path = keys.map(({ cam, bend = 0, cut }, i) => {
+    const a = keys[i - 1]?.cam || cam;
+    return {
+      x: cam.x,
+      y: cam.y,
+      cx: (a.x + cam.x) / 2 - ((cam.y - a.y) * bend) / 50,
+      cy: (a.y + cam.y) / 2 + ((cam.x - a.x) * bend) / 50,
+      cut,
+      cam,
+    };
+  });
+  const xs = path.flatMap((k) => [k.x, k.cx]),
+    ys = path.flatMap((k) => [k.y, k.cy]);
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2,
+    cy = (Math.max(...ys) + Math.min(...ys)) / 2,
+    scale = Math.min(
+      244 / Math.max(1, Math.max(...xs) - Math.min(...xs)),
+      96 / Math.max(1, Math.max(...ys) - Math.min(...ys)),
+    );
+  const pt = (x, y) =>
+    [140 + (x - cx) * scale, 64 + (y - cy) * scale].join(" ");
+  return (
+    <figure className="route10">
+      <svg viewBox="0 0 280 128" aria-label="Camera route">
+        {path.slice(1).map((k, i) => (
+          <path
+            key={i}
+            d={
+              "M" +
+              pt(path[i].x, path[i].y) +
+              (k.cut ? " L" : " Q" + pt(k.cx, k.cy) + " ") +
+              pt(k.x, k.y)
+            }
+            stroke={k.cut ? "#edaa54" : "#24baab"}
+            strokeWidth="2"
+            fill="none"
+            strokeDasharray={k.cut ? "4 5" : ""}
+          />
+        ))}
+        {path.map((k, i) => (
+          <g
+            key={i}
+            transform={"translate(" + pt(k.x, k.y) + ")"}
+            onClick={() => recall(k.cam)}
+            style={{ cursor: "pointer" }}
+          >
+            <title>{keys[i].time}s</title>
+            <circle r="9" fill="#17445d" stroke="#7fded7" />
+            <text y="3" fontSize="9" textAnchor="middle" fill="white">
+              {i + 1}
+            </text>
+          </g>
+        ))}
+      </svg>
+      <figcaption>Camera centres · dashed lines indicate cuts</figcaption>
+    </figure>
   );
 }

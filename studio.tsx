@@ -1,4 +1,4 @@
-import { slides, vectors } from "./delivery";
+import { slides, vectors, webBook } from "./delivery";
 import { HandShelf } from "./figures";
 import { checkValue, voiceEdges } from "./fidelity";
 import { monitor, HoverArt, InlineType, trim } from "./workspace";
@@ -236,7 +236,8 @@ function pack(p) {
   );
 }
 const LibraryPanel = React.memo(
-  function LibraryPanel({ catalog, prefs, save, add, preview }) {
+  function LibraryPanel({ catalog, prefs, save, add, preview, swap, target }) {
+    const [replace, Replace] = state("");
     const [meaning, Meaning] = state(null),
       [searching, Searching] = state(false);
     const [hover, Hover] = state("");
@@ -395,6 +396,16 @@ const LibraryPanel = React.memo(
             </B>
           ))}
         </div>
+        {target && (
+          <label>
+            <input
+              type="checkbox"
+              checked={replace === target.id}
+              onChange={(e) => Replace(e.target.checked ? target.id : "")}
+            />{" "}
+            Replace selected artwork on next click
+          </label>
+        )}
         <div className="row artShortcuts">
           {[
             ["Poses", "Character poses"],
@@ -451,7 +462,13 @@ const LibraryPanel = React.memo(
                   onDragStart={(e) =>
                     e.dataTransfer.setData("application/ink", JSON.stringify(o))
                   }
-                  onClick={() => o.svg && add(o)}
+                  onClick={() => {
+                    if (!o.svg) return;
+                    if (target && replace === target.id) {
+                      swap(o);
+                      Replace("");
+                    } else add(o);
+                  }}
                 >
                   {o.svg &&
                     (o.id === hover ? <HoverArt svg={o.svg} /> : thumb(o))}
@@ -508,6 +525,7 @@ const LibraryPanel = React.memo(
     );
   },
   (a, b) =>
+    a.target === b.target &&
     a.catalog === b.catalog &&
     a.prefs === b.prefs &&
     a.project === b.project &&
@@ -630,6 +648,30 @@ function HandPanel({ p, change, prefs, savePrefs }) {
             }}
           />
         </label>
+        {p.customHand && (
+          <>
+            <p>Click the pen tip to align it with the drawing.</p>
+            <div
+              className="nibTarget"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                change({
+                  profile: "Custom",
+                  nibX: (100 * (e.clientX - r.left)) / r.width,
+                  nibY: (100 * (e.clientY - r.top)) / r.height,
+                });
+              }}
+            >
+              <img alt="Calibrate pen tip" src={p.customHand} />
+              <span
+                style={{
+                  left: (p.nibX ?? 10) + "%",
+                  top: (p.nibY ?? 42) + "%",
+                }}
+              />
+            </div>
+          </>
+        )}
         {p.customHand &&
           ["X", "Y"].map((axis, i) => (
             <N
@@ -644,6 +686,14 @@ function HandPanel({ p, change, prefs, savePrefs }) {
           ))}
       </details>
       <div className="fields">
+        <label>
+          <input
+            type="checkbox"
+            checked={!!p.autoSide}
+            onChange={(e) => change({ autoSide: e.target.checked })}
+          />
+          Switch hands for drawings near edges
+        </label>
         {field("side", "Writing side", ["Right", "Left"], "Right")}
         <N
           label="Size %"
@@ -714,7 +764,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
         disabled={!name.trim()}
         onClick={() => {
           const style = Object.fromEntries(
-            "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle nibX nibY customHand flex"
+            "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle nibX nibY customHand flex autoSide"
               .split(" ")
               .map((k) => [k, p[k] ?? null]),
           );
@@ -1807,7 +1857,9 @@ function App() {
     Eta("Preparing storyboard");
     const k = Math.min(1344 / p.width, 832 / p.height);
     try {
-      const bytes = await (powerpoint ? slides : storyboardPDF)(
+      const bytes = await (
+        powerpoint === "html" ? webBook : powerpoint ? slides : storyboardPDF
+      )(
         p,
         plan,
         async (t, i, count) => {
@@ -1829,7 +1881,11 @@ function App() {
       if (
         bytes &&
         !cancel.current &&
-        (await api.writeAsset(p.name, powerpoint ? "pptx" : "pdf", bytes))
+        (await api.writeAsset(
+          p.name,
+          powerpoint === "html" ? "html" : powerpoint ? "pptx" : "pdf",
+          bytes,
+        ))
       ) {
         Saved("Storyboard saved");
         Z(false);
@@ -2006,6 +2062,9 @@ function App() {
       data-theme={prefs.theme}
       data-layout={prefs.layout}
       style={{
+        "--tracksHeight": prefs.timelineHeight
+          ? prefs.timelineHeight + "vh"
+          : undefined,
         "--library": (prefs.Library || 275) + "px",
         "--inspector": (prefs.Inspector || 264) + "px",
       }}
@@ -2511,6 +2570,19 @@ function App() {
           )}
           {mode === "Library" && (
             <LibraryPanel
+              target={
+                o?.svg && !o.actor && !o.text && !o.locked && !o.rig ? o : null
+              }
+              swap={(asset) => {
+                const { w, h } = parse(asset.svg);
+                const fit = Math.min(o.w / w, o.h / h);
+                patch({
+                  svg: asset.svg,
+                  name: asset.name,
+                  w: w * fit,
+                  h: h * fit,
+                });
+              }}
               project={p}
               view={view}
               {...{ catalog, prefs, save: savePrefs, add: insert, preview: H }}
@@ -2574,9 +2646,28 @@ function App() {
                 />{" "}
                 Normalize exported mix
               </label>
+              {p.masterMix && (
+                <label>
+                  Export loudness
+                  <select
+                    aria-label="Export loudness"
+                    value={p.loudness || 0}
+                    onChange={(e) =>
+                      change({ loudness: Number(e.target.value) })
+                    }
+                  >
+                    <option value="0">Legacy · −18 dB RMS</option>
+                    {[-14, -16, -23].map((v) => (
+                      <option key={v} value={v}>
+                        {v} LUFS
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <small>
-                Targets −18 dB active RMS with estimated peak headroom. Preview
-                keeps original levels.
+                Estimated peak headroom and a 12 dB gain limit can lower the
+                result. Preview keeps original levels.
               </small>
               <h2>Audio</h2>
               <B
@@ -3208,11 +3299,27 @@ function App() {
                   {typeof o.text === "string" && (
                     <>
                       <textarea
+                        dir="auto"
                         value={o.text}
                         onChange={(e) =>
                           patch(textData(e.target.value, o.font, o.h))
                         }
                       />
+                      {!o.svg && (
+                        <Select
+                          label="Text reveal"
+                          value={o.lineReveal || "Whole block"}
+                          list={[
+                            "Whole block",
+                            "Auto per line",
+                            "Left to right",
+                            "Right to left",
+                          ]}
+                          set={(v) =>
+                            patch({ lineReveal: v === "Whole block" ? "" : v })
+                          }
+                        />
+                      )}
                       <Select
                         label="Typeface"
                         value={o.font}
@@ -3252,6 +3359,74 @@ function App() {
                   {o.svg && !o.actor && (
                     <details>
                       <summary>Stroke studio</summary>
+                      <label>
+                        Drawing preset
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            const [
+                              medium,
+                              pressure,
+                              wobble,
+                              natural,
+                              corner,
+                              wash,
+                              outlineFirst,
+                              dynamics,
+                            ] = [
+                              ["Ink", 25, 2, true, true, false, false, true],
+                              ["Pencil", 38, 9, true, true, true, false, true],
+                              [
+                                "Clean",
+                                0,
+                                0,
+                                false,
+                                false,
+                                false,
+                                false,
+                                false,
+                              ],
+                              [
+                                "Brush pen",
+                                17,
+                                3,
+                                true,
+                                true,
+                                true,
+                                true,
+                                true,
+                              ],
+                              ["Chalk", 8, 7, true, false, true, false, false],
+                            ][Number(e.target.value)];
+                            patch({
+                              medium,
+                              pressure,
+                              wobble,
+                              natural,
+                              corner,
+                              wash,
+                              outlineFirst,
+                              dynamics,
+                              lift: true,
+                            });
+                          }}
+                        >
+                          <option value="" disabled>
+                            Choose stroke settings
+                          </option>
+                          {[
+                            "Natural pen",
+                            "Pencil sketch",
+                            "Technical line",
+                            "Outline then paint",
+                            "Chalkboard",
+                          ].map((x, i) => (
+                            <option key={x} value={i}>
+                              {x}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                       <Select
                         label="Medium"
                         value={o.medium || "Clean"}
@@ -4248,7 +4423,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
-              <small>9.0 Professional</small>
+              <small>10.0 Professional</small>
               <button
                 className="leave"
                 title="Return to editor"
@@ -4417,6 +4592,7 @@ function App() {
             </h2>
             {progress === null ? (
               <>
+                <Review {...{ p, total, plan, fonts }} />
                 <Select
                   label="Preset"
                   list={[
@@ -4595,6 +4771,12 @@ function App() {
                   </button>
                   <button
                     disabled={!items.length || recording}
+                    onClick={() => printShots("html")}
+                  >
+                    Save offline HTML storyboard
+                  </button>
+                  <button
+                    disabled={!items.length || recording}
                     onClick={async () => {
                       try {
                         if (
@@ -4669,3 +4851,46 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")).render(<App />);
+
+function Review({ p, total, plan, fonts }) {
+  const issues = [];
+  const ids = new Set(p.items.map((o) => o.id));
+  p.items.forEach((o, i) => {
+    const label = i + 1 + " · " + o.name;
+    if (o.text && !o.svg && fonts.length && !fonts.includes(o.font))
+      issues.push(label + " may use a fallback font.");
+    if (o.actor?.target && !ids.has(o.actor.target))
+      issues.push(label + " has a missing gaze target.");
+    if (o.parent && !ids.has(o.parent))
+      issues.push(label + " has a missing parent.");
+    if (plan[i].end - plan[i].start < 1 / p.fps)
+      issues.push(label + " is shorter than one frame.");
+  });
+  let end = 0;
+  for (const c of [...(p.captions || [])].sort((a, b) => a.start - b.start)) {
+    const prefix = timecode(c.start) + " · ";
+    if (c.start < end) issues.push(prefix + "Caption overlap.");
+    if (c.end <= c.start || c.end > total)
+      issues.push(prefix + "Check caption boundaries.");
+    else if ([...String(c.text || "")].length / (c.end - c.start) > 20)
+      issues.push(prefix + "Fast caption. Allow more reading time.");
+    end = Math.max(end, c.end);
+  }
+  if (p.independentCamera && p.cameraCues?.some((c) => c.time > total))
+    issues.push("Camera keys extend past the board.");
+  return (
+    <details>
+      <summary>Board checks · {issues.length} notes</summary>
+      <p>
+        Entire board · {Math.ceil(total * p.fps).toLocaleString()} frames at{" "}
+        {p.fps} fps
+      </p>
+      {issues.length ? (
+        issues.slice(0, 50).map((s, i) => <p key={i}>{s}</p>)
+      ) : (
+        <p>No timing, link or font warnings detected.</p>
+      )}
+      {issues.length > 50 && <p>Showing first 50 notes.</p>}
+    </details>
+  );
+}

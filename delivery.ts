@@ -18,23 +18,7 @@ export async function slides(p, plan, frame, stamp) {
   deck.layout = "LAYOUT_WIDE";
   deck.author = "InkTrail Studio";
   deck.title = p.name;
-  const shots = [];
-  plan.forEach((s, i) => {
-    if (s.lane) return;
-    const item = p.items[i],
-      last = shots.at(-1);
-    if (item.scene && last?.scene === item.scene) {
-      last.end = Math.max(s.end, last.end);
-      if (item.text) last.words.push(item.text);
-    } else
-      shots.push({
-        ...s,
-        scene: item.scene,
-        name: item.name,
-        words: item.text ? [item.text] : [],
-      });
-  });
-  if (!shots.length) throw Error("Add a drawing to the base lane.");
+  const shots = sceneList(p, plan);
   for (const [i, s] of shots.entries()) {
     const canvas = await frame(
       Math.max(s.start, s.end - 1 / p.fps),
@@ -158,4 +142,59 @@ export function vectors(p) {
     ),
   );
   return zipSync(files, { level: 3 });
+}
+
+function sceneList(p, plan) {
+  const shots = [];
+  plan.forEach((s, i) => {
+    if (s.lane) return;
+    const item = p.items[i],
+      last = shots.at(-1);
+    if (item.scene && last?.scene === item.scene) {
+      last.end = Math.max(s.end, last.end);
+      if (item.text) last.words.push(item.text);
+    } else
+      shots.push({
+        ...s,
+        scene: item.scene,
+        name: item.name,
+        words: item.text ? [item.text] : [],
+      });
+  });
+  if (!shots.length) throw Error("Add a drawing to the base lane.");
+  return shots;
+}
+
+// Script-free review copy. The only embedded media are locally rendered frames.
+export async function webBook(p, plan, frame, stamp) {
+  const esc = (v) =>
+    String(v ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;");
+  const shots = sceneList(p, plan);
+  const parts = [
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(p.name)}</title>
+<style>body{margin:0 auto;padding:4vw;max-width:940px;font:18px/1.5 system-ui;color:#172b3f;background:#eef4f6}article{background:white;border-radius:16px;padding:3%;margin:3em 0;break-inside:avoid}img{display:block;max-width:100%;max-height:65vh;margin:auto}a{color:#086b63;display:inline-block;padding:.4em}small{letter-spacing:.06em;color:#526579}p{white-space:pre-wrap}nav{display:flex;justify-content:space-between}@media print{a{display:none}article{break-after:page}}</style>
+<body id="index"><small>INKTRAIL STUDIO / STORYBOARD</small><h1 dir="auto">${esc(p.name)}</h1>`,
+  ];
+  shots.forEach((s, i) =>
+    parts.push(`<a href="#s${i}">${i + 1}. ${esc(s.scene || s.name)}</a>`),
+  );
+  for (const [i, s] of shots.entries()) {
+    const c = await frame(
+      Math.max(s.start, s.end - 1 / p.fps),
+      i,
+      shots.length,
+    );
+    if (!c) return null;
+    const notes = (p.captions || [])
+      .filter((v) => v.start < s.end && v.end > s.start)
+      .map((v) => v.text)
+      .join("\n");
+    parts.push(
+      `<article id="s${i}"><small>${i + 1} / ${shots.length} · ${esc(stamp(s.start))} – ${esc(stamp(s.end))}</small><h2 dir="auto">${esc(s.scene || s.name)}</h2><img loading="lazy" alt="Shot ${i + 1}" src="${c.toDataURL("image/png")}"><p dir="auto">${esc(s.words.join("\n"))}</p><p dir="auto">${esc(notes)}</p><nav><a href="#index">Contents</a>${i ? '<a href="#s' + (i - 1) + '">Previous</a>' : ""}${i + 1 < shots.length ? '<a href="#s' + (i + 1) + '">Next</a>' : ""}</nav></article>`,
+    );
+  }
+  return strToU8(parts.join("") + "</body></html>");
 }

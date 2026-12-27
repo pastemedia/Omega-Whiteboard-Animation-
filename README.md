@@ -1,4 +1,38 @@
-# InkTrail Studio 9.0 Professional
+# InkTrail Studio 10.0 Professional
+
+Windows 10/11 x64 · SB Luwang · Omega Offset Printers
+
+**Use InkTrail-10.0.0-Setup-x64.exe for the complete offline installation with five local models.** The portable ZIP includes the same models. For Compact, import the extracted 10.0 Models ZIP locally. Normal launches lock network updates. Only the separate InkTrail with updates shortcut enables online checks.
+
+- Save named workspaces, adjust timeline height and replace selected artwork while keeping its timing and placement.
+- Trace scans with adaptive centreline lighting. Try five stroke settings, click a custom hand's pen tip to calibrate it and switch hands automatically near the edges.
+- Inspect the camera route, copy timed views and adjust Bézier easing. Choose four new character performances. This release fixes playback when a character looks at another object.
+- Reveal system-font text one line at a time with automatic or manual reading direction. Try four new field science scenes and lessons. The catalogue contains 12,848 entries including variations and 262 storyboards.
+- Choose integrated loudness targets for the exported mix. Review timing and link warnings before export. Share an offline HTML storyboard with embedded stills and captions.
+
+Back up projects and finish existing render queues before upgrading. Windows may warn about the self-signed installer. Compare the downloaded file with SHA256SUMS-10.0.0.txt. Read README.md for operating instructions, scope and remaining work.
+
+### Getting started with 10.0
+
+1. Open Workspace and handbook, adjust the timeline height or panel widths, then choose Saved workspaces and give the setup a name. Workspace settings are stored on this computer. Press F11 for fullscreen or Escape to leave Canvas only.
+2. Select an unlocked vector drawing and open Library. Enable Replace selected artwork and click a thumbnail. The replacement fits inside the original bounds with its original aspect ratio. Existing clip effects, transforms and timing remain. Review any custom drawing path after replacing artwork. Use Undo to restore the original.
+3. In Trace choose Centreline and Adaptive lighting for dark lines on shadowed paper. Adjust the ink threshold for pale strokes. Check joins and broad shapes before insertion. In Stroke studio try Natural pen, Technical line or Outline then paint. The presets change editable brush parameters.
+4. In Hand, import a transparent PNG, then click the nib in the calibration image. Check left and right placement. Automatic side switching uses the drawing centre and can change sides during camera moves. Four photographic bases remain.
+5. In Camera open Independent camera. Set a time, adjust the view and choose the easing for arrival at this key. Bézier exposes two control points. Save timed view commits the change. Enter an unused time and click Copy on an existing key to duplicate it. The map shows relative centres and bends. Overlapping positions share a marker. Use the list to recall individual views.
+6. In Cast open Motion presets. Performance replaces joint keys with an editable sequence. Under Acting cues choose another object as a gaze target. For non-vector text select a system font and use Text reveal to set automatic or manual line direction. This progressively reveals shaped text. Trace handwriting separately for stroke animation.
+7. In Audio enable Normalize exported mix. The optional −14, −16 and −23 LUFS choices use stereo K-weighting, 400 ms windows and two gates on the 44.1 kHz mix. Short clips use their available duration. Gain is limited to 4× and constrained by interpolated peaks. Check encoded results separately for broadcast compliance. Preview and individual stems remain unchanged.
+8. In Export expand Board checks for timing, font and broken link warnings. Under Slides and editable artwork save an offline HTML storyboard. Open it locally in a browser. Frames and captions are embedded without scripts or linked dependencies. This is a navigable review document with still images. Treat it as a copy of your project content.
+
+### Verification and scope
+
+Run node mastering-test.cjs, node precision-test.cjs, node projects-test.cjs, node pace-test.cjs and node updates-test.cjs. Desktop tests include tenth-test.cjs, director-test.cjs, fourth-test.cjs and verify-library.cjs on disposable Electron profiles. Packaging needs dependencies and model files. The full installed app can run disconnected.
+
+This release covers part of the proposed 10.0 roadmap. Remaining work includes the commissioned illustration and photographic hand collections, articulated fingers, advanced rigging, 670 directed motions, 500 individually designed templates, full docking, nested sequences, native-reviewed multilingual pen paths, broader AI and translation models, audio restoration and certified true-peak processing. Additional interchange formats, complete Omega effects, trusted signing, rollback, differential updates and ARM64 packaging remain open. Physical device tests, eight-hour sessions, sustained one-hour renders and an independent 55-person study still require validation.
+
+## Historical notes for version 9
+
+Use the current installation instructions above.
+
 
 Offline whiteboard animation for Windows 10/11 x64.
 

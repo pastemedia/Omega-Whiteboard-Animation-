@@ -334,6 +334,39 @@ function paint(c, o, geom, f) {
   ctx.lineJoin = "round";
   if (!geom) {
     ctx.save();
+    if (o.lineReveal && !o.image && !o.video && typeof o.text === "string") {
+      const lines = o.text.split("\n"),
+        height = H / lines.length,
+        size = height / 1.45;
+      const active = Math.min(lines.length - 1, Math.floor(f * lines.length));
+      ctx.font = size + 'px "' + o.font + '"';
+      ctx.fillStyle = o.color || ink;
+      let tip = [0, 0];
+      for (let i = 0; i <= active; i++) {
+        const line = lines[i],
+          rtl =
+            o.lineReveal === "Right to left" ||
+            (o.lineReveal === "Auto per line" &&
+              /^[\s\d\p{P}]*[\u0590-\u08ff]/u.test(line));
+        const pad = 0.2 * size,
+          available = W - 2 * pad;
+        const width = Math.min(available, ctx.measureText(line).width);
+        const fraction = clamp(f * lines.length - i, 0, 1);
+        const x = rtl ? W - pad : pad,
+          edge = x + (rtl ? -1 : 1) * width * fraction;
+        ctx.save();
+        ctx.direction = rtl ? "rtl" : "ltr";
+        ctx.textAlign = "start";
+        ctx.beginPath();
+        ctx.rect(rtl ? edge : 0, 0, rtl ? W - edge : edge, H);
+        if (fraction < 1) ctx.clip();
+        ctx.fillText(line, x, i * height + 1.05 * size, available);
+        ctx.restore();
+        tip = [edge / W, (i + 0.6) / lines.length, rtl ? Math.PI : 0];
+      }
+      ctx.restore();
+      return tip;
+    }
     ctx.beginPath();
     ctx.rect(0, 0, W * f, H);
     ctx.clip();
@@ -808,8 +841,8 @@ export class Stage {
               sum += Math.abs(data[idx + j] || 0);
             mouth = Math.max(mouth, Math.min(14, Math.round(sum * 1.6)));
           }
-        const phase = Math.sin(sec * 7 * (a.tempo || 1)),
-          step = Math.round(phase * 5) / 5;
+        const strideWave = Math.sin(sec * 7 * (a.tempo || 1)),
+          step = Math.round(strideWave * 5) / 5;
         const acting = a.acting?.findLast((k) => k.at <= f);
         const target = byID.get(a.target);
         if (a.breathe) {
@@ -861,7 +894,7 @@ export class Stage {
             a.sync
               ? mouth
               : a.action === "Talking"
-                ? Math.round((phase + 1) * 6)
+                ? Math.round((strideWave + 1) * 6)
                 : 0,
           ),
         };
@@ -927,6 +960,7 @@ export class Stage {
         w,
         h,
         draw,
+        o.lineReveal,
         o.text,
         o.font,
         o.fill,
@@ -1022,6 +1056,9 @@ export class Stage {
               (o.angle + cam.roll) * rad,
             e.tip[3] || 0,
             o.effect === "Erase",
+            project.autoSide
+              ? this.project(mesh.position.x, -mesh.position.y)[0]
+              : 0.5,
           ]);
       }
     });
@@ -1090,6 +1127,8 @@ export class Stage {
         point[1] * H,
         {
           ...project,
+          side:
+            point[5] > 0.78 ? "Left" : point[5] < 0.22 ? "Right" : project.side,
           grip:
             (1 - point[3]) *
               (0.68 * Math.cos(point[2]) + 0.32 * Math.sin((time || 0) * 9)) -

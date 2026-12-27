@@ -297,9 +297,8 @@ export function TracePanel({ save, insert, preview, selected }) {
         {settings.mode !== "Colour poster" ? (
           <>
             {field("threshold", "Ink threshold", 1, 254)}
-            {settings.mode === "Line art" ? (
-              check("adaptive", "Adaptive lighting")
-            ) : (
+            {check("adaptive", "Adaptive lighting")}
+            {settings.mode === "Centreline" && (
               <p>
                 Use dark strokes on white paper. Curves follow the centre of
                 each stroke. Check crossings and dots.

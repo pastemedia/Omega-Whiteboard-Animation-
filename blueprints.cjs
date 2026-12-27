@@ -684,3 +684,52 @@ fieldWork.forEach(([name, ...parts], i) =>
     tour: true,
   }),
 );
+
+[
+  [
+    "Renewable energy at school",
+    "Catch the wind",
+    "Collect sunlight",
+    "Save energy for later",
+    44,
+    45,
+    47,
+  ],
+  [
+    "A solar reading light",
+    "Power a solar cell",
+    "Charge a battery",
+    "Close the switch",
+    45,
+    47,
+    46,
+  ],
+  [
+    "Power after sunset",
+    "Compare sources",
+    "Store a charge",
+    "Read at night",
+    44,
+    47,
+    46,
+  ],
+  [
+    "Electricity from nature",
+    "Light a bulb",
+    "Explore wind power",
+    "Try a solar panel",
+    46,
+    44,
+    45,
+  ],
+].forEach(([name, ...parts], i) =>
+  module.exports.push({
+    name,
+    category: "Field science",
+    beats: parts.slice(0, 3),
+    layout: i,
+    art: parts.slice(3).map((n) => "valley-" + n),
+    icon: "valley-" + parts[3],
+    tour: true,
+  }),
+);

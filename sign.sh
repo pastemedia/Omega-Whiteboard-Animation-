@@ -6,7 +6,7 @@ keydir=$(mktemp -d)
 trap 'rm -rf "$keydir"' EXIT
 openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 730 \
  -keyout "$keydir/key.pem" -out "$keydir/cert.pem" \
- -subj '/CN=InkTrail Studio 9.0 Professional Self-signed build' \
+ -subj '/CN=InkTrail Studio 10.0 Professional Self-signed build' \
  -addext 'extendedKeyUsage=codeSigning' -addext 'keyUsage=critical,digitalSignature' \
  -addext 'basicConstraints=critical,CA:FALSE' 2>"$keydir/openssl.log" || { cat "$keydir/openssl.log"; exit 1; }
 osslsigncode sign -certs "$keydir/cert.pem" -key "$keydir/key.pem" -h sha256 \

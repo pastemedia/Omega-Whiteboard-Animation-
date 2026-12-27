@@ -1796,3 +1796,55 @@ main[data-mode="Professional"] nav button {
   content-visibility: auto;
   contain-intrinsic-size: 154px 150px;
 }
+
+.nibTarget {
+  position: relative;
+  cursor: crosshair;
+  background: repeating-conic-gradient(#ddd 0 25%, white 0 50%) 0/16px 16px;
+}
+.nibTarget img {
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+.nibTarget span {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #ed3266;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px white;
+}
+.route10 {
+  margin: 10px 0;
+  background: #102134;
+  color: #c8e6ef;
+  border-radius: 9px;
+  padding: 6px;
+  text-align: center;
+  font-size: 11px;
+}
+.route10 svg,
+.curve10 svg {
+  display: block;
+  width: 100%;
+}
+.curve10 {
+  display: grid;
+  grid-template-columns: 40% 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.curve10 input {
+  min-width: 0;
+  width: 60%;
+}
+main footer .timeline {
+  max-height: var(--tracksHeight, 23vh);
+  height: var(--tracksHeight, auto);
+}
+main[data-layout="Audio"] footer .timeline {
+  height: var(--tracksHeight, 28vh);
+  max-height: var(--tracksHeight, 28vh);
+}

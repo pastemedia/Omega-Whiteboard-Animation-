@@ -15,8 +15,8 @@ async function run() {
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
     assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "9.0.0");
-    assert.equal(await page.locator(".storyGrid button").count(), 258);
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "10.0.0");
+    assert.equal(await page.locator(".storyGrid button").count(), 262);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);
     await page
@@ -110,6 +110,18 @@ async function run() {
         files["ppt/notesSlides/notesSlide1.xml"],
     );
     console.log("Offline PowerPoint passed");
+    const book = path.join(dir, "Review-" + Date.now() + ".html");
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showSaveDialog = async () => ({ filePath: file });
+    }, book);
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByText("Slides and editable artwork").click();
+    await page
+      .getByRole("button", { name: "Save offline HTML storyboard" })
+      .click();
+    await page.locator(".dialog").waitFor({ state: "hidden" });
+    assert.ok(fs.readFileSync(book, "utf8").includes("data:image/png;base64,"));
+    console.log("Offline HTML passed");
     await require("./output-test.cjs")(
       app,
       page,

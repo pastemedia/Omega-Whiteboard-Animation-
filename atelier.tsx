@@ -123,6 +123,81 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
           Apply a gesture to the selected action. This replaces existing joint
           keys.
         </p>
+        <label>
+          Performance
+          <select
+            value=""
+            onChange={(e) => {
+              const phases = [
+                [
+                  [0.15, { Head: -7, RightShoulder: -48, RightElbow: -54 }],
+                  [0.31, { Head: -4, RightShoulder: -48, RightElbow: -80 }],
+                  [0.47, { Head: 4, RightShoulder: -48, RightElbow: -48 }],
+                  [0.65, { Head: 1, RightShoulder: -48, RightElbow: -74 }],
+                  [0.82, { Head: -3, RightShoulder: -36, RightElbow: -44 }],
+                ],
+                [
+                  [0.2, { Head: -9, LeftElbow: 28, RightElbow: -13 }],
+                  [0.42, { Head: -13, LeftShoulder: 35, LeftElbow: 35 }],
+                  [0.63, { Head: 11, RightShoulder: -36, RightElbow: -28 }],
+                  [0.84, { Head: 5, RightElbow: -14 }],
+                ],
+                [
+                  [0.18, { Head: -6, RightElbow: -20 }],
+                  [0.33, { Head: 15, RightElbow: -62, RightShoulder: -35 }],
+                  [0.66, { Head: 12, RightElbow: -57, RightShoulder: -38 }],
+                  [0.81, { Head: -6, RightElbow: -22 }],
+                ],
+                [
+                  [0.13, { Head: 5, LeftElbow: 22, RightElbow: -24 }],
+                  [
+                    0.39,
+                    {
+                      Head: -8,
+                      LeftShoulder: 36,
+                      RightShoulder: -36,
+                      LeftElbow: 40,
+                      RightElbow: -40,
+                    },
+                  ],
+                  [
+                    0.63,
+                    {
+                      Head: 6,
+                      LeftShoulder: 33,
+                      RightShoulder: -33,
+                      LeftElbow: 35,
+                      RightElbow: -35,
+                    },
+                  ],
+                  [0.87, { Head: -4, LeftElbow: 12, RightElbow: -12 }],
+                ],
+              ][+e.target.value];
+              set({
+                ...cfg,
+                poses: [
+                  { at: 0, bones: {} },
+                  ...phases.map(([at, bones]) => ({ at, bones })),
+                  { at: 1, bones: {} },
+                ],
+              });
+            }}
+          >
+            <option disabled value="">
+              Choose a sequence
+            </option>
+            {[
+              "Wave twice",
+              "Compare two sides",
+              "Consider an idea",
+              "Welcome the audience",
+            ].map((title, i) => (
+              <option value={i} key={title}>
+                {title}
+              </option>
+            ))}
+          </select>
+        </label>
         <select
           aria-label="Gesture preset"
           value=""

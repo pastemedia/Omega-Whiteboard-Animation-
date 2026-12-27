@@ -28,11 +28,40 @@ function centreline(rgba, width, height, opts) {
     h = height + 2,
     mask = new Uint8Array(w * h);
   const delta = [-w, 1 - w, 1, w + 1, w, w - 1, -1, -w - 1];
+  // Summed area table for shadowed pages. Keep the user's global ink ceiling.
+  const stride = width + 1,
+    radius = Math.max(8, Math.round(Math.max(width, height) / 48));
+  const sum = opts.adaptive ? new Uint32Array(stride * (height + 1)) : null;
+  if (sum)
+    for (let y = 0; y < height; y++) {
+      let row = 0;
+      for (let x = 0; x < width; x++) {
+        const k = (y * width + x) * 4;
+        row += Math.round(
+          0.299 * rgba[k] + 0.587 * rgba[k + 1] + 0.114 * rgba[k + 2],
+        );
+        sum[(y + 1) * stride + x + 1] = sum[y * stride + x + 1] + row;
+      }
+    }
+  function threshold(x, y) {
+    if (!sum) return opts.threshold;
+    const a = Math.max(0, x - radius),
+      b = Math.min(width, x + radius + 1),
+      c = Math.max(0, y - radius),
+      d = Math.min(height, y + radius + 1);
+    const mean =
+      (sum[d * stride + b] -
+        sum[d * stride + a] -
+        sum[c * stride + b] +
+        sum[c * stride + a]) /
+      ((b - a) * (d - c));
+    return Math.min(opts.threshold, mean * 0.91);
+  }
   for (let i = 0; i < width * height; i++) {
     const k = i * 4;
     mask[(Math.floor(i / width) + 1) * w + 1 + (i % width)] =
       0.299 * rgba[k] + 0.587 * rgba[k + 1] + 0.114 * rgba[k + 2] <
-      opts.threshold;
+      threshold(i % width, Math.floor(i / width));
   }
   let changed = true;
   for (let pass = 0; changed && pass < 128; pass++) {

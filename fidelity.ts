@@ -10,7 +10,7 @@ export function checkValue(bytes) {
 }
 // Find a stereo-linked gain from active 50 ms windows. Check intermediate
 // samples using four-phase cubic interpolation. This is not a LUFS meter.
-export function mixGain(data) {
+export function mixGain(data, target = null) {
   const win = Math.max(1, Math.round(data.sampleRate * 0.05));
   let energy = 0,
     frames = 0,
@@ -39,6 +39,12 @@ export function mixGain(data) {
         frames += end - start;
       }
     }
+  }
+  if ([-14, -16, -23].includes(target)) {
+    const measured = integrated(data);
+    return Number.isFinite(measured)
+      ? Math.min(4, 10 ** ((target - measured) / 20), 0.89 / peak)
+      : 1;
   }
   return frames
     ? Math.min(
@@ -77,4 +83,42 @@ export function voiceEdges(buffer, t) {
     start: t.start + (start - from) / rate,
     length: (Math.min(to, last + 5 * block) - start) / rate,
   };
+}
+
+// Stereo K-weighting at the WAV mixer's fixed 44.1 kHz, 400 ms blocks with
+// 75% overlap, absolute and relative gating per ITU-R BS.1770.
+export function integrated(data) {
+  if (data.sampleRate !== 44100) throw Error("Expected a 44.1 kHz mix");
+  const step = 4410,
+    ticks = new Float64Array(Math.ceil(data.length / step));
+  for (let c = 0; c < data.numberOfChannels; c++) {
+    const a = data.getChannelData(c);
+    let z1 = 0,
+      z2 = 0,
+      h1 = 0,
+      h2 = 0;
+    for (let i = 0; i < a.length; i++) {
+      const x = a[i],
+        y = 1.5308412300503476 * x + z1;
+      z1 = -2.650979995154729 * x + 1.6636551132560204 * y + z2;
+      z2 = 1.1690790799215869 * x - 0.7125954280732254 * y;
+      const v = y + h1;
+      h1 = -2 * y + 1.9891696736297957 * v + h2;
+      h2 = y - 0.9891990357870394 * v;
+      ticks[Math.floor(i / step)] += v * v;
+    }
+  }
+  const blocks = [];
+  for (let i = 0; i + 4 <= ticks.length && (i + 4) * step <= data.length; i++)
+    blocks.push(
+      (ticks[i] + ticks[i + 1] + ticks[i + 2] + ticks[i + 3]) / (4 * step),
+    );
+  if (!blocks.length && data.length)
+    blocks.push(ticks.reduce((a, b) => a + b, 0) / data.length);
+  function mean(min) {
+    const live = blocks.filter((x) => x > min);
+    return live.reduce((a, b) => a + b, 0) / (live.length || 1);
+  }
+  const gate = 10 ** ((-70 + 0.691) / 10);
+  return -0.691 + 10 * Math.log10(mean(Math.max(gate, mean(gate) / 10)));
 }

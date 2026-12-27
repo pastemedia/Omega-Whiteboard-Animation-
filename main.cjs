@@ -150,9 +150,18 @@ handle("english", () =>
 );
 handle("writeAsset", async (name, ext, bytes) => {
   if (
-    !["svg", "vtt", "srt", "zip", "wav", "json", "png", "pdf", "pptx"].includes(
-      ext,
-    )
+    ![
+      "svg",
+      "vtt",
+      "srt",
+      "zip",
+      "wav",
+      "json",
+      "png",
+      "pdf",
+      "pptx",
+      "html",
+    ].includes(ext)
   )
     throw Error("Invalid format");
   let { filePath } = await dialog.showSaveDialog(win, {

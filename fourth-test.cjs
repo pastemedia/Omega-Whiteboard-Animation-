@@ -100,7 +100,7 @@ async function test() {
     const src = require("esbuild").buildSync({
       stdin: {
         contents:
-          'export * from "./engine";export * from "./lettering";export {compose} from "./templates"',
+          'export * from "./engine";export * from "./lettering";export {compose} from "./templates"; export {rig} from "./sketchbook.cjs"',
         resolveDir: process.cwd(),
       },
       bundle: true,
@@ -111,7 +111,7 @@ async function test() {
     }).outputFiles[0].text;
     await page.evaluate(src + ";window.V=V;void 0");
     const topics = require("./blueprints.cjs");
-    assert.equal(new Set(topics.map((t) => t.name)).size, 258);
+    assert.equal(new Set(topics.map((t) => t.name)).size, 262);
     console.log(
       await page.evaluate(async (topics) => {
         const { compose, parse, Stage, scripts, handwriting, cameraAt } =
@@ -144,6 +144,32 @@ async function test() {
           if (!document.fonts.check('112px "' + font + '"')) throw Error(font);
         }
         const stage = new Stage();
+        const cam = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0, zoom: 100 };
+        const eye = window.V.create(
+          "Presenter",
+          {
+            actor: {
+              ...window.V.rig.profile(0),
+              action: "Walking",
+              target: "mark",
+            },
+            duration: 4,
+            transition: 0,
+          },
+          cam,
+        );
+        const target = window.V.create(
+          "Focus",
+          { id: "mark", x: 150, svg: project.items[0].svg },
+          cam,
+        );
+        stage.render(
+          { ...project, items: [eye, target], hand: "Marker", autoSide: true },
+          cam,
+          1,
+          640,
+          360,
+        );
         const start = performance.now();
         for (let i = 0; i < 90; i++) {
           const t = i * 0.23;

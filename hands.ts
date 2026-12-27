@@ -275,6 +275,11 @@ export function drawHand(ctx, x, y, project, size) {
       [30, 222],
       [11, 224],
     ][n] || [0, 0];
+    if (project.contact) {
+      ctx.shadowColor = "#261d2940";
+      ctx.shadowOffsetY = 3 + lift * 10;
+      ctx.shadowBlur = 4 + lift * 9;
+    }
     const k = 0.55;
     ctx.drawImage(
       sprite,

@@ -763,6 +763,23 @@ const lessons = [
 export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
   const [q, Q] = useState(""),
     [info, I] = useState("");
+  const [layoutName, LayoutName] = useState("");
+  const profiles = prefs.workspaces || [];
+  const layoutFields = [
+    "theme",
+    "mode",
+    "layout",
+    "Library",
+    "Inspector",
+    "uiSize",
+    "resolution",
+    "largeTiles",
+    "rulers",
+    "hoverPreview",
+    "floatInspector",
+    "timelineHeight",
+    "command",
+  ];
   const missing = [
     ...new Set(
       p.items
@@ -808,6 +825,74 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
         {!q && (
           <>
             <Display {...{ prefs, savePrefs }} />
+            <details>
+              <summary>Saved workspaces · {profiles.length}</summary>
+              <p>Save display, panel and shortcut preferences locally.</p>
+              <div className="row">
+                <input
+                  aria-label="Workspace name"
+                  placeholder="Name this layout"
+                  value={layoutName}
+                  maxLength={40}
+                  onChange={(e) => LayoutName(e.target.value)}
+                />
+                <button
+                  disabled={
+                    !layoutName.trim() ||
+                    profiles.some((x) => x.name === layoutName.trim())
+                  }
+                  onClick={() => {
+                    savePrefs({
+                      workspaces: [
+                        ...profiles,
+                        {
+                          name: layoutName.trim(),
+                          settings: Object.fromEntries(
+                            layoutFields.map((k) => [k, prefs[k]]),
+                          ),
+                        },
+                      ],
+                    });
+                    LayoutName("");
+                  }}
+                >
+                  Save layout
+                </button>
+              </div>
+              {profiles.map((x) => (
+                <div className="row" key={x.name}>
+                  <button
+                    onClick={() =>
+                      savePrefs(
+                        Object.fromEntries(
+                          layoutFields.map((k) => [k, x.settings[k]]),
+                        ),
+                      )
+                    }
+                  >
+                    {x.name}
+                  </button>
+                  <button
+                    title={"Delete layout " + x.name}
+                    onClick={() =>
+                      savePrefs({ workspaces: profiles.filter((y) => x !== y) })
+                    }
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </details>
+            <label>
+              Timeline height · {prefs.timelineHeight || 23}%
+              <input
+                type="range"
+                min="12"
+                max="45"
+                value={prefs.timelineHeight || 23}
+                onChange={(e) => savePrefs({ timelineHeight: +e.target.value })}
+              />
+            </label>
             <h2>Layout and shortcuts</h2>
             <div className="row">
               <label>
