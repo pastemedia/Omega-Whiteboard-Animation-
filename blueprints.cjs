@@ -733,3 +733,52 @@ fieldWork.forEach(([name, ...parts], i) =>
     tour: true,
   }),
 );
+
+[
+  [
+    "A walk by Loktak Lake",
+    "Find a floating leaf",
+    "Watch a dragonfly",
+    "Record the species",
+    48,
+    49,
+    53,
+  ],
+  [
+    "Who eats whom in a pond",
+    "Follow a fish",
+    "Spot a hunting heron",
+    "Connect the food chain",
+    50,
+    51,
+    52,
+  ],
+  [
+    "Counting wetland wildlife",
+    "Choose an observation spot",
+    "Count without disturbing",
+    "Compare your tally marks",
+    48,
+    51,
+    53,
+  ],
+  [
+    "Life above and below water",
+    "Look under the leaves",
+    "Find the fish",
+    "Look closely at the wings",
+    48,
+    50,
+    49,
+  ],
+].forEach(([name, ...parts], i) =>
+  module.exports.push({
+    name,
+    category: "Wetland studies",
+    beats: parts.slice(0, 3),
+    layout: i,
+    art: parts.slice(3).map((n) => "valley-" + n),
+    icon: "valley-" + parts[3],
+    tour: true,
+  }),
+);

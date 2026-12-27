@@ -107,6 +107,7 @@ export function vectors(p) {
       scene,
     } = o;
     layers.push({
+      credit: o.credit,
       file,
       id,
       name,
@@ -197,4 +198,34 @@ export async function webBook(p, plan, frame, stamp) {
     );
   }
   return strToU8(parts.join("") + "</body></html>");
+}
+
+import { timeline } from "./timeline";
+export async function editorial(p, plan, frame, seconds, renderSound) {
+  const shots = sceneList(p, plan),
+    files = {};
+  let bytes = 0;
+  for (const [i, s] of shots.entries()) {
+    const c = await frame(
+      Math.max(s.start, s.end - 1 / p.fps),
+      i,
+      shots.length,
+    );
+    if (!c) return null;
+    s.file = "shot-" + String(i + 1).padStart(4, "0") + ".png";
+    const blob = await new Promise((resolve) => c.toBlob(resolve, "image/png"));
+    if (!blob) throw Error("Could not encode storyboard image");
+    bytes += blob.size;
+    if (bytes > 256 * 1024 ** 2)
+      throw Error(
+        "Divide the storyboard into shorter projects before OTIO export.",
+      );
+    files[s.file] = new Uint8Array(await blob.arrayBuffer());
+  }
+  const sound = await renderSound();
+  if (sound) files["mix.wav"] = sound;
+  files["story.otio"] = strToU8(
+    JSON.stringify(timeline(p, shots, seconds, !!sound)),
+  );
+  return zipSync(files, { level: 0 });
 }

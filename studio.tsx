@@ -1,4 +1,4 @@
-import { slides, vectors, webBook } from "./delivery";
+import { slides, vectors, webBook, editorial } from "./delivery";
 import { HandShelf } from "./figures";
 import { checkValue, voiceEdges } from "./fidelity";
 import { monitor, HoverArt, InlineType, trim } from "./workspace";
@@ -240,6 +240,8 @@ const LibraryPanel = React.memo(
     const [replace, Replace] = state("");
     const [meaning, Meaning] = state(null),
       [searching, Searching] = state(false);
+    const [license, License] = state(""),
+      [importInfo, ImportInfo] = state("");
     const [hover, Hover] = state("");
     const [mono, setMono] = state(false),
       [q, Q] = state(""),
@@ -305,17 +307,26 @@ const LibraryPanel = React.memo(
     }, [ids.join(",")]);
     effect(() => L(48), [q, filter, cat, collection]);
     async function importFiles(e) {
+      const seen = new Set((prefs.mine || []).map((a) => a.svg));
       let mine = [],
-        bad = [];
+        bad = [],
+        skipped = 0;
+      const source = license.trim();
       for (let file of e.target.files)
         if (/\.svg$/i.test(file.name)) {
           try {
             let svg = await file.text();
+            if (seen.has(svg)) {
+              skipped++;
+              continue;
+            }
             parse(svg);
+            seen.add(svg);
             mine.push({
               id: uid(),
               svg,
               name: file.name.slice(0, -4),
+              source,
               category:
                 file.webkitRelativePath.split("/").length > 1
                   ? file.webkitRelativePath.split("/")[0]
@@ -326,6 +337,7 @@ const LibraryPanel = React.memo(
             bad.push(file.name);
           }
         }
+      ImportInfo(mine.length + " added · " + skipped + " duplicates skipped");
       save({ mine: [...mine, ...(prefs.mine || [])] });
       K("My library");
       C("All categories");
@@ -447,7 +459,7 @@ const LibraryPanel = React.memo(
               return (
                 <div
                   key={o.id}
-                  title={o.name}
+                  title={o.source ? o.name + " · " + o.source : o.name}
                   className={o.category === "Scenes" ? "tile scenic" : "tile"}
                   onPointerEnter={() => prefs.hoverPreview && Hover(o.id)}
                   onPointerLeave={() => Hover("")}
@@ -506,6 +518,17 @@ const LibraryPanel = React.memo(
             </B>
           )}
         </div>
+        <details>
+          <summary>Artwork credits</summary>
+          <input
+            aria-label="Source and licence"
+            placeholder="Source and licence for next imports"
+            maxLength={250}
+            value={license}
+            onChange={(e) => License(e.target.value)}
+          />
+        </details>
+        {importInfo && <small role="status">{importInfo}</small>}
         <div className="row">
           <label className="file">
             <Upload /> Import SVG
@@ -568,6 +591,24 @@ function HandPanel({ p, change, prefs, savePrefs }) {
         ["Plain", "Twin stripe", "Woven", "Check"],
         "Plain",
       )}
+      <label>
+        Hand entrance
+        <select
+          value={p.arrival || "Immediate"}
+          onChange={(e) => change({ arrival: e.target.value })}
+        >
+          {["Immediate", "Fade", "Slide"].map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </label>
+      <N
+        label="Pen lift %"
+        min={0}
+        max={200}
+        value={p.liftHeight ?? 100}
+        set={(liftHeight) => change({ liftHeight })}
+      />
       <h2>Drawing hand</h2>
       {field(
         "gripBuild",
@@ -764,7 +805,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
         disabled={!name.trim()}
         onClick={() => {
           const style = Object.fromEntries(
-            "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle nibX nibY customHand flex autoSide"
+            "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle arrival liftHeight nibX nibY customHand flex autoSide"
               .split(" ")
               .map((k) => [k, p[k] ?? null]),
           );
@@ -930,7 +971,8 @@ function App() {
   const [desk, DeskOpen] = state(false);
   const [room, Room] = state(false),
     [folder, Folder] = state(""),
-    [filterFolder, FilterFolder] = state("");
+    [filterFolder, FilterFolder] = state(""),
+    [layerSearch, LayerSearch] = state("");
   const [working, Working] = state("");
   const [paths, Paths] = state(false),
     [multi, Multi] = state([]),
@@ -967,6 +1009,10 @@ function App() {
     [hint, Hint] = state(""),
     [modal, Z] = state(false),
     [progress, J] = state(null),
+    [countIn, CountIn] = state(0),
+    [waiting, Waiting] = state(""),
+    [level, Level] = state(-60),
+    take = ref(null),
     [recording, W] = state(false),
     [fonts, Fonts] = state([
       "Pen Sans",
@@ -1140,6 +1186,7 @@ function App() {
         asset.name,
         {
           svg: asset.svg,
+          credit: asset.source,
           duration:
             asset.category === "Scenes"
               ? 7
@@ -1329,7 +1376,13 @@ function App() {
     if (next.customHand)
       registerHand(next.customHand, await loadImage(next.customHand));
     next.version = 2;
+    const registered = new Set();
     for (let item of next.items) {
+      const handImage = item.penStyle?.customHand;
+      if (handImage && !registered.has(handImage)) {
+        registerHand(handImage, await loadImage(handImage));
+        registered.add(handImage);
+      }
       if (item.video && !videos.has(item.id)) await loadVideo(item);
       if (item.svg) parse(item.svg);
       if (item.image) await loadImage(item.image);
@@ -1782,22 +1835,82 @@ function App() {
       Y(false);
       return;
     }
-    let stream = await navigator.mediaDevices.getUserMedia({ audio: true }),
-      r = (rec.current = new MediaRecorder(stream)),
-      chunks = [],
-      start = time ?? 0;
-    r.ondataavailable = (e) => chunks.push(e.data);
-    r.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
-      pendingAudio.current = true;
-      importAudio(
-        new Blob(chunks, { type: r.mimeType }),
-        "voice",
-        start,
-      ).finally(() => (pendingAudio.current = false));
+    if (take.current) {
+      take.current.cancelled = true;
+      take.current.stream?.getTracks().forEach((t) => t.stop());
+      take.current = null;
+      Waiting("");
+      pendingAudio.current = false;
+      return;
+    }
+    if (pendingAudio.current) return;
+    const token = { cancelled: false, stream: null };
+    take.current = token;
+    pendingAudio.current = true;
+    Waiting("Opening microphone");
+    let timer, source;
+    const cleanup = () => {
+      clearInterval(timer);
+      source?.disconnect();
+      token.stream?.getTracks().forEach((t) => t.stop());
+      Level(-60);
     };
-    r.start();
-    W(true);
+    try {
+      await audio.resume();
+      if (token.cancelled) return;
+      token.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (token.cancelled) {
+        token.stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      source = audio.createMediaStreamSource(token.stream);
+      const meter = audio.createAnalyser();
+      meter.fftSize = 2048;
+      source.connect(meter);
+      const samples = new Float32Array(meter.fftSize);
+      timer = setInterval(() => {
+        meter.getFloatTimeDomainData(samples);
+        let peak = 0.001;
+        for (const v of samples) peak = Math.max(peak, Math.abs(v));
+        Level(Math.round(20 * Math.log10(peak)));
+      }, 100);
+      for (let n = countIn; n > 0; n--) {
+        Waiting("Recording in " + n);
+        await new Promise((done) => setTimeout(done, 1000));
+        if (token.cancelled) {
+          clearInterval(timer);
+          source.disconnect();
+          return;
+        }
+      }
+      const r = new MediaRecorder(token.stream),
+        chunks = [],
+        start = time ?? 0;
+      r.ondataavailable = (e) => chunks.push(e.data);
+      r.onstop = () => {
+        cleanup();
+        W(false);
+        rec.current = null;
+        pendingAudio.current = true;
+        importAudio(
+          new Blob(chunks, { type: r.mimeType }),
+          "voice",
+          start,
+        ).finally(() => (pendingAudio.current = false));
+      };
+      r.start();
+      rec.current = r;
+      W(true);
+    } catch (err) {
+      cleanup();
+      if (!token.cancelled) describe(err);
+    } finally {
+      if (take.current === token) {
+        take.current = null;
+        Waiting("");
+        pendingAudio.current = false;
+      }
+    }
   }
   async function batch(files, ack = null) {
     if (!files.length || !(await api.batch(true))) return;
@@ -1858,7 +1971,14 @@ function App() {
     const k = Math.min(1344 / p.width, 832 / p.height);
     try {
       const bytes = await (
-        powerpoint === "html" ? webBook : powerpoint ? slides : storyboardPDF
+        powerpoint === "otio"
+          ? (p, plan, frame) =>
+              editorial(p, plan, frame, total, () => wav(p, total))
+          : powerpoint === "html"
+            ? webBook
+            : powerpoint
+              ? slides
+              : storyboardPDF
       )(
         p,
         plan,
@@ -1882,8 +2002,14 @@ function App() {
         bytes &&
         !cancel.current &&
         (await api.writeAsset(
-          p.name,
-          powerpoint === "html" ? "html" : powerpoint ? "pptx" : "pdf",
+          powerpoint === "otio" ? p.name + " editorial" : p.name,
+          powerpoint === "otio"
+            ? "zip"
+            : powerpoint === "html"
+              ? "html"
+              : powerpoint
+                ? "pptx"
+                : "pdf",
           bytes,
         ))
       ) {
@@ -2492,8 +2618,22 @@ function App() {
                 </select>
                 <p>Assign an empty name to remove a layer from its folder.</p>
               </details>
+              <input
+                type="search"
+                placeholder="Find layer, text or scene"
+                aria-label="Find layer"
+                value={layerSearch}
+                onChange={(e) => LayerSearch(e.target.value)}
+              />
               {layers
-                .filter((a) => !filterFolder || a.folder === filterFolder)
+                .filter(
+                  (a) =>
+                    (!filterFolder || a.folder === filterFolder) &&
+                    [a.name, a.scene, a.text, a.folder]
+                      .join(" ")
+                      .toLocaleLowerCase()
+                      .includes(layerSearch.trim().toLocaleLowerCase()),
+                )
                 .map((a) => (
                   <div key={a.id} className="layer">
                     <button
@@ -2579,6 +2719,7 @@ function App() {
                 patch({
                   svg: asset.svg,
                   name: asset.name,
+                  credit: asset.source,
                   w: w * fit,
                   h: h * fit,
                 });
@@ -2669,13 +2810,46 @@ function App() {
                 Estimated peak headroom and a 12 dB gain limit can lower the
                 result. Preview keeps original levels.
               </small>
+              <label>
+                Recording countdown
+                <select
+                  disabled={!!waiting || recording}
+                  value={countIn}
+                  onChange={(e) => CountIn(+e.target.value)}
+                >
+                  {[0, 3, 5, 10].map((n) => (
+                    <option value={n} key={n}>
+                      {n ? n + " seconds" : "Off"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(waiting || recording) && (
+                <div className="meter11">
+                  <meter
+                    min="-60"
+                    max="0"
+                    high="-3"
+                    low="-18"
+                    optimum="-24"
+                    value={level}
+                  />
+                  <small>
+                    {level} dBFS {level >= -2 ? "· lower input" : ""}
+                  </small>
+                </div>
+              )}
               <h2>Audio</h2>
               <B
                 cls="primary wide"
                 icon={recording ? Square : Mic}
                 onClick={record}
               >
-                {recording ? "Stop recording" : "Record narration"}
+                {waiting
+                  ? waiting + " · Cancel"
+                  : recording
+                    ? "Stop recording"
+                    : "Record narration"}
               </B>
               <label className="file">
                 Add audio tracks
@@ -4043,6 +4217,41 @@ function App() {
             )}
             {tab === "Hand" && (
               <>
+                {o && (
+                  <details open={!!o.penStyle}>
+                    <summary>Hand for this drawing</summary>
+                    <p>
+                      {o.penStyle
+                        ? o.penStyle.profile + " · " + o.penStyle.hand
+                        : "Using the board hand"}
+                    </p>
+                    <button
+                      disabled={o.locked}
+                      onClick={() => {
+                        const style = Object.fromEntries(
+                          "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle arrival liftHeight nibX nibY flex autoSide"
+                            .split(" ")
+                            .map((k) => [k, p[k] ?? null]),
+                        );
+                        if (p.profile === "Custom")
+                          style.customHand = p.customHand;
+                        patch({ penStyle: style });
+                      }}
+                    >
+                      Pin current hand
+                    </button>
+                    <button
+                      disabled={o.locked || !o.penStyle}
+                      onClick={() => patch({ penStyle: undefined })}
+                    >
+                      Use board hand
+                    </button>
+                    <small>
+                      Pin a style, then change the board hand for other clips.
+                      Hidden on the board hides all hands.
+                    </small>
+                  </details>
+                )}
                 {o && <PenKeys {...{ o, patch }} />}
                 <HandPanel {...{ p, change, prefs, savePrefs }} />
               </>
@@ -4136,7 +4345,7 @@ function App() {
               record();
             }}
           >
-            {recording ? "Stop" : "Record"}
+            {waiting ? "Cancel" : recording ? "Stop" : "Record"}
           </B>
           <B icon={Music2} onClick={() => M("Audio")}>
             Audio
@@ -4423,7 +4632,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
-              <small>10.0 Professional</small>
+              <small>11.0 Professional</small>
               <button
                 className="leave"
                 title="Return to editor"
@@ -4775,6 +4984,16 @@ function App() {
                   >
                     Save offline HTML storyboard
                   </button>
+                  <button
+                    disabled={!items.length || recording}
+                    onClick={() => printShots("otio")}
+                  >
+                    Save OTIO storyboard
+                  </button>
+                  <small>
+                    Extract the ZIP before opening story.otio. It includes timed
+                    scene stills and a stereo WAV mix when audio is present.
+                  </small>
                   <button
                     disabled={!items.length || recording}
                     onClick={async () => {

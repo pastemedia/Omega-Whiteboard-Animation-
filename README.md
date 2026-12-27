@@ -1,4 +1,38 @@
-# InkTrail Studio 10.0 Professional
+# InkTrail Studio 11.0 Professional
+
+Windows 10/11 x64 · SB Luwang · Omega Offset Printers
+
+**Install InkTrail-11.0.0-Setup-x64.exe for the complete offline editor with five local models.** The portable ZIP includes the models too. Compact can import the extracted Models ZIP locally. Ordinary launches lock network updates. Use the separate InkTrail with updates shortcut only for opt-in online updates.
+
+- Plan SVG strokes between filled shapes, compare pen travel, remove exact duplicate lines, preview the sequence and set individual stroke speeds.
+- Pin a different hand to each drawing. Try adjustable pen lift and slide or fade entrances.
+- Drag timed camera points on the route map, search layers and trim a base clip with linked ripple editing.
+- Record with a countdown and microphone peak meter. Review local artwork suggestions for individual script shots before generating a storyboard.
+- Explore six original wetland scenes and four new lessons. The library now includes 12,854 entries including variants and 266 templates. Skip exact duplicate personal SVG imports and save source credits.
+- Export an OpenTimelineIO storyboard ZIP with timed scene stills, caption metadata and a stereo WAV mix when present.
+
+Back up projects and finish existing render queues before upgrading. Setup is self-signed and Windows may warn about the publisher. Check SHA256SUMS-11.0.0.txt and README.md for integrity information, instructions and remaining work.
+
+### Using the new tools
+
+1. Select an SVG and open Edit drawing paths. Compare pen travel before and after Plan strokes. It chooses nearby endpoints in groups of up to 512 lines and keeps filled shapes in their original stacking order. Optional duplicate removal checks identical opaque strokes within each group of unfilled paths. Check deliberate overdraw, direction and speed before applying. The distance estimate uses SVG units between paths. Applying the stroke order replaces any custom reveal. Undo restores the previous drawing.
+2. Set the board hand first. Select a drawing, open Hand for this drawing and pin the settings. Set a different board hand for subsequent clips. Choosing Hidden on the board hides every hand. Slide and Fade affect the ends of drawing time. Adjust Pen lift to change the visible separation during pen travel.
+3. Open Independent camera in Camera. Click a map marker to recall it or drag to move the centre without changing its time. For overlapping positions use the list. Use the editing desk for Linked ripple trim on the base lane. It shifts later starts, markers and camera cues. Audio and captions already spanning the cut retain their duration. Check for overlap. Locked later clips and colliding camera keys prevent the trim.
+4. In Audio choose a countdown. Monitor peak levels while counting in and recording. Cancel before recording starts to discard the countdown. Recordings and the OTIO stereo mix stay local.
+5. Under Studio, enter a script, expand Script to storyboard, enable Match scenes by meaning and review suggestions. Choose a thumbnail for each shot or leave automatic selection on. Build storyboard applies the choices. For Compact install the local model pack before using semantic search.
+6. Use Artwork credits to record a source or licence for personal SVG imports. These notes appear in thumbnail titles and the vector source ZIP for inserted artwork. Verify rights separately. Exact duplicate SVG text in the personal library is skipped.
+7. In Export open Slides and editable artwork and save the OTIO storyboard. Extract the ZIP together. Open story.otio in a compatible editor. The timeline contains relative links to rendered stills, optional stereo audio and shot notes. Effects are baked into the images. It does not reproduce animated paths. Check the original project for editable animation. Image payloads above 256 MiB require splitting the project.
+
+### Testing and scope
+
+Run node planning-test.cjs, node mastering-test.cjs, node precision-test.cjs, node pace-test.cjs, node projects-test.cjs and node updates-test.cjs. Use disposable Electron profiles for eleventh-test.cjs, tenth-test.cjs, director-test.cjs, fourth-test.cjs and verify-library.cjs. Windows automation tests both installers, repair, upgrade from 10.0, local models, narration, export and removal. Packaging needs dependencies and model files. Running the full editor requires no online service.
+
+This version delivers part of the proposed 11.0 roadmap. Outstanding work includes 10,000 individually composed illustrations, 50 licensed photographic hand sets, articulated fingers, advanced mesh animation, 670 directed motions, 500 independently designed templates, full docking, nested sequences, broader local AI and translation, native-reviewed pen paths, additional audio restoration and interchange, trusted signing, update rollback and ARM64. A 55-person study, physical hardware coverage, eight-hour sessions and continuous one-hour rendering require further validation.
+
+## Historical notes for version 10
+
+Use the current installation instructions above.
+
 
 Windows 10/11 x64 · SB Luwang · Omega Offset Printers
 

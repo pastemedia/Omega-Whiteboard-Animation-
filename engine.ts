@@ -1043,6 +1043,7 @@ export class Stage {
         draw < 1 &&
         o.effect !== "Wipe" &&
         project.hand !== "Hidden" &&
+        o.penStyle?.hand !== "Hidden" &&
         handVisible(o, raw)
       ) {
         let pt = mesh.localToWorld(
@@ -1056,9 +1057,11 @@ export class Stage {
               (o.angle + cam.roll) * rad,
             e.tip[3] || 0,
             o.effect === "Erase",
-            project.autoSide
+            (o.penStyle ? o.penStyle.autoSide : project.autoSide)
               ? this.project(mesh.position.x, -mesh.position.y)[0]
               : 0.5,
+            o.penStyle,
+            Math.min(1, raw * 12, (1 - raw) * 12),
           ]);
       }
     });
@@ -1120,29 +1123,46 @@ export class Stage {
       }
       ctx.restore();
     } else ctx.drawImage(renderer.domElement, 0, 0);
-    for (let point of tips)
+    for (let point of tips) {
+      const style = point[6]
+        ? Object.fromEntries(
+            Object.entries(point[6]).map(([k, v]) => [k, v ?? undefined]),
+          )
+        : project;
+      const fade =
+        style.arrival === "Fade" || style.arrival === "Slide"
+          ? clamp(point[7], 0, 1)
+          : 1;
+      const lift = (style.liftHeight ?? 100) / 100;
+      ctx.save();
+      ctx.globalAlpha *= fade;
       drawHand(
         ctx,
         point[0] * W,
-        point[1] * H,
+        point[1] * H +
+          H *
+            ((style.arrival === "Slide" ? 0.14 * (1 - fade) ** 2 : 0) -
+              0.018 * (lift - 1) * point[3]),
         {
-          ...project,
+          ...style,
           side:
-            point[5] > 0.78 ? "Left" : point[5] < 0.22 ? "Right" : project.side,
+            point[5] > 0.78 ? "Left" : point[5] < 0.22 ? "Right" : style.side,
           grip:
             (1 - point[3]) *
               (0.68 * Math.cos(point[2]) + 0.32 * Math.sin((time || 0) * 9)) -
             point[3],
           wrist:
-            (project.flex ?? 1) *
+            (style.flex ?? 1) *
             (0.16 * Math.sin(point[2]) +
               0.04 * Math.cos((time || 0) * 4) +
               point[3] * 0.11),
-          liftAmount: point[3],
+          liftAmount: Math.min(1, point[3] * lift),
           erasing: point[4],
         },
         H / 850,
       );
+      ctx.restore();
+    }
     if (time != null)
       for (const sub of project.captions || [])
         if (time >= sub.start && time < sub.end) {

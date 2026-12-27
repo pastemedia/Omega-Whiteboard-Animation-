@@ -15,8 +15,8 @@ async function run() {
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
     assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "10.0.0");
-    assert.equal(await page.locator(".storyGrid button").count(), 262);
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "11.0.0");
+    assert.equal(await page.locator(".storyGrid button").count(), 266);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);
     await page
@@ -122,6 +122,21 @@ async function run() {
     await page.locator(".dialog").waitFor({ state: "hidden" });
     assert.ok(fs.readFileSync(book, "utf8").includes("data:image/png;base64,"));
     console.log("Offline HTML passed");
+    const editorial = path.join(dir, "Proof-" + Date.now() + ".zip");
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showSaveDialog = async () => ({ filePath: file });
+    }, editorial);
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByText("Slides and editable artwork").click();
+    await page.getByRole("button", { name: "Save OTIO storyboard" }).click();
+    await page.locator(".dialog").waitFor({ state: "hidden" });
+    const assets = require("fflate").unzipSync(fs.readFileSync(editorial));
+    assert.ok(assets["shot-0001.png"].length > 200);
+    assert.equal(
+      JSON.parse(new TextDecoder().decode(assets["story.otio"])).OTIO_SCHEMA,
+      "Timeline.1",
+    );
+    console.log("Offline OTIO passed");
     await require("./output-test.cjs")(
       app,
       page,

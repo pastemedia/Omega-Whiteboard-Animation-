@@ -285,7 +285,11 @@ export function CameraTrack({ p, change, cam, cursor, total, recall }) {
       >
         Save timed view
       </button>
-      <Route keys={keys} recall={recall} />
+      <Route
+        keys={keys}
+        recall={recall}
+        update={(cameraCues) => change({ cameraCues })}
+      />
       {keys.map((k) => (
         <div className="row" key={k.time}>
           <button
@@ -325,7 +329,10 @@ export function CameraTrack({ p, change, cam, cursor, total, recall }) {
   );
 }
 
-function Route({ keys, recall }) {
+function Route({ keys, recall, update }) {
+  const drag = React.useRef(null);
+  const [ghost, Ghost] = useState(null);
+
   if (keys.length < 2) return null;
   const path = keys.map(({ cam, bend = 0, cut }, i) => {
     const a = keys[i - 1]?.cam || cam;
@@ -343,14 +350,51 @@ function Route({ keys, recall }) {
   const cx = (Math.max(...xs) + Math.min(...xs)) / 2,
     cy = (Math.max(...ys) + Math.min(...ys)) / 2,
     scale = Math.min(
-      244 / Math.max(1, Math.max(...xs) - Math.min(...xs)),
-      96 / Math.max(1, Math.max(...ys) - Math.min(...ys)),
+      244 / Math.max(1600, Math.max(...xs) - Math.min(...xs)),
+      96 / Math.max(800, Math.max(...ys) - Math.min(...ys)),
     );
   const pt = (x, y) =>
     [140 + (x - cx) * scale, 64 + (y - cy) * scale].join(" ");
   return (
     <figure className="route10">
-      <svg viewBox="0 0 280 128" aria-label="Camera route">
+      <svg
+        viewBox="0 0 280 128"
+        aria-label="Camera route"
+        style={{ touchAction: "none" }}
+        onPointerMove={(e) => {
+          if (!drag.current) return;
+          const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+            e.currentTarget.getScreenCTM().inverse(),
+          );
+          drag.current.end = pt;
+          Ghost(pt);
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+          Ghost(null);
+        }}
+        onPointerUp={() => {
+          const g = drag.current;
+          drag.current = null;
+          Ghost(null);
+          if (!g) return;
+          const end = g.end || g.start,
+            dx = end.x - g.start.x,
+            dy = end.y - g.start.y;
+          const cam = keys[g.i].cam;
+          if (Math.hypot(dx, dy) < 2) {
+            recall(cam);
+            return;
+          }
+          const moved = {
+            ...cam,
+            x: cam.x + dx / scale,
+            y: cam.y + dy / scale,
+          };
+          update(keys.map((k, j) => (j === g.i ? { ...k, cam: moved } : k)));
+          recall(moved);
+        }}
+      >
         {path.slice(1).map((k, i) => (
           <path
             key={i}
@@ -370,7 +414,16 @@ function Route({ keys, recall }) {
           <g
             key={i}
             transform={"translate(" + pt(k.x, k.y) + ")"}
-            onClick={() => recall(k.cam)}
+            onPointerDown={(e) => {
+              const svg = e.currentTarget.ownerSVGElement;
+              svg.setPointerCapture(e.pointerId);
+              drag.current = {
+                i,
+                start: new DOMPoint(e.clientX, e.clientY).matrixTransform(
+                  svg.getScreenCTM().inverse(),
+                ),
+              };
+            }}
             style={{ cursor: "pointer" }}
           >
             <title>{keys[i].time}s</title>
@@ -380,8 +433,19 @@ function Route({ keys, recall }) {
             </text>
           </g>
         ))}
+        {ghost && (
+          <circle
+            cx={ghost.x}
+            cy={ghost.y}
+            r={9}
+            fill="#ffe08a"
+            pointerEvents="none"
+          />
+        )}
       </svg>
-      <figcaption>Camera centres · dashed lines indicate cuts</figcaption>
+      <figcaption>
+        Drag to move camera centres · dashed lines indicate cuts
+      </figcaption>
     </figure>
   );
 }

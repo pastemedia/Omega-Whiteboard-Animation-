@@ -345,6 +345,17 @@ export async function direct(
   const rows = catalog.map((r) => ({ ...r, words: words(r.name) })),
     used = new Set();
   const ids = lines.map((s, i) => {
+    if (icons[i]?.picked) return icons[i].picked;
+    const wetland = [
+      /lotus|water lily/i,
+      /dragonfl/i,
+      /small fish/i,
+      /heron/i,
+      /food chain/i,
+      /wetland survey/i,
+    ].findIndex((r) => r.test(s));
+    if (wetland >= 0) return "valley-" + (48 + wetland);
+
     const local = [
       /loktak/i,
       /sangai/i,
@@ -507,6 +518,23 @@ export function Storyboard({
   const [semantic, Semantic] = useState(false);
   const [palette, P] = useState("Lagoon"),
     [fit, F] = useState(true);
+  const [review, Review] = useState(null),
+    [shot, Shot] = useState(0);
+  const match = semantic && review?.text === draft ? review : null;
+  const examples = match?.rows[shot] || [];
+  const [thumbs, Thumbs] = useState({});
+  React.useEffect(() => {
+    let active = true;
+    Thumbs({});
+    if (examples.length)
+      api.art(examples).then((images) => {
+        if (active)
+          Thumbs(Object.fromEntries(examples.map((id, i) => [id, images[i]])));
+      });
+    return () => {
+      active = false;
+    };
+  }, [match?.rows, shot]);
   const count = storyLines(draft).length;
   return (
     <details className="director">
@@ -551,6 +579,76 @@ export function Storyboard({
         />
         Match scenes by meaning · English
       </label>
+      {semantic && (
+        <>
+          <button
+            disabled={busy || !count || count > 120}
+            onClick={() =>
+              work("Finding alternatives", async () => {
+                const rows = (
+                  await api.offline("semantic", storyLines(draft))
+                ).map((ids) => ids.slice(0, 6));
+                Shot(0);
+                Review({ text: draft, rows, picks: {} });
+              })
+            }
+          >
+            Review artwork suggestions
+          </button>
+          {match && (
+            <section className="choices11">
+              <select
+                aria-label="Review shot"
+                value={shot}
+                onChange={(e) => Shot(+e.target.value)}
+              >
+                {storyLines(draft).map((s, i) => (
+                  <option key={i} value={i}>
+                    {i + 1}. {s.slice(0, 42)}
+                  </option>
+                ))}
+              </select>
+              <div>
+                {examples.map((id) => (
+                  <button
+                    key={id}
+                    title={catalog.find((a) => a.id === id)?.name || id}
+                    aria-pressed={match.picks[shot] === id}
+                    onClick={() =>
+                      Review({
+                        ...match,
+                        picks: {
+                          ...match.picks,
+                          [shot]: match.picks[shot] === id ? null : id,
+                        },
+                      })
+                    }
+                  >
+                    {thumbs[id] && (
+                      <img
+                        alt=""
+                        src={
+                          "data:image/svg+xml;charset=utf-8," +
+                          encodeURIComponent(
+                            thumbs[id].replace(
+                              /^<svg(?![^>]*xmlns)/,
+                              '<svg xmlns="http://www.w3.org/2000/svg"',
+                            ),
+                          )
+                        }
+                      />
+                    )}
+                  </button>
+                ))}
+              </div>
+              <small>
+                Select an illustration to use it in this shot. Click again for
+                automatic matching.
+              </small>
+            </section>
+          )}
+        </>
+      )}
       <select
         value={palette}
         aria-label="Brand palette"
@@ -606,13 +704,18 @@ export function Storyboard({
               : view.x;
             const used = new Set();
             const picks = semantic
-              ? (await api.offline("semantic", storyLines(draft))).map(
-                  (ids) => {
-                    const id = ids.find((id) => !used.has(id));
-                    used.add(id);
-                    return id;
-                  },
-                )
+              ? (
+                  match?.rows ||
+                  (await api.offline("semantic", storyLines(draft)))
+                ).map((ids, i) => {
+                  if (match?.picks[i]) {
+                    used.add(match.picks[i]);
+                    return { picked: match.picks[i] };
+                  }
+                  const id = ids.find((id) => !used.has(id));
+                  used.add(id);
+                  return id;
+                })
               : [];
             const lines = storyLines(draft);
             const lengths = natural
@@ -718,6 +821,27 @@ export function Storyboard({
   );
 }
 const lessons = [
+  [
+    "Plan an SVG drawing",
+    "Select a drawing, open Edit drawing paths and choose Plan strokes. Compare the pen travel, adjust each stroke speed and review the drawing with Show through selected stroke. Apply paths commits the result.",
+  ],
+  [
+    "Use several hands",
+    "Set the board hand, select a drawing and open Hand for this drawing. Pin current hand captures the style. Change the board hand for the next drawing. Selecting Hidden on the board hides every hand.",
+  ],
+  [
+    "Review a script",
+    "In Script to storyboard, enable Match scenes by meaning, choose Review artwork suggestions and select a shot. A highlighted image overrides automatic matching. Editing the script resets these choices.",
+  ],
+  [
+    "Move shots together",
+    "Place the cursor inside a clip and open the editing desk. Linked ripple trim shortens the current clip and shifts later starts. Check any clips or sound spanning the cut.",
+  ],
+  [
+    "Take a storyboard into another editor",
+    "In Export, expand Slides and editable artwork and save the OTIO storyboard ZIP. Extract it before opening story.otio in a compatible editor. Keep the still images and audio in the same folder.",
+  ],
+
   [
     "Program monitor",
     "In Workspace tools, open Program monitor for a separate preview. Double-click a selected text clip on the canvas to edit. Press Enter to finish or Escape to cancel.",

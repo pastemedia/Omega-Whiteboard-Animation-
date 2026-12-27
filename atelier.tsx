@@ -1,3 +1,4 @@
+import { planStrokes, travelLength } from "./strokes";
 import { presentationText } from "./interchange";
 import { Storyboard } from "./workbench";
 import React, { useState, useRef } from "react";
@@ -675,6 +676,13 @@ export function StrokeEditor({ o, patch, close }) {
     [route, R] = useState(o.route || []),
     [brush, B] = useState(o.brush || 0.18),
     [mode, M] = useState(geom ? "Order" : "Reveal");
+  const [clean, Clean] = useState(false),
+    [scan, Scan] = useState(false);
+  const sourceTravel = React.useMemo(
+    () => Math.round(travelLength(geom?.paths || [])),
+    [geom],
+  );
+  const travel = React.useMemo(() => Math.round(travelLength(rows)), [rows]);
   const drawing = useRef(false);
   function move(to) {
     if (to < 0 || to >= rows.length) return;
@@ -770,6 +778,7 @@ export function StrokeEditor({ o, patch, close }) {
                     <path
                       key={i}
                       d={a.d}
+                      visibility={scan && i > sel ? "hidden" : "visible"}
                       stroke={sel === i ? "#f44" : a.stroke}
                       strokeWidth={
                         sel === i ? Math.max(a.width, geom.w / 120) : a.width
@@ -803,7 +812,7 @@ export function StrokeEditor({ o, patch, close }) {
             {mode === "Order" ? (
               <>
                 <select
-                  size={9}
+                  size={5}
                   aria-label="Stroke sequence"
                   value={sel}
                   onChange={(e) => S(+e.target.value)}
@@ -830,7 +839,69 @@ export function StrokeEditor({ o, patch, close }) {
                 >
                   Reverse stroke
                 </button>
-                <p>Stroke order replaces any custom reveal.</p>
+                {rows[sel] && (
+                  <label>
+                    Stroke speed · {rows[sel].speed.toFixed(1)}×
+                    <input
+                      type="range"
+                      aria-label="Stroke speed"
+                      min=".1"
+                      max="10"
+                      step=".1"
+                      value={rows[sel].speed}
+                      onChange={(e) =>
+                        setRows(
+                          rows.map((a, i) =>
+                            i === sel ? { ...a, speed: +e.target.value } : a,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                )}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={scan}
+                    onChange={(e) => Scan(e.target.checked)}
+                  />{" "}
+                  Show through selected stroke
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={clean}
+                    onChange={(e) => Clean(e.target.checked)}
+                  />{" "}
+                  Drop exact duplicate lines
+                </label>
+                <div className="row">
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      setRows(planStrokes(rows, clean));
+                      S(0);
+                    }}
+                  >
+                    Plan strokes
+                  </button>
+                  <button
+                    onClick={() => {
+                      setRows(geom.paths);
+                      S(0);
+                    }}
+                  >
+                    Reset paths
+                  </button>
+                </div>
+                <small>
+                  Pen travel · {sourceTravel} → {travel} units · {rows.length}{" "}
+                  paths
+                </small>
+                <small>
+                  Planning preserves filled shapes. Applying the order replaces
+                  a custom reveal.
+                </small>
               </>
             ) : (
               <>

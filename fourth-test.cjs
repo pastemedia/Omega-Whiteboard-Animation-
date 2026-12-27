@@ -111,7 +111,7 @@ async function test() {
     }).outputFiles[0].text;
     await page.evaluate(src + ";window.V=V;void 0");
     const topics = require("./blueprints.cjs");
-    assert.equal(new Set(topics.map((t) => t.name)).size, 262);
+    assert.equal(new Set(topics.map((t) => t.name)).size, 266);
     console.log(
       await page.evaluate(async (topics) => {
         const { compose, parse, Stage, scripts, handwriting, cameraAt } =

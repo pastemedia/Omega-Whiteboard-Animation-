@@ -957,6 +957,120 @@ scenes.push(
       ),
   ],
 );
+// Six hand-composed wetland lessons. The foreground silhouettes are drawn last.
+const lily11 =
+  p("M0 0C-71-31-47-62-10-26L0-43L10-26C51-63 62-29 0 0Z", "#ffd3cc") +
+  p("M0 0Q-28-17 0-51Q28-17 0 0Z", red) +
+  p("M-60 0Q-34-14-10-2L-3 6L5-2Q53-12 61 4Q43 26-15 20Q-60 19-60 0Z", leaf);
+const fish11 =
+  p("M-44 0Q-14-40 39-7L64-23L56 0L64 23L39 7Q-8 42-44 0Z", gold) +
+  p("M-18-17Q-5 0-18 19M9-18L22-32L35-10Z", red) +
+  d(-28, -3, 3, navy) +
+  p("M-4-6Q4 0-4 6M10-6Q18 0 10 6");
+const glass11 =
+  p("M45 42L113 93Q124 108 105 115L35 59Z", navy) +
+  d(0, 0, 71, ivory) +
+  d(0, 0, 60, blue) +
+  p("M-43-17Q-41-38-15-44", "none", 5);
+const wing11 =
+  p("M0 0Q-30-59-65-35Q-76-17-42-8Q-63 18-24 19Z", ivory) +
+  p("M-48-11L-14-4M-54-26L-9-4");
+const fly11 =
+  at(wing11, 0, 0) +
+  at(wing11, 0, 0, 1, 0, true) +
+  p("M-5 0Q-2-24 6 1L3 57Q-6 72-5 0Z", leaf) +
+  d(-6, -12, 6, navy) +
+  d(6, -12, 6, navy);
+const bird11 =
+  p("M-40 96L-45 152H-61M-18 98L-9 153H-26", "none", 4) +
+  p(
+    "M-114 85Q-62 94-21 58Q9 47-10 12Q-29-12-5-26Q13-37 26-20Q31-11 17-6L9-5Q46 72-4 96Q-58 123-114 85Z",
+    white,
+  ) +
+  p("M-94 91Q-42 35-11 72Q-49 90-94 91Z", ivory) +
+  d(11, -19, 3, navy) +
+  p("M23-20L84-9L22-9Z", gold);
+const guide11 = b(35, 28, 333, 222, ivory, 9) + b(49, 42, 305, 195, white, 6);
+scenes.push(
+  [
+    "A lotus at the lake",
+    "lotus wetland loktak flowers aquatic plants",
+    hills +
+      water +
+      at(hut, 58, 86, 0.74) +
+      at(reeds, 70, 310, 1.47) +
+      at(reeds, 527, 303, 1.22) +
+      at(lily11, 390, 212, 0.71) +
+      at(lily11, 218, 273, 1.52) +
+      at(fly11, 313, 124, 0.75, 18),
+  ],
+  [
+    "Dragonfly field notes",
+    "insects wings wetland science observation magnifier",
+    wall +
+      guide11 +
+      at(glass11, 171, 131, 0.91) +
+      at(fly11, 168, 128, 0.69, -25) +
+      p("M269 70h65M269 85h43M269 100h55") +
+      at(fig(1, "Pointing", 0, 0), 519, 72, 1.12, 0, true),
+  ],
+  [
+    "Shelter for small fish",
+    "pond underwater food chain ecology fish",
+    p("M15 66Q169 40 274 62T585 57V310H15Z", blue) +
+      p("M15 289Q143 231 300 280T585 255V318H15Z", ivory) +
+      repeat(5, (i) =>
+        at(reeds, 55 + i * 27, 272 - (i % 2) * 6, 1 + i * 0.24),
+      ) +
+      at(lily11, 133, 61, 0.93) +
+      at(fish11, 287, 158, 1.45) +
+      at(fish11, 436, 224, 0.86, 10, true) +
+      at(fish11, 477, 141, 0.65, -8, true) +
+      repeat(3, (i) => d(207 - (i % 2) * 16, 148 - i * 30, 5 + i * 2, white)) +
+      at(reeds, 518, 285, 1.38),
+  ],
+  [
+    "A heron in the shallows",
+    "water birds fishing birdwatching shallow water",
+    hills +
+      water +
+      at(hut, 82, 98, 0.61) +
+      at(bird11, 334, 117, 1.08) +
+      at(fish11, 424, 278, 0.66, -6, true) +
+      p("M254 286h57m18 4h45M211 251h45") +
+      at(reeds, 77, 288, 1.7) +
+      at(lily11, 159, 298, 0.68) +
+      at(reeds, 524, 315, 1.52),
+  ],
+  [
+    "Classroom food chain",
+    "predator prey wildlife pond food chain teaching lesson",
+    wall +
+      guide11 +
+      at(fly11, 111, 95, 0.62) +
+      at(fish11, 265, 97, 0.69) +
+      at(bird11, 251, 157, 0.42) +
+      p("M166 92H211l-11-10m11 10l-11 10M263 123v16l-7-7m7 7l7-7", "none", 3) +
+      at(fig(0, "Presenting", 0, 0), 494, 88, 1.04, 0, true),
+  ],
+  [
+    "Record the wetland survey",
+    "bird counts observation notebook ecology student research",
+    wall +
+      b(258, 35, 279, 245, white, 13) +
+      repeat(6, (i) => b(275 + i * 45, 26, 10, 24, navy, 4)) +
+      p("M270 119H523M270 193H523M375 60V266") +
+      at(bird11, 333, 74, 0.26) +
+      at(fly11, 320, 152, 0.45) +
+      at(fish11, 318, 234, 0.53) +
+      repeat(3, (j) =>
+        repeat([3, 5, 4][j], (i) =>
+          at(p("M0 0L-3 24", "none", 4), 402 + i * 23, 76 + j * 72),
+        ),
+      ) +
+      fig(3, "Writing", 128, 99, 1.05),
+  ],
+);
 module.exports = (add) => {
   scenes.forEach(([name, tags, body], i) =>
     add(

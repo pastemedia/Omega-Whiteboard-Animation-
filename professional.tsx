@@ -1,3 +1,4 @@
+import { linkedTrim } from "./timeline";
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { uid, parse, clamp } from "./engine";
 import svgpath from "svgpath";
@@ -573,9 +574,25 @@ export function Desk({
               ))}
             </details>
           )}
-          <button disabled={!inside} onClick={() => ripple(cut)}>
+          <button disabled={!inside || o.locked} onClick={() => ripple(cut)}>
             Ripple trim to cursor
           </button>
+          <button
+            disabled={!inside || o.locked || s.lane !== 0}
+            onClick={() => {
+              try {
+                change(linkedTrim(p, plan, index, cut));
+              } catch (e) {
+                alert(e.message);
+              }
+            }}
+          >
+            Linked ripple trim
+          </button>
+          <small>
+            Shift later clips, cues, captions and audio starting at or after
+            this clip’s old end. Spanning media keeps its duration.
+          </small>
           <button
             disabled={
               !inside || o.video || o.locked || o.fadeOut || o.cycles > 1
