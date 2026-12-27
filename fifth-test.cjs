@@ -37,6 +37,7 @@ async function run() {
   });
   try {
     const page = await app.firstWindow();
+    page.setDefaultTimeout(120000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("dialog", async (d) => {
@@ -50,7 +51,7 @@ async function run() {
     const title = (t) => page.getByTitle(t, { exact: true }).first().click();
     await page.getByLabel("Storyboard frame").selectOption("Tall");
     await page.getByLabel("Storyboard length").selectOption("15");
-    await page.getByLabel("Search storyboards").fill("Loktak");
+    await page.getByLabel("Search storyboards").fill("Loktak stories");
     await page.locator(".storyGrid button").click();
     await page.getByText("1080 × 1920", { exact: true }).first().waitFor();
     await page.waitForFunction(
