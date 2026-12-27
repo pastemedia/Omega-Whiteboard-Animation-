@@ -80,3 +80,12 @@ assert.equal(
 );
 if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify(t));
 console.log("Stroke planning, linked ripple and OTIO passed");
+const fixed = { ...ink[1], fixed: true };
+const bounded = planStrokes([ink[0], fixed, ink[2], ink[2]], true);
+assert.equal(bounded[1], fixed);
+assert.equal(bounded.length, 3);
+assert.equal(
+  box.exports.jumps(plan).reduce((n, j) => n + j.length, 0),
+  travelLength(plan),
+);
+console.log("Protected strokes and travel overlay passed");

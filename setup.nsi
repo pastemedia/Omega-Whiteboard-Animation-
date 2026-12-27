@@ -3,26 +3,26 @@ Unicode True
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\InkTrail"
 Name "InkTrail Studio Professional"
 !ifdef COMPACT
-OutFile "release/InkTrail-11.0.0-Compact-x64.exe"
+OutFile "release/InkTrail-12.0.0-Compact-x64.exe"
 !else
-OutFile "release/InkTrail-11.0.0-Setup-x64.exe"
+OutFile "release/InkTrail-12.0.0-Setup-x64.exe"
 !endif
 InstallDir "$LOCALAPPDATA\Programs\InkTrail"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor zlib
-VIProductVersion "11.0.0.0"
+VIProductVersion "12.0.0.0"
 VIAddVersionKey /LANG=1033 "CompanyName" "Omega Offset Printers"
 VIAddVersionKey /LANG=1033 "FileDescription" "InkTrail Studio Professional Setup"
 VIAddVersionKey /LANG=1033 "ProductName" "InkTrail Studio Professional"
-VIAddVersionKey /LANG=1033 "FileVersion" "11.0.0"
-VIAddVersionKey /LANG=1033 "ProductVersion" "11.0.0"
+VIAddVersionKey /LANG=1033 "FileVersion" "12.0.0"
+VIAddVersionKey /LANG=1033 "ProductVersion" "12.0.0"
 VIAddVersionKey /LANG=1033 "Author" "SB Luwang"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright Omega Offset Printers"
 !define MUI_ICON "build\InkTrail.ico"
 !define MUI_UNICON "build\InkTrail.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "build\wizard.bmp"
-!define MUI_WELCOMEPAGE_TITLE "Install InkTrail Studio 11.0 Professional"
+!define MUI_WELCOMEPAGE_TITLE "Install InkTrail Studio 12.0 Professional"
 !define MUI_WELCOMEPAGE_TEXT "Create whiteboard animations offline on Windows x64.$\r$\n$\r$\nAuthor: SB Luwang$\r$\nPublisher: Omega Offset Printers$\r$\n$\r$\nClose InkTrail before continuing. Setup installs for your Windows account. Use the optional update shortcut to check for new versions."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
@@ -35,9 +35,9 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright Omega Offset Printers"
 !insertmacro MUI_LANGUAGE "English"
 Function .onInit
  ReadRegStr $0 HKCU "${KEY}" "DisplayVersion"
- StrCmp $0 "11.0.0" 0 done
+ StrCmp $0 "12.0.0" 0 done
  IfSilent done
- MessageBox MB_OKCANCEL|MB_ICONQUESTION "Repair InkTrail 11.0 Professional? Setup will reinstall the application files for this edition. Your saved projects and preferences are preserved." IDOK done
+ MessageBox MB_OKCANCEL|MB_ICONQUESTION "Repair InkTrail 12.0 Professional? Setup will reinstall the application files for this edition. Your saved projects and preferences are preserved." IDOK done
  Abort
  done:
 FunctionEnd
@@ -55,7 +55,7 @@ Section "InkTrail Studio and offline library" Studio
  CreateShortCut "$SMPROGRAMS\InkTrail Safe Mode.lnk" "$INSTDIR\InkTrail.exe" "--safe-mode"
  CreateShortCut "$SMPROGRAMS\InkTrail with updates.lnk" "$INSTDIR\InkTrail.exe" "--allow-updates"
  WriteRegStr HKCU "${KEY}" "DisplayName" "InkTrail Studio Professional"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "11.0.0"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "12.0.0"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\InkTrail.exe"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "Publisher" "Omega Offset Printers"

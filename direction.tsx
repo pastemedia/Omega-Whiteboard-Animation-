@@ -285,6 +285,24 @@ export function CameraTrack({ p, change, cam, cursor, total, recall }) {
       >
         Save timed view
       </button>
+      {keys.length > 1 && (
+        <button
+          disabled={total <= 0 || keys.at(-1).time === total}
+          onClick={() =>
+            change({
+              cameraCues: keys.map((v, i) => ({
+                ...v,
+                time:
+                  i === keys.length - 1
+                    ? total
+                    : (v.time / keys.at(-1).time) * total,
+              })),
+            })
+          }
+        >
+          Scale camera times to project end
+        </button>
+      )}
       <Route
         keys={keys}
         recall={recall}
@@ -302,7 +320,7 @@ export function CameraTrack({ p, change, cam, cursor, total, recall }) {
               recall(k.cam);
             }}
           >
-            {k.time}s · {k.cut ? "Cut" : "Glide"}
+            {+k.time.toFixed(3)}s · {k.cut ? "Cut" : "Glide"}
           </button>
           <button
             title="Copy view to entered time"
@@ -316,6 +334,24 @@ export function CameraTrack({ p, change, cam, cursor, total, recall }) {
             }
           >
             Copy
+          </button>
+          <button
+            title="Move view to entered time"
+            disabled={
+              !Number.isFinite(at) ||
+              at < 0 ||
+              at > total ||
+              keys.some((v) => v.time === at)
+            }
+            onClick={() =>
+              change({
+                cameraCues: keys
+                  .map((v) => (v === k ? { ...v, time: at } : v))
+                  .sort((a, b) => a.time - b.time),
+              })
+            }
+          >
+            Move
           </button>
           <button
             title="Remove timed view"
@@ -447,5 +483,127 @@ function Route({ keys, recall, update }) {
         Drag to move camera centres · dashed lines indicate cuts
       </figcaption>
     </figure>
+  );
+}
+
+// Reproject after the parent has applied its camera to the WebGL stage.
+export function CanvasCues({ stage, keys, change, view, size }) {
+  const [points, Points] = useState([]),
+    [drag, Drag] = useState(null);
+  React.useEffect(() => {
+    Points(keys.map(({ cam }) => stage.project(cam.x, cam.y)));
+  }, [stage, keys, view, size]);
+  const positions = points.map((pt, i) => (drag?.index === i ? drag.pt : pt));
+  function pos(e) {
+    const box = e.currentTarget.ownerSVGElement.getBoundingClientRect();
+    return [
+      (e.clientX - box.left) / box.width,
+      (e.clientY - box.top) / box.height,
+    ].map((v) => Math.max(0, Math.min(1, v)));
+  }
+  function commit(index, pt) {
+    const [x, y] = stage.world(...pt);
+    if (![x, y].every(Number.isFinite)) return;
+    change({
+      cameraCues: keys.map((v, i) =>
+        index === i ? { ...v, cam: { ...v.cam, x, y } } : v,
+      ),
+    });
+  }
+  return (
+    <svg
+      className="flight cues12"
+      aria-label="Timed camera handles"
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {positions.slice(1).map(([x, y], i) => (
+        <line
+          key={i}
+          x1={positions[i][0] * 100 + "%"}
+          y1={positions[i][1] * 100 + "%"}
+          x2={x * 100 + "%"}
+          y2={y * 100 + "%"}
+          stroke="#156381"
+          strokeWidth="2"
+          strokeDasharray="6 4"
+        />
+      ))}
+      {positions.map(
+        ([x, y], i) =>
+          keys[i] && (
+            <g key={i}>
+              <circle
+                cx={x * 100 + "%"}
+                cy={y * 100 + "%"}
+                r="12"
+                stroke="white"
+                strokeWidth="2"
+                fill={drag?.index === i ? "#ad4613" : "#095875"}
+                aria-label={"Camera centre at " + keys[i].time + " seconds"}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (
+                    [
+                      "ArrowLeft",
+                      "ArrowRight",
+                      "ArrowUp",
+                      "ArrowDown",
+                    ].includes(e.key)
+                  ) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const step = e.shiftKey ? 0.02 : 0.002;
+                    commit(i, [
+                      x +
+                        step *
+                          (+(e.key === "ArrowRight") -
+                            +(e.key === "ArrowLeft")),
+                      y +
+                        step *
+                          (+(e.key === "ArrowDown") - +(e.key === "ArrowUp")),
+                    ]);
+                  }
+                }}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  Drag({ index: i, pt: [x, y] });
+                }}
+                onPointerMove={(e) => {
+                  e.stopPropagation();
+                  if (drag?.index === i) Drag({ index: i, pt: pos(e) });
+                }}
+                onPointerCancel={() => Drag(null)}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  if (
+                    drag?.index === i &&
+                    drag.pt !== points[i] &&
+                    (drag.pt[0] !== x ||
+                      drag.pt[1] !== y ||
+                      x !== points[i][0] ||
+                      y !== points[i][1])
+                  )
+                    commit(i, pos(e));
+                  Drag(null);
+                }}
+              >
+                <title>{keys[i].time}s · Drag or use arrow keys</title>
+              </circle>
+              <text
+                x={x * 100 + "%"}
+                y={y * 100 + "%"}
+                dy="4"
+                textAnchor="middle"
+                fill="white"
+                fontSize="11"
+              >
+                {i + 1}
+              </text>
+            </g>
+          ),
+      )}
+    </svg>
   );
 }

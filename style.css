@@ -1885,3 +1885,23 @@ main[data-layout="Audio"] footer .timeline {
   height: 52px;
   object-fit: contain;
 }
+.cues12 circle {pointer-events:all;cursor:grab;touch-action:none}
+.cues12 circle:focus {stroke:#ffa623;stroke-width:4;outline:none}
+.cues12 circle:active {cursor:grabbing}
+.pathGrid .kit {max-height:min(54vh,510px);overflow:auto;padding-right:7px}
+.pathGrid .pathStage {height:min(54vh,510px)}
+.sets12 {padding:5px 0}
+.sets12 select,.sets12 input {min-width:0;width:100%}
+.member12 {position:absolute;left:4px;bottom:4px;background:#006359;color:white;padding:2px 6px;border-radius:16px;z-index:2;pointer-events:none}
+.timeline[data-rows="Compact"] .clips {min-height:35px}
+.timeline[data-rows="Compact"] .clip {height:32px}
+.timeline[data-rows="Compact"] .clip :is(small,.mini){display:none}
+.timeline[data-rows="Large"] .clips {min-height:82px}
+.timeline[data-rows="Large"] .clip {height:79px}
+.timeline[data-rows="Large"] .clip .mini {width:88px;height:68px}
+main[data-theme="High contrast"] :is(aside,footer,header,.transport,.tabs,.hub,.kit,.dialog,nav,.bar,.timeline,.clip) {background:#080b11;color:white}
+main[data-theme="High contrast"] :is(small,label,summary,p,h2) {color:#f2f7ff;font-size:max(13px,1em)}
+main[data-theme="High contrast"] :is(input,select,textarea,button,.clip) {background:#101929;color:white;border:1px solid #adbbcd}
+main[data-theme="High contrast"] :is(button.active,button.primary,button:hover,.clip.selected) {background:#99ffdf;color:#061325}
+main[data-theme="High contrast"] .clip.selected :is(b,small){color:#061325}
+main[data-theme="High contrast"] :focus-visible {outline:3px solid #ffdd60}

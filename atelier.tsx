@@ -669,6 +669,7 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
     </div>
   );
 }
+import { jumps } from "./strokes";
 export function StrokeEditor({ o, patch, close }) {
   const geom = React.useMemo(() => (o.svg ? parse(o.svg) : null), [o.svg]);
   const [rows, setRows] = useState(geom?.paths || []),
@@ -678,6 +679,34 @@ export function StrokeEditor({ o, patch, close }) {
     [mode, M] = useState(geom ? "Order" : "Reveal");
   const [clean, Clean] = useState(false),
     [scan, Scan] = useState(false);
+  const [showLifts, Lifts] = useState(false),
+    [playing, Play] = useState(false);
+  const links = React.useMemo(
+    () => (showLifts ? jumps(rows) : []),
+    [rows, showLifts],
+  );
+  const longest = links.reduce(
+    (a, b) => (a && a.length >= b.length ? a : b),
+    null,
+  );
+  const original = React.useMemo(
+    () => (o.pathSource ? parse(o.pathSource) : null),
+    [o.pathSource],
+  );
+  function alter(obj) {
+    setRows(rows.map((r, i) => (i === sel ? { ...r, ...obj } : r)));
+  }
+  React.useEffect(() => {
+    if (!playing) return;
+    const timer = setTimeout(
+      () => {
+        if (sel >= rows.length - 1) Play(false);
+        else S(sel + 1);
+      },
+      Math.max(80, Math.min(800, (rows[sel].len / rows[sel].speed) * 2)),
+    );
+    return () => clearTimeout(timer);
+  }, [playing, rows, sel]);
   const sourceTravel = React.useMemo(
     () => Math.round(travelLength(geom?.paths || [])),
     [geom],
@@ -714,6 +743,7 @@ export function StrokeEditor({ o, patch, close }) {
           "fill-rule": r.rule,
           "stroke-width": r.width,
           opacity: r.opacity,
+          "data-fixed": +!!r.fixed,
           "data-speed": r.speed || 1,
           "data-reverse": +r.backwards,
         }))
@@ -724,6 +754,7 @@ export function StrokeEditor({ o, patch, close }) {
     }
     patch({
       svg,
+      pathSource: geom ? o.pathSource || o.svg : undefined,
       route: mode === "Reveal" ? route : [],
       brush,
       effect: "Draw",
@@ -745,7 +776,10 @@ export function StrokeEditor({ o, patch, close }) {
           )}
           <button
             className={mode === "Reveal" ? "active" : ""}
-            onClick={() => M("Reveal")}
+            onClick={() => {
+              Play(false);
+              M("Reveal");
+            }}
           >
             Custom reveal
           </button>
@@ -787,6 +821,17 @@ export function StrokeEditor({ o, patch, close }) {
                       onClick={() => S(i)}
                     />
                   ))}
+                  {links.map(({ x1, x2, y1, y2, index }) => (
+                    <line
+                      key={index}
+                      {...{ x1, x2, y1, y2 }}
+                      pointerEvents="none"
+                      stroke={index === sel ? "#e53252" : "#00889b"}
+                      strokeDasharray="4 3"
+                      strokeWidth={index === sel ? 3 : 1.6}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
                 </g>
               ) : (
                 <>
@@ -819,6 +864,7 @@ export function StrokeEditor({ o, patch, close }) {
                 >
                   {rows.map((p, i) => (
                     <option key={i} value={i}>
+                      {p.fixed ? "◆ " : ""}
                       {i + 1} · {Math.round(p.len)} units{" "}
                       {p.backwards ? "←" : "→"}
                     </option>
@@ -858,6 +904,67 @@ export function StrokeEditor({ o, patch, close }) {
                       }
                     />
                   </label>
+                )}
+                {rows[sel] && (
+                  <>
+                    <label>
+                      Line weight · {rows[sel].width.toFixed(2)}
+                      <input
+                        type="range"
+                        aria-label="Line weight"
+                        disabled={rows[sel].stroke === "none"}
+                        min=".1"
+                        step=".1"
+                        max={Math.max(20, geom.w / 12, rows[sel].width)}
+                        value={rows[sel].width}
+                        onChange={(e) => alter({ width: +e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!rows[sel].fixed}
+                        onChange={(e) => alter({ fixed: e.target.checked })}
+                      />{" "}
+                      Keep this stroke in place during planning
+                    </label>
+                    <div className="row">
+                      <button
+                        onClick={() => {
+                          if (!playing) {
+                            S(0);
+                            Scan(true);
+                          }
+                          Play(!playing);
+                        }}
+                      >
+                        {playing ? "Pause sequence" : "Play sequence"}
+                      </button>
+                      <button
+                        disabled={!original}
+                        onClick={() => {
+                          Play(false);
+                          S(0);
+                          setRows(original.paths);
+                        }}
+                      >
+                        Restore original
+                      </button>
+                    </div>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={showLifts}
+                        onChange={(e) => Lifts(e.target.checked)}
+                      />{" "}
+                      Show pen travel
+                    </label>
+                    {longest && (
+                      <button onClick={() => S(longest.index)}>
+                        Longest jump · {Math.round(longest.length)} units
+                      </button>
+                    )}
+                  </>
                 )}
                 <label>
                   <input

@@ -34,7 +34,7 @@ export async function queue() {
 }
 export function enqueue(name, bytes) {
   return access(
-    (j) => j.add({ name, bytes: new Blob([bytes]), stamp: "11.0.0" }),
+    (j) => j.add({ name, bytes: new Blob([bytes]), stamp: "12.0.0" }),
     true,
   );
 }
@@ -64,7 +64,7 @@ export async function checkpoints(id, mb = 1024) {
   return {
     async read(i) {
       const value = await access((j, f) => f.get([id, i]));
-      if (!value || value.version !== "11.0.0") return null;
+      if (!value || value.version !== "12.0.0") return null;
       try {
         const bytes = new Uint8Array(await value.blob.arrayBuffer());
         if ((await digest(bytes)) !== value.hash) return null;
@@ -80,7 +80,7 @@ export async function checkpoints(id, mb = 1024) {
       try {
         await access(
           (j, f) =>
-            f.put({ version: "11.0.0", hash, blob: new Blob([bytes]) }, [id, i]),
+            f.put({ version: "12.0.0", hash, blob: new Blob([bytes]) }, [id, i]),
           true,
         );
         remaining -= bytes.length;

@@ -1,18 +1,32 @@
-# InkTrail Studio 11.0 Professional
+# InkTrail Studio 12.0 Professional
 
 Windows 10/11 x64 · SB Luwang · Omega Offset Printers
 
-**Install InkTrail-11.0.0-Setup-x64.exe for the complete offline editor with five local models.** The portable ZIP includes the models too. Compact can import the extracted Models ZIP locally. Ordinary launches lock network updates. Use the separate InkTrail with updates shortcut only for opt-in online updates.
+For offline use, install **InkTrail-12.0.0-Setup-x64.exe**. It includes all five local model packs. Portable includes the packs too. Compact accepts a local import of the extracted Models ZIP. Default launches lock updates. The optional online shortcut is separate.
 
-- Plan SVG strokes between filled shapes, compare pen travel, remove exact duplicate lines, preview the sequence and set individual stroke speeds.
-- Pin a different hand to each drawing. Try adjustable pen lift and slide or fade entrances.
-- Drag timed camera points on the route map, search layers and trim a base clip with linked ripple editing.
-- Record with a countdown and microphone peak meter. Review local artwork suggestions for individual script shots before generating a storyboard.
-- Explore six original wetland scenes and four new lessons. The library now includes 12,854 entries including variants and 266 templates. Skip exact duplicate personal SVG imports and save source credits.
-- Export an OpenTimelineIO storyboard ZIP with timed scene stills, caption metadata and a stereo WAV mix when present.
+- Follow the dashed lines between strokes and jump to the longest gap. Protect strokes during planning, preview the sequence, adjust line weight and restore the source drawing.
+- Drag timed camera centres on the canvas, nudge with arrow keys, move individual keys or scale camera timing to the project.
+- Try Reach and Swing entrances and Steady, Expressive and Edge aware wrist motion. Pin the result to individual drawings.
+- Choose microphone input and capture processing. Save named artwork sets, change video track height and try the high contrast theme.
+- Build a school garden lesson with six new scenes and four editable storyboards. The library has 12,860 entries including variants and 270 templates.
 
-Back up projects and finish existing render queues before upgrading. Setup is self-signed and Windows may warn about the publisher. Check SHA256SUMS-11.0.0.txt and README.md for integrity information, instructions and remaining work.
+Back up active projects and finish render queues before upgrading. Setup uses a self-signed certificate. Windows may display a trust warning. Verify downloads using SHA256SUMS-12.0.0.txt. See README.md for limitations and remaining roadmap items.
 
+### Working with version 12
+
+1. Open Edit drawing paths on an SVG. Select a stroke, adjust its weight or mark it to keep it in place. Protected strokes separate planning groups just like fills. Removing duplicates can still shorten earlier groups. Play sequence steps through strokes at a bounded review speed. Use the main preview for final timing. Show pen travel draws dashed connectors. Select Longest jump to inspect its destination. Restore original loads the SVG from before the first 12.0 path edit. Apply paths commits the changes and replaces custom reveal paths. Retaining a source copy increases project size.
+2. In Camera save timed views and enable Show camera path in edit mode. Drag a numbered handle or focus it and press arrow keys. Hold Shift for larger steps. Use the route map for overlapping positions. Move sends a key to the entered second. Scale multiplies times around zero so the last key lands at the project end.
+3. In Hand try Reach for a side entry or Swing for an arc. Edge aware rotates the wrist near the bottom edge. These are animated adjustments to existing hands. In Audio, Speech requests noise suppression and echo cancellation. Unprocessed requests both off. The driver determines availability. Audio input selection resets on restart.
+4. Open Artwork sets in Library. Create a set and Shift-click thumbnails to add or remove members. Choose View set to see members alone. Sets stay with local preferences. Inserted drawings travel with the project. Workspace settings include Compact, Standard and Large video tracks and High contrast.
+5. Try Start a school garden in Templates. All six new drawings can also be found in Scenes.
+
+### Scope and verification
+
+Use twelfth-test.cjs with a disposable Electron profile alongside the suites below. Check device-specific microphone quality, display scaling and graphics performance on the intended hardware. Release builds download dependencies during packaging. The installed editor works with local files and bundled models.
+
+Open roadmap items include 50 licensed photographic hand sets, fully articulated characters and advanced rigging, 10,000 individually composed illustrations, 500 individually directed templates, semantic stroke grouping, nested sequences, background rendering, richer local language models and native-reviewed handwriting, advanced speech mastering and expanded editable interchange. ARM64, trusted signing, differential offline updates, full endurance trials and independent usability studies are outstanding. No professional performance rating is certified.
+
+## Version 11 history
 ### Using the new tools
 
 1. Select an SVG and open Edit drawing paths. Compare pen travel before and after Plan strokes. It chooses nearby endpoints in groups of up to 512 lines and keeps filled shapes in their original stacking order. Optional duplicate removal checks identical opaque strokes within each group of unfilled paths. Check deliberate overdraw, direction and speed before applying. The distance estimate uses SVG units between paths. Applying the stroke order replaces any custom reveal. Undo restores the previous drawing.

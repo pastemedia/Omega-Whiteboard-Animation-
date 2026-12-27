@@ -901,6 +901,7 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
     "rulers",
     "hoverPreview",
     "floatInspector",
+    "rowHeight",
     "timelineHeight",
     "command",
   ];
@@ -1017,6 +1018,17 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
                 onChange={(e) => savePrefs({ timelineHeight: +e.target.value })}
               />
             </label>
+            <label>
+              Video track height
+              <select
+                value={prefs.rowHeight || "Standard"}
+                onChange={(e) => savePrefs({ rowHeight: e.target.value })}
+              >
+                <option>Compact</option>
+                <option>Standard</option>
+                <option>Large</option>
+              </select>
+            </label>
             <h2>Layout and shortcuts</h2>
             <div className="row">
               <label>
@@ -1026,6 +1038,7 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
                   onChange={(e) => savePrefs({ theme: e.target.value })}
                 >
                   <option>Midnight</option>
+                  <option>High contrast</option>
                   <option>Daylight</option>
                 </select>
               </label>

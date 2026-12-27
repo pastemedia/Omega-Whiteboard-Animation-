@@ -44,7 +44,7 @@ export function planStrokes(rows, clean = false) {
     }
   }
   const filtered = rows.filter((p) => {
-    if (p.fill !== "none") {
+    if (p.fixed || p.fill !== "none") {
       seen.clear();
       return true;
     }
@@ -56,7 +56,7 @@ export function planStrokes(rows, clean = false) {
   });
   for (const row of filtered) {
     const points = ends(row);
-    if (row.fill !== "none") {
+    if (row.fixed || row.fill !== "none") {
       flush();
       out.push(row);
       at = points[row.backwards ? 0 : 1];
@@ -67,4 +67,21 @@ export function planStrokes(rows, clean = false) {
   }
   flush();
   return travelLength(out) <= travelLength(filtered) ? out : filtered;
+}
+
+// One segment per lift. Use the same direction and path lengths as playback.
+export function jumps(rows) {
+  return rows.slice(1).map((p, i) => {
+    const a = rows[i],
+      u = ends(a)[a.backwards ? 0 : 1],
+      v = ends(p)[p.backwards ? 1 : 0];
+    return {
+      x1: u.x,
+      y1: u.y,
+      x2: v.x,
+      y2: v.y,
+      length: distance(u, v),
+      index: i + 1,
+    };
+  });
 }

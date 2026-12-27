@@ -782,3 +782,52 @@ fieldWork.forEach(([name, ...parts], i) =>
     tour: true,
   }),
 );
+
+[
+  [
+    "Start a school garden",
+    "Look inside a seed",
+    "Prepare the pots",
+    "Water gently",
+    54,
+    55,
+    57,
+  ],
+  [
+    "From seed to salad",
+    "Watch roots grow",
+    "Measure the shoot",
+    "Pick ripe tomatoes",
+    56,
+    58,
+    59,
+  ],
+  [
+    "Run a growth experiment",
+    "Use matching pots",
+    "Vary the water",
+    "Compare plant heights",
+    55,
+    57,
+    58,
+  ],
+  [
+    "A plant diary",
+    "Draw the seed",
+    "Label the roots",
+    "Record the harvest",
+    54,
+    56,
+    59,
+  ],
+].forEach(([name, ...parts], i) =>
+  module.exports.push({
+    name,
+    category: "School garden",
+    beats: parts.slice(0, 3),
+    layout: i,
+    art: parts.slice(3).map((n) => "valley-" + n),
+    icon: "valley-" + parts[3],
+    tour: true,
+  }),
+);

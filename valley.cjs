@@ -1071,6 +1071,116 @@ scenes.push(
       fig(3, "Writing", 128, 99, 1.05),
   ],
 );
+// Seed-to-harvest sequence. Order the layers from distant context to focal detail.
+const pot12 =
+  p("M-48 0H48L33 66H-33Z", red) +
+  b(-54, -10, 108, 19, gold, 6) +
+  p("M-38 24H38M-36 34H36");
+const sprout12 =
+  p(
+    "M0 0Q-7-43 4-85M0-38Q-45-29-52-71Q-15-76 0-38M0-58Q8-106 54-97Q44-58 0-58",
+    leaf,
+  ) + p("M-33-59L0-38M0-58L34-85");
+const fruit12 = repeat(3, (i) =>
+  at(
+    d(0, 0, 19, red) +
+      p("M0-16l-13-8 11 2 2-10 4 11 10-3Z", leaf) +
+      p("M-11-3q1-6 6-7", white),
+    i * 39,
+    (i % 2) * -14,
+  ),
+);
+const lens12 =
+  d(0, 0, 104, white) +
+  d(0, 0, 97, ivory) +
+  p("M71 79l47 49 13-14-49-47Z", navy);
+const bench12 =
+  wall +
+  b(192, 241, 370, 19, gold, 4) +
+  b(210, 260, 22, 48, ivory) +
+  b(519, 260, 22, 48, ivory);
+scenes.push(
+  [
+    "Inside a seed",
+    "botany seed diagram germination",
+    wall +
+      fig(2, "Presenting", 117, 88, 1.1) +
+      at(lens12, 366, 137) +
+      p("M322 174C270 130 356 44 408 93C455 128 389 225 322 174Z", gold) +
+      p(
+        "M332 164C296 135 358 66 397 103Q360 99 366 132Q376 165 332 164Z",
+        white,
+      ) +
+      p("M372 135Q389 143 403 121Q382 115 372 135L355 156", leaf),
+  ],
+  [
+    "Prepare the nursery",
+    "sowing soil plant pots",
+    bench12 +
+      fig(3, "Standing", 112, 95, 1.05) +
+      repeat(3, (i) =>
+        at(p("M-47-8Q-14-45 47-8Z", navy) + pot12, 252 + i * 123, 182, 0.85),
+      ) +
+      p("M245 98Q281 37 342 70L309 124Z", gold) +
+      p("M260 94L309 77M269 101l32-12") +
+      repeat(4, (i) => d(251 + 8 * i, 111 + 11 * i, 4, red)),
+  ],
+  [
+    "Root and shoot",
+    "germination root development soil",
+    wall +
+      fig(2, "Presenting", 122, 94, 1.09) +
+      at(lens12, 369, 139) +
+      p(
+        "M279 144Q311 130 362 143T459 144Q436 230 369 230Q296 219 279 144Z",
+        gold,
+      ) +
+      at(sprout12, 368, 145, 0.84) +
+      p("M368 142Q383 171 362 209M372 168l-28 14m28-5 21 13m-25 4-12 1"),
+  ],
+  [
+    "Water the seedlings",
+    "gardening irrigation watering can",
+    bench12 +
+      fig(3, "Standing", 116, 92, 1.09) +
+      at(sprout12 + pot12, 421, 174) +
+      p(
+        "M184 56Q142 95 186 109M185 54L261 38L276 80L335 45L341 57L274 115L209 135Z",
+        blue,
+      ) +
+      p("M326 39l21 26M346 56l6 10m4 8 4 9m-18-15 3 11m4 8 4 12"),
+  ],
+  [
+    "Measure plant growth",
+    "ruler graph experiment heights science",
+    bench12 +
+      fig(2, "Writing", 104, 96, 1.08) +
+      repeat(3, (i) =>
+        at(
+          at(sprout12, 0, 0, 0.56 + i * 0.38) + pot12,
+          246 + i * 107,
+          183,
+          0.85,
+        ),
+      ) +
+      b(510, 36, 27, 204, gold) +
+      repeat(16, (i) => p("M510 " + (47 + i * 12) + "h" + (i % 4 ? 9 : 18))),
+  ],
+  [
+    "Tomato harvest",
+    "farmer vegetables basket food market",
+    hills +
+      fig(3, "Presenting", 117, 91, 1.14) +
+      at(sprout12, 444, 285, 2.3) +
+      at(fruit12, 399, 185) +
+      p("M181 237Q245 51 343 237", "none", 8) +
+      at(fruit12, 211, 224, 1.3) +
+      p("M174 231H355L323 305H205Z", gold) +
+      p(
+        "M190 257H340M200 280H330M210 232l20 72m15-72 6 72m30-72-5 72m39-72-19 72",
+      ),
+  ],
+);
 module.exports = (add) => {
   scenes.forEach(([name, tags, body], i) =>
     add(

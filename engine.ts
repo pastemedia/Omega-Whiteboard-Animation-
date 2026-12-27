@@ -204,6 +204,7 @@ export function parse(svg) {
             node,
             len,
             line: new Path2D(path),
+            fixed: el.getAttribute("data-fixed") === "1",
             speed: clamp(Number(el.getAttribute("data-speed")) || 1, 0.1, 10),
             backwards: el.getAttribute("data-reverse") === "1",
             stroke: p.stroke === "currentColor" ? ink : p.stroke,
@@ -1129,33 +1130,55 @@ export class Stage {
             Object.entries(point[6]).map(([k, v]) => [k, v ?? undefined]),
           )
         : project;
-      const fade =
-        style.arrival === "Fade" || style.arrival === "Slide"
-          ? clamp(point[7], 0, 1)
-          : 1;
+      const fade = ["Fade", "Slide", "Reach", "Swing"].includes(style.arrival)
+        ? clamp(point[7], 0, 1)
+        : 1;
+      const side =
+        point[5] > 0.78 ? "Left" : point[5] < 0.22 ? "Right" : style.side;
+      const mirror = side === "Left" ? -1 : 1,
+        reach = (1 - fade) ** 2;
+      const edge = clamp((point[1] - 0.72) * 4, 0, 1);
+      const pose =
+        style.wristMode === "Edge aware"
+          ? -0.73 * edge
+          : style.wristMode === "Expressive"
+            ? 0.18 * Math.cos(point[2]) + 0.08 * Math.sin((time || 0) * 6)
+            : 0;
       const lift = (style.liftHeight ?? 100) / 100;
       ctx.save();
       ctx.globalAlpha *= fade;
       drawHand(
         ctx,
-        point[0] * W,
+        point[0] * W +
+          mirror *
+            H *
+            reach *
+            (style.arrival === "Reach"
+              ? 0.28
+              : style.arrival === "Swing"
+                ? 0.14
+                : 0),
         point[1] * H +
+          (style.arrival === "Swing"
+            ? H * 0.19 * Math.sin(Math.PI * reach)
+            : 0) +
           H *
             ((style.arrival === "Slide" ? 0.14 * (1 - fade) ** 2 : 0) -
               0.018 * (lift - 1) * point[3]),
         {
           ...style,
-          side:
-            point[5] > 0.78 ? "Left" : point[5] < 0.22 ? "Right" : style.side,
+          side,
           grip:
             (1 - point[3]) *
               (0.68 * Math.cos(point[2]) + 0.32 * Math.sin((time || 0) * 9)) -
             point[3],
           wrist:
-            (style.flex ?? 1) *
-            (0.16 * Math.sin(point[2]) +
-              0.04 * Math.cos((time || 0) * 4) +
-              point[3] * 0.11),
+            (style.arrival === "Swing" ? 0.6 * reach : 0) +
+            pose +
+            (style.wristMode === "Steady" ? 0 : (style.flex ?? 1)) *
+              (0.16 * Math.sin(point[2]) +
+                0.04 * Math.cos((time || 0) * 4) +
+                point[3] * 0.11),
           liftAmount: Math.min(1, point[3] * lift),
           erasing: point[4],
         },

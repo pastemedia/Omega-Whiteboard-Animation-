@@ -132,6 +132,7 @@ export function Nodes({ o, patch }) {
         opacity: q.opacity,
         "fill-rule": q.rule,
         "data-speed": q.speed,
+        "data-fixed": q.fixed ? "1" : "0",
         "data-reverse": q.backwards ? "1" : "0",
       }))
         el.setAttribute(k, v);

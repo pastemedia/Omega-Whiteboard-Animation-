@@ -15,8 +15,8 @@ async function run() {
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
     assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "11.0.0");
-    assert.equal(await page.locator(".storyGrid button").count(), 266);
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "12.0.0");
+    assert.equal(await page.locator(".storyGrid button").count(), 270);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);
     await page
@@ -42,6 +42,23 @@ async function run() {
     await page.getByText("Trace handwriting", { exact: true }).click();
     await page.getByText("Trace handwriting", { exact: true }).waitFor();
     await page.getByText("Edit drawing paths", { exact: true }).waitFor();
+    await page.getByText("Edit drawing paths", { exact: true }).click();
+    await page.getByLabel("Keep this stroke in place during planning").check();
+    await page.getByLabel("Show pen travel").check();
+    await page
+      .getByRole("button", { name: "Plan strokes", exact: true })
+      .click();
+    assert.ok(
+      await page
+        .getByLabel("Keep this stroke in place during planning")
+        .isChecked(),
+    );
+    await page
+      .locator(".pathGrid")
+      .locator("..")
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    console.log("Protected path editor passed");
     await page.getByText("Stroke studio").click();
     await page.getByLabel("Medium").selectOption("Calligraphy");
     await page.getByTitle("Production desk", { exact: true }).click();

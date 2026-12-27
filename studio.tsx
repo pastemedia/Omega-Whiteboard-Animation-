@@ -1,6 +1,7 @@
 import { slides, vectors, webBook, editorial } from "./delivery";
 import { HandShelf } from "./figures";
 import { checkValue, voiceEdges } from "./fidelity";
+import { CanvasCues } from "./direction";
 import { monitor, HoverArt, InlineType, trim } from "./workspace";
 import { checkpoints } from "./checkpoints";
 import { Queue, Desk, Mixer, Nodes } from "./professional";
@@ -242,6 +243,24 @@ const LibraryPanel = React.memo(
       [searching, Searching] = state(false);
     const [license, License] = state(""),
       [importInfo, ImportInfo] = state("");
+    const [shelf, Shelf] = state(""),
+      [label, Label] = state("");
+    const shelves = prefs.shelves || [],
+      active = shelves.find((a) => a.id === shelf);
+    function assign(id) {
+      save({
+        shelves: shelves.map((v) =>
+          v !== active
+            ? v
+            : {
+                ...v,
+                ids: v.ids.includes(id)
+                  ? v.ids.filter((x) => x !== id)
+                  : [id, ...v.ids],
+              },
+        ),
+      });
+    }
     const [hover, Hover] = state("");
     const [mono, setMono] = state(false),
       [q, Q] = state(""),
@@ -272,11 +291,16 @@ const LibraryPanel = React.memo(
         (filter === "All" || filter === o.style) &&
         (cat === "All categories" || cat === o.category) &&
         (collection === "All artwork" ||
+          shelves.some(
+            (s) => "Set · " + s.name === collection && s.ids.includes(o.id),
+          ) ||
           (collection === "My library"
             ? o.svg
             : (collection === "Favourites"
                 ? prefs.favs
-                : prefs.recent
+                : collection === "Recent"
+                  ? prefs.recent
+                  : []
               )?.includes(o.id))),
     );
     if (collection === "Recent")
@@ -391,7 +415,13 @@ const LibraryPanel = React.memo(
         )}
         <div className="row">
           <Select
-            list={["All artwork", "Favourites", "Recent", "My library"]}
+            list={[
+              "All artwork",
+              "Favourites",
+              "Recent",
+              "My library",
+              ...shelves.map((v) => "Set · " + v.name),
+            ]}
             value={collection}
             set={K}
           />
@@ -401,6 +431,84 @@ const LibraryPanel = React.memo(
             set={C}
           />
         </div>
+        <details className="sets12">
+          <summary>
+            Artwork sets
+            {active ? " · " + active.name + " (" + active.ids.length + ")" : ""}
+          </summary>
+          <div className="row">
+            <input
+              placeholder="New artwork set"
+              aria-label="New artwork set"
+              value={label}
+              maxLength={42}
+              onChange={(e) => Label(e.target.value)}
+            />
+            <button
+              disabled={
+                !label.trim() ||
+                shelves.some(
+                  (v) => v.name.toLowerCase() === label.trim().toLowerCase(),
+                )
+              }
+              onClick={() => {
+                const id = uid();
+                save({
+                  shelves: [...shelves, { id, name: label.trim(), ids: [] }],
+                });
+                Shelf(id);
+                Label("");
+              }}
+            >
+              Create set
+            </button>
+          </div>
+          <select
+            aria-label="Active artwork set"
+            value={shelf}
+            onChange={(e) => Shelf(e.target.value)}
+          >
+            <option value="">Choose a set</option>
+            {shelves.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} · {v.ids.length}
+              </option>
+            ))}
+          </select>
+          {active && (
+            <>
+              <small>
+                Shift-click a drawing to add or remove it. A tick marks members.
+              </small>
+              <div className="row">
+                <button
+                  onClick={() => {
+                    Meaning(null);
+                    C("All categories");
+                    F("All");
+                    Q("");
+                    K("Set · " + active.name);
+                  }}
+                >
+                  View set
+                </button>
+                <button
+                  onClick={() => {
+                    if (
+                      confirm("Remove this set? Artwork stays in your library.")
+                    ) {
+                      save({ shelves: shelves.filter((v) => v !== active) });
+                      K("All artwork");
+                      Shelf("");
+                    }
+                  }}
+                >
+                  Delete set
+                </button>
+              </div>
+            </>
+          )}
+        </details>
         <div className="row tabs">
           {["All", "Sketch", "Outline", "Colour"].map((f) => (
             <B key={f} active={f === filter} onClick={() => F(f)}>
@@ -474,7 +582,11 @@ const LibraryPanel = React.memo(
                   onDragStart={(e) =>
                     e.dataTransfer.setData("application/ink", JSON.stringify(o))
                   }
-                  onClick={() => {
+                  onClick={(e) => {
+                    if (active && e.shiftKey) {
+                      assign(o.id);
+                      return;
+                    }
                     if (!o.svg) return;
                     if (target && replace === target.id) {
                       swap(o);
@@ -482,6 +594,9 @@ const LibraryPanel = React.memo(
                     } else add(o);
                   }}
                 >
+                  {active?.ids.includes(o.id) && (
+                    <span className="member12">✓</span>
+                  )}
                   {o.svg &&
                     (o.id === hover ? <HoverArt svg={o.svg} /> : thumb(o))}
                   <B
@@ -597,7 +712,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
           value={p.arrival || "Immediate"}
           onChange={(e) => change({ arrival: e.target.value })}
         >
-          {["Immediate", "Fade", "Slide"].map((s) => (
+          {["Immediate", "Fade", "Slide", "Reach", "Swing"].map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>
@@ -609,6 +724,17 @@ function HandPanel({ p, change, prefs, savePrefs }) {
         value={p.liftHeight ?? 100}
         set={(liftHeight) => change({ liftHeight })}
       />
+      <label>
+        Wrist motion
+        <select
+          value={p.wristMode || "Classic"}
+          onChange={(e) => change({ wristMode: e.target.value })}
+        >
+          {["Classic", "Steady", "Expressive", "Edge aware"].map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </label>
       <h2>Drawing hand</h2>
       {field(
         "gripBuild",
@@ -805,7 +931,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
         disabled={!name.trim()}
         onClick={() => {
           const style = Object.fromEntries(
-            "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle arrival liftHeight nibX nibY customHand flex autoSide"
+            "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle arrival wristMode liftHeight nibX nibY customHand flex autoSide"
               .split(" ")
               .map((k) => [k, p[k] ?? null]),
           );
@@ -1009,6 +1135,9 @@ function App() {
     [hint, Hint] = state(""),
     [modal, Z] = state(false),
     [progress, J] = state(null),
+    [inputs, Inputs] = state([]),
+    [mic, Mic] = state(""),
+    [filterMic, FilterMic] = state("System default"),
     [countIn, CountIn] = state(0),
     [waiting, Waiting] = state(""),
     [level, Level] = state(-60),
@@ -1826,6 +1955,28 @@ function App() {
           .filter(Boolean),
       });
   }
+  effect(() => {
+    const devices = navigator.mediaDevices;
+    let active = true;
+    async function refresh() {
+      try {
+        const list = (await devices.enumerateDevices()).filter(
+          (v) =>
+            v.kind === "audioinput" && v.deviceId && v.deviceId !== "default",
+        );
+        if (active) {
+          Inputs(list);
+          Mic((id) => (list.some((v) => v.deviceId === id) ? id : ""));
+        }
+      } catch {}
+    }
+    refresh();
+    devices?.addEventListener("devicechange", refresh);
+    return () => {
+      active = false;
+      devices?.removeEventListener("devicechange", refresh);
+    };
+  }, [recording]);
   async function record() {
     if (rec.current) {
       rec.current.stop();
@@ -1858,7 +2009,18 @@ function App() {
     try {
       await audio.resume();
       if (token.cancelled) return;
-      token.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      token.stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          ...(mic ? { deviceId: { exact: mic } } : {}),
+          ...(filterMic === "System default"
+            ? {}
+            : {
+                noiseSuppression: filterMic === "Speech",
+                echoCancellation: filterMic === "Speech",
+                autoGainControl: false,
+              }),
+        },
+      });
       if (token.cancelled) {
         token.stream.getTracks().forEach((t) => t.stop());
         return;
@@ -2811,6 +2973,37 @@ function App() {
                 result. Preview keeps original levels.
               </small>
               <label>
+                Microphone input
+                <select
+                  value={mic}
+                  disabled={!!waiting || recording}
+                  onChange={(e) => Mic(e.target.value)}
+                >
+                  <option value="">System microphone</option>
+                  {inputs.map((v, i) => (
+                    <option value={v.deviceId} key={v.deviceId}>
+                      {v.label || "Input " + (i + 1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Capture processing
+                <select
+                  value={filterMic}
+                  disabled={!!waiting || recording}
+                  onChange={(e) => FilterMic(e.target.value)}
+                >
+                  {["System default", "Speech", "Unprocessed"].map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+              <small>
+                Speech requests echo and noise reduction. Unprocessed requests
+                raw input. Hardware support varies.
+              </small>
+              <label>
                 Recording countdown
                 <select
                   disabled={!!waiting || recording}
@@ -3314,6 +3507,17 @@ function App() {
                   stage={stage.current}
                 />
               )}
+              {prefs.flight &&
+                tab === "Camera" &&
+                time == null &&
+                stage.current &&
+                !!p.cameraCues?.length && (
+                  <CanvasCues
+                    stage={stage.current}
+                    keys={p.cameraCues}
+                    {...{ view, size, change }}
+                  />
+                )}
               {prefs.rulers && time == null && (
                 <>
                   <div className="ruler topRule">
@@ -4081,6 +4285,13 @@ function App() {
                   />{" "}
                   Show camera path
                 </label>
+                {prefs.flight && (
+                  <small>
+                    Drag numbered timed views on the canvas or focus one and use
+                    arrow keys. Shift moves farther. Use the map for overlapping
+                    keys.
+                  </small>
+                )}
                 <h2>Camera view</h2>
                 <div className="row">
                   <button
@@ -4229,7 +4440,7 @@ function App() {
                       disabled={o.locked}
                       onClick={() => {
                         const style = Object.fromEntries(
-                          "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle arrival liftHeight nibX nibY flex autoSide"
+                          "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle arrival wristMode liftHeight nibX nibY flex autoSide"
                             .split(" ")
                             .map((k) => [k, p[k] ?? null]),
                         );
@@ -4351,7 +4562,7 @@ function App() {
             Audio
           </B>
         </div>
-        <div className="timeline">
+        <div className="timeline" data-rows={prefs.rowHeight}>
           <div
             className="tracks"
             style={{ minWidth: Math.max(1, total) * scale }}
@@ -4632,7 +4843,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
-              <small>11.0 Professional</small>
+              <small>12.0 Professional</small>
               <button
                 className="leave"
                 title="Return to editor"
