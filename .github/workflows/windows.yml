@@ -65,4 +65,5 @@ jobs:
           cd release
           sha256sum -c SHA256SUMS-12.0.0.txt
           test "$(gh release view v12.0.0 --json isDraft -q .isDraft)" = true
+          test "$(gh release view v12.0.0 --json targetCommitish -q .targetCommitish)" = "$GITHUB_SHA"
           gh release upload v12.0.0 --clobber InkTrail-12.0.0-* SHA256SUMS-12.0.0.txt

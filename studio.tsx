@@ -1136,7 +1136,7 @@ function App() {
     [modal, Z] = state(false),
     [progress, J] = state(null),
     [inputs, Inputs] = state([]),
-    [mic, Mic] = state(""),
+    [mic, SelectMic] = state(""),
     [filterMic, FilterMic] = state("System default"),
     [countIn, CountIn] = state(0),
     [waiting, Waiting] = state(""),
@@ -1966,7 +1966,7 @@ function App() {
         );
         if (active) {
           Inputs(list);
-          Mic((id) => (list.some((v) => v.deviceId === id) ? id : ""));
+          SelectMic((id) => (list.some((v) => v.deviceId === id) ? id : ""));
         }
       } catch {}
     }
@@ -2977,7 +2977,7 @@ function App() {
                 <select
                   value={mic}
                   disabled={!!waiting || recording}
-                  onChange={(e) => Mic(e.target.value)}
+                  onChange={(e) => SelectMic(e.target.value)}
                 >
                   <option value="">System microphone</option>
                   {inputs.map((v, i) => (

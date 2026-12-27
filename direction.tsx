@@ -287,7 +287,7 @@ export function CameraTrack({ p, change, cam, cursor, total, recall }) {
       </button>
       {keys.length > 1 && (
         <button
-          disabled={total <= 0 || keys.at(-1).time === total}
+          disabled={total <= 0 || keys.at(-1).time <= 0 || keys.at(-1).time === total}
           onClick={() =>
             change({
               cameraCues: keys.map((v, i) => ({
@@ -579,11 +579,7 @@ export function CanvasCues({ stage, keys, change, view, size }) {
                   e.stopPropagation();
                   if (
                     drag?.index === i &&
-                    drag.pt !== points[i] &&
-                    (drag.pt[0] !== x ||
-                      drag.pt[1] !== y ||
-                      x !== points[i][0] ||
-                      y !== points[i][1])
+                    (x !== points[i][0] || y !== points[i][1])
                   )
                     commit(i, pos(e));
                   Drag(null);
