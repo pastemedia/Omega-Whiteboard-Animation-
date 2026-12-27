@@ -2608,6 +2608,7 @@ function App() {
         <aside className="left">
           {mode === "Cast" && (
             <Cast
+              catalog={catalog}
               project={p}
               key={o?.id || "new"}
               o={o}

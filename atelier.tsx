@@ -1,3 +1,4 @@
+import { storyRig } from "./story-rig";
 import { planStrokes, travelLength } from "./strokes";
 import { presentationText } from "./interchange";
 import { Storyboard } from "./workbench";
@@ -7,7 +8,7 @@ import { parse, create, loadImage, uid } from "./engine";
 import { channels, read, waveform, buffers } from "./audio";
 const url = (s) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(s);
 const api = window.ink;
-export function Cast({ o, patch, prefs, save, view, add, project }) {
+export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) {
   const [cfg, set] = useState(
     o?.actor || {
       ...rig.profile(0),
@@ -18,6 +19,9 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
       alive: true,
     },
   );
+  const [loading, Loading] = useState(false);
+  const [rigError, RigError] = useState("");
+  const story = catalog.filter(a=>a.id.startsWith("story-cast-"));
   const [progress, seek] = useState(0);
   const bones = rig.pose(cfg, progress / 100);
   const handles = [],
@@ -60,6 +64,25 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
   return (
     <div className="scroll kit">
       <h2>Character studio</h2>
+      <label>Story cast · articulated SVG
+        <select aria-label="Story cast character" disabled={loading} value="" onChange={async e=>{
+          const row=story.find(a=>a.id===e.target.value);
+          if(!row)return;
+          Loading(true);RigError("");
+          try{
+            const [source]=await api.art([row.id]);
+            set(storyRig(source,row.name));seek(0);
+          }catch(err){RigError(err.message)}finally{Loading(false)}
+        }}>
+          <option value="" disabled>{loading?"Loading…":"Load a pose…"}</option>
+          {Array.from(new Set(story.map(a=>a.category))).map(cat=>
+            <optgroup key={cat} label={cat.split(" - ").pop()}>
+              {story.filter(a=>a.category===cat).map(a=><option value={a.id} key={a.id}>{a.name}</option>)}
+            </optgroup>)}
+        </select>
+      </label>
+      {rigError&&<p role="alert">{rigError}</p>}
+      {cfg.cutout?.chains&&<small>Open Skeleton to drag wrists and ankles. Props stay fixed until attached.</small>}
       <Cutout {...{ cfg, set }} />
       <img className="portrait" src={url(svg)} />
       <label>
@@ -326,7 +349,8 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
         </label>
         <svg
           className="poseCanvas"
-          viewBox="-110 -55 230 252"
+          viewBox={cfg.cutout ? "0 0 "+cfg.cutout.w+" "+cfg.cutout.h : "-110 -55 230 252"}
+          style={{touchAction:"none"}}
           aria-label="Pose canvas"
           onPointerMove={(e) => {
             if (!drag.current) return;
@@ -337,13 +361,13 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
           }}
           onLostPointerCapture={() => (drag.current = null)}
         >
-          <image href={url(svg)} x="-110" y="-55" width="230" height="252" />
+          <image href={url(svg)} x={cfg.cutout?0:-110} y={cfg.cutout?0:-55} width={cfg.cutout?.w||230} height={cfg.cutout?.h||252} />
           {handles.map((h, i) => (
             <circle
               key={i}
               cx={h.tip[0]}
               cy={h.tip[1]}
-              r={10}
+              r={cfg.cutout?19:10}
               fill="#04a69188"
               stroke="#135960"
               onPointerDown={(e) => {
@@ -743,6 +767,7 @@ export function StrokeEditor({ o, patch, close }) {
           "fill-rule": r.rule,
           "stroke-width": r.width,
           opacity: r.opacity,
+          "data-layer": r.layer || "",
           "data-fixed": +!!r.fixed,
           "data-speed": r.speed || 1,
           "data-reverse": +r.backwards,
@@ -856,6 +881,14 @@ export function StrokeEditor({ o, patch, close }) {
           <div className="kit">
             {mode === "Order" ? (
               <>
+                {rows[sel]?.layer && <details>
+                  <summary>Layer · {rows[sel].layer}</summary>
+                  <select aria-label="Stroke layer" value={rows[sel].layer} onChange={e=>S(rows.findIndex(r=>r.layer===e.target.value))}>
+                    {Array.from(new Set(rows.map(r=>r.layer).filter(Boolean))).map(layer=><option key={layer}>{layer}</option>)}
+                  </select>
+                  <button onClick={()=>setRows(rows.map(r=>r.layer===rows[sel].layer?{...r,fixed:!rows[sel].fixed}:r))}>{rows[sel].fixed?"Unlock layer":"Protect layer"}</button>
+                  <button onClick={()=>setRows(rows.map(r=>r.layer===rows[sel].layer?{...r,speed:rows[sel].speed}:r))}>Copy speed to layer</button>
+                </details>}
                 <select
                   size={5}
                   aria-label="Stroke sequence"
@@ -1508,6 +1541,13 @@ function Cutout({ cfg, set }) {
               <option key={k}>{k}</option>
             ))}
           </select>
+          {model.parts.some(q=>q.layer==="foreground_props_and_effects")&&
+            <label>Attach foreground props
+              <select aria-label="Attach foreground props" value={model.parts.find(q=>q.layer==="foreground_props_and_effects").joint}
+                onChange={e=>update({parts:model.parts.map(q=>q.layer==="foreground_props_and_effects"?{...q,joint:e.target.value}:q)})}>
+                <option value="Fixed">Fixed</option><option value="LeftElbow">Left forearm</option><option value="RightElbow">Right forearm</option>
+              </select>
+            </label>}
           <button
             className={pivot ? "active" : ""}
             disabled={joint === "Fixed"}
@@ -1537,7 +1577,7 @@ function Cutout({ cfg, set }) {
                   q.joint === joint ? Math.max(model.w / 120, q.width) : q.width
                 }
                 onClick={() => {
-                  if (pivot) return;
+                  if (pivot || q.chain) return;
                   A(i);
                   update({
                     parts: model.parts.map((p, k) =>

@@ -123,7 +123,7 @@ function matrix(raw) {
   return m;
 }
 // Build inert geometry only. Never attach imported markup to the document.
-export function parse(svg) {
+export function parse(svg, onPath = null) {
   if (svg.length > 4000000 || /<!DOCTYPE|<!ENTITY/i.test(svg))
     throw Error("Unsupported SVG document");
   const doc = parser.parseFromString(svg, "image/svg+xml"),
@@ -154,6 +154,8 @@ export function parse(svg) {
       )
     )
       return;
+    if (tag === "g" || el.hasAttribute("data-layer"))
+      p.layer = (el.getAttribute("data-layer") || el.getAttribute("inkscape:label") || el.id || p.layer || "").slice(0, 128);
     const layerName = (
       el.getAttribute("data-joint") ||
       el.getAttribute("inkscape:label") ||
@@ -197,8 +199,10 @@ export function parse(svg) {
         );
         node.setAttribute("d", path);
         let len = node.getTotalLength();
+        if (len > 0 && typeof onPath === "function") onPath(el);
         if (len > 0)
           paths.push({
+            layer: p.layer || "",
             jointName: p.jointName,
             d: path,
             node,

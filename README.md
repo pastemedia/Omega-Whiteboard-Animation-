@@ -2,7 +2,18 @@
 
 Windows 10/11 x64 · SB Luwang · Omega Offset Printers
 
-For offline use, install **InkTrail-12.0.1-Setup-x64.exe**. It includes all five local model packs. Portable includes the packs too. Compact accepts a local import of the extracted Models ZIP. Default launches lock updates. The optional online shortcut is separate.
+For offline use, install **InkTrail-12.0.2-Setup-x64.exe**. It includes all five local model packs. Portable includes the packs too. Compact accepts a local import of the extracted Models ZIP. Default launches lock updates. The optional online shortcut is separate.
+
+### 12.0.2 · Pose a Story cast character
+
+1. Open **Cast** and choose a pose from **Story cast**. This creates an editable working copy. Library inserts keep the original illustration for stroke drawing.
+2. Expand **Skeleton**, choose a time between the two neutral keys and drag a green wrist or ankle. Use the head slider to tilt the head. Click **Add character** or **Apply** to keep your changes. Preview the clip to check motion.
+3. For held objects, open **Rig a layered SVG** and attach the foreground layer to a forearm. Left and right refer to the viewer. That setting moves all foreground effects together. Select individual paths for finer control. Background objects stay stationary. Keep motion inside the original viewBox to avoid clipping. Face and speech controls are for the built-in cast.
+4. For ordinary layered SVG drawings open the stroke editor and select a stroke with a named layer. Use **Layer** to jump between groups, protect the group during planning or copy the selected speed to the group.
+
+The offline launch blocks web and WebSocket requests in the shared Electron session for the editor, background export and preview monitor. Use the separate updates shortcut only when you want online update checks.
+
+### Studio 12 highlights
 
 - Follow the dashed lines between strokes and jump to the longest gap. Protect strokes during planning, preview the sequence, adjust line weight and restore the source drawing.
 - Drag timed camera centres on the canvas, nudge with arrow keys, move individual keys or scale camera timing to the project.

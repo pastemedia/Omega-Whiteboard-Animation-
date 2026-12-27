@@ -983,20 +983,28 @@ function character(
         ")"
       );
     };
+    const limbs = new Map();
+    for (const [key, chain] of Object.entries(c.cutout.chains || {})) {
+      const {side, parent, child, leg, end} = chain;
+      const root = pivots[key], joint = pivots[side + child];
+      const [mid, tip] = bend(root, joint, end, c.bones || {}, side, parent, child);
+      c.handles?.push({root, joint, end, side, leg, tip});
+      limbs.set(key, "M" + root.map(Number).join(" ") + "L" + mid.join(" ") + "L" + tip.join(" "));
+    }
     return art(
       parts
         .map((q) => {
           const base = q.joint
             .replace("Elbow", "Shoulder")
             .replace("Knee", "Hip");
-          const t =
+          const t = limbs.has(q.chain) ? "" :
             (base === q.joint ? "" : transform(base) + " ") +
             transform(q.joint);
           return (
             '<path transform="' +
             t +
             '" d="' +
-            encode(q.d) +
+            encode(limbs.get(q.chain) || q.d) +
             '" stroke="' +
             encode(q.stroke) +
             '" fill="' +

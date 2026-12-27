@@ -20,6 +20,7 @@ const offlineOnly =
   safe ||
   process.argv.includes("--offline") ||
   process.env.INKTRAIL_OFFLINE === "1";
+if (offlineOnly) app.commandLine.appendSwitch("disable-background-networking");
 if (safe) {
   app.commandLine.appendSwitch("use-gl", "angle");
   app.commandLine.appendSwitch("use-angle", "swiftshader");
@@ -702,6 +703,12 @@ handle("finish", async (cancel) => {
   }
 });
 app.whenReady().then(() => {
+  // The editor, monitor and background export all share this session.
+  if (offlineOnly) {
+    session.defaultSession.webRequest.onBeforeRequest((request, respond) => {
+      respond({ cancel: /^(https?|wss?|ftp):/i.test(request.url) });
+    });
+  }
   session.defaultSession.setPermissionRequestHandler((wc, p, cb, details) =>
     cb(
       wc === win.webContents &&

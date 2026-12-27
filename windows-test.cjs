@@ -15,7 +15,7 @@ async function run() {
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
     assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "12.0.1");
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "12.0.2");
     const count = await page.evaluate(async () => {
       const { rows } = await window.ink.catalog();
       const cast = rows.filter((row) => row.id.startsWith("story-cast-"));
