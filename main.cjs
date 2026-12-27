@@ -280,6 +280,77 @@ handle("open", async (kind, id) => {
     return data;
   }
 });
+// One hidden renderer per export. Only the editor can start/control it.
+// FFmpeg lifetime and final-file replacement stay in the existing encoder.
+let background;
+ipcMain.handle("renderBackground", (event, spec) => {
+  if (event.sender !== win.webContents || !job || background)
+    throw Error("No available export");
+  const child = new BrowserWindow({
+    show: false,
+    skipTaskbar: true,
+    webPreferences: {
+      backgroundThrottling: false,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      preload: path.join(root, "preload.cjs"),
+      additionalArguments: ["--ink-render-child"],
+    },
+  });
+  const wc = child.webContents;
+  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+  wc.on("will-navigate", (e) => e.preventDefault());
+  return new Promise((resolve, reject) => {
+    const state = (background = {
+      wc,
+      paused: false,
+      stop,
+      ready: () => clearTimeout(startup),
+    });
+    const startup = setTimeout(
+      () => stop("Background renderer did not start"),
+      90000,
+    );
+    function stop(error) {
+      if (background !== state) return;
+      clearTimeout(startup);
+      background = null;
+      if (!child.isDestroyed()) child.destroy();
+      if (error) reject(Error(error));
+      else resolve(true);
+    }
+    wc.once("render-process-gone", (_, details) =>
+      stop("Renderer stopped · " + details.reason),
+    );
+    child.once("closed", () => stop("Background window closed"));
+    child
+      .loadFile(path.join(root, "dist/index.html"), { hash: "render" })
+      .then(() => {
+        if (background !== state) return;
+        wc.send("renderStart", spec);
+        if (state.paused) wc.send("renderPause", true);
+      })
+      .catch((e) => stop(e.message));
+  });
+});
+ipcMain.on("renderControl", (event, action) => {
+  if (event.sender !== win.webContents || !background) return;
+  if (action === "cancel") background.stop();
+  else {
+    background.paused = action === "pause";
+    background.wc.send("renderPause", background.paused);
+  }
+});
+ipcMain.on("renderReport", (event, progress, note) => {
+  if (event.sender !== background?.wc) return;
+  if (progress === "ready") background.ready();
+  else if (progress === "done") background.stop();
+  else if (progress === "failed")
+    background.stop(note || "Frame rendering failed");
+  else if (Number.isFinite(progress))
+    win.webContents.send("renderProgress", progress, note);
+});
 function clean(j) {
   if (j === job) job = null;
   fs.rmSync(j.dir, { recursive: true, force: true, maxRetries: 3 });
@@ -722,6 +793,7 @@ app.whenReady().then(() => {
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.loadFile(path.join(root, "dist/index.html"));
   win.on("closed", () => {
+    background?.stop();
     if (job) {
       let j = job;
       j.proc.stdin.destroy();

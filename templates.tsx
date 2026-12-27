@@ -1,3 +1,4 @@
+import { HoverArt } from "./workspace";
 import { direct } from "./workbench";
 import React, { useState, useEffect } from "react";
 import topics from "./blueprints.cjs";
@@ -128,7 +129,42 @@ export async function compose(
   }
   return { items, name };
 }
+function ShotPreview({ topic, cover }) {
+  const [art, Art] = useState([]),
+    [step, Step] = useState(0);
+  useEffect(() => {
+    let live = true,
+      timer;
+    const delayed = setTimeout(async () => {
+      try {
+        const rows = await window.ink.art(
+          topic.art || ["t-bulb", "t-list", "t-circle-check"],
+        );
+        if (!live || !rows.length || rows.some((s) => !s)) return;
+        Art(rows);
+        timer = setInterval(() => Step((n) => (n + 1) % rows.length), 2500);
+      } catch {
+        /* Keep the cover visible if this local preview cannot load. */
+      }
+    }, 280);
+    return () => {
+      live = false;
+      clearTimeout(delayed);
+      clearInterval(timer);
+    };
+  }, [topic]);
+  return art.length ? (
+    <>
+      <HoverArt key={step} svg={art[step]} />
+      <strong>{topic.beats[step]}</strong>
+    </>
+  ) : (
+    cover
+  );
+}
 export function Templates({ choose }) {
+  const [animate, Animate] = useState(false),
+    [active, Active] = useState(null);
   const [seconds, duration] = useState(0),
     [frame, setFrame] = useState("Wide");
   const [query, find] = useState(""),
@@ -180,6 +216,14 @@ export function Templates({ choose }) {
       </div>
       <div className="row storyOptions">
         <label>
+          <input
+            type="checkbox"
+            checked={animate}
+            onChange={(e) => Animate(e.target.checked)}
+          />{" "}
+          Animate previews
+        </label>
+        <label>
           Length
           <select
             aria-label="Storyboard length"
@@ -211,6 +255,11 @@ export function Templates({ choose }) {
         {result.map((t) => (
           <button
             key={t.name}
+            onPointerEnter={() => animate && Active(t)}
+            onPointerLeave={() => animate && Active(null)}
+            onFocus={() => animate && Active(t)}
+            onBlur={() => animate && Active(null)}
+            aria-label={t.name}
             title={t.beats.join(" → ")}
             onClick={() => choose(() => compose(t, seconds, frame))}
           >
@@ -225,11 +274,22 @@ export function Templates({ choose }) {
                 ][t.layout],
               }}
             >
-              <img loading="lazy" decoding="async" src={icons[t.icon]} alt="" />
-              <strong>{t.name}</strong>
+              {animate && active === t ? (
+                <ShotPreview topic={t} cover={<strong>{t.name}</strong>} />
+              ) : (
+                <>
+                  <img
+                    loading="lazy"
+                    decoding="async"
+                    src={icons[t.icon]}
+                    alt=""
+                  />
+                  <strong>{t.name}</strong>
+                </>
+              )}
             </div>
             <small>{t.category} · 4 shots</small>
-            <span>{t.beats[0]}</span>
+            <span>{animate && active === t ? t.name : t.beats[0]}</span>
           </button>
         ))}
         {!result.length && <p>Try another topic or category.</p>}

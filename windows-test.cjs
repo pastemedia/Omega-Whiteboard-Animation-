@@ -15,7 +15,7 @@ async function run() {
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
     assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "12.0.0");
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "12.0.1");
     assert.equal(await page.locator(".storyGrid button").count(), 270);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);

@@ -2,7 +2,7 @@
 
 Windows 10/11 x64 · SB Luwang · Omega Offset Printers
 
-For offline use, install **InkTrail-12.0.0-Setup-x64.exe**. It includes all five local model packs. Portable includes the packs too. Compact accepts a local import of the extracted Models ZIP. Default launches lock updates. The optional online shortcut is separate.
+For offline use, install **InkTrail-12.0.1-Setup-x64.exe**. It includes all five local model packs. Portable includes the packs too. Compact accepts a local import of the extracted Models ZIP. Default launches lock updates. The optional online shortcut is separate.
 
 - Follow the dashed lines between strokes and jump to the longest gap. Protect strokes during planning, preview the sequence, adjust line weight and restore the source drawing.
 - Drag timed camera centres on the canvas, nudge with arrow keys, move individual keys or scale camera timing to the project.
@@ -10,7 +10,17 @@ For offline use, install **InkTrail-12.0.0-Setup-x64.exe**. It includes all five
 - Choose microphone input and capture processing. Save named artwork sets, change video track height and try the high contrast theme.
 - Build a school garden lesson with six new scenes and four editable storyboards. The library has 12,860 entries including variants and 270 templates.
 
-Back up active projects and finish render queues before upgrading. Setup uses a self-signed certificate. Windows may display a trust warning. Verify downloads using SHA256SUMS-12.0.0.txt. See README.md for limitations and remaining roadmap items.
+Back up active projects and finish render queues before upgrading. Setup uses a self-signed certificate. Windows may display a trust warning. Verify downloads using SHA256SUMS-12.0.1.txt. See README.md for limitations and remaining roadmap items.
+
+### Version 12.0.1
+
+Select **Render in background** in Export for the current format. Choose a destination and wait for the percentage to appear. The editor prepares the audio and copies the project before releasing the board. Changes you make afterward will appear in your next export. Click the percentage to pause, resume or cancel. The renderer shares CPU, GPU and RAM with the editor. Keep the current project and application open while it works. The foreground option uses less memory.
+
+For interruption recovery, first **Queue current board** under Render queue. Select **Render queue in background** and a destination folder. Each local MP4 job runs sequentially in a separate hidden window. Cancel retains the unfinished snapshot. Start the queue again to verify and reuse cached frames. Encoding always starts over. A single background export outside the queue has no restart cache. Imported file batches and Omega Motion packaging remain foreground operations.
+
+Check **Animate previews** on the Templates page and hover or focus a card. The miniature loops through the main three illustrations with their corresponding text. Open the template and select Preview to check actual camera movement and timing.
+
+Test the isolated renderer with background-test.cjs and queue-background-test.cjs in addition to the suites below. The 12.0 cache format is unchanged.
 
 ### Working with version 12
 
@@ -24,7 +34,7 @@ Back up active projects and finish render queues before upgrading. Setup uses a 
 
 Use twelfth-test.cjs with a disposable Electron profile alongside the suites below. Check device-specific microphone quality, display scaling and graphics performance on the intended hardware. Release builds download dependencies during packaging. The installed editor works with local files and bundled models.
 
-Open roadmap items include 50 licensed photographic hand sets, fully articulated characters and advanced rigging, 10,000 individually composed illustrations, 500 individually directed templates, semantic stroke grouping, nested sequences, background rendering, richer local language models and native-reviewed handwriting, advanced speech mastering and expanded editable interchange. ARM64, trusted signing, differential offline updates, full endurance trials and independent usability studies are outstanding. No professional performance rating is certified.
+Open roadmap items include 50 licensed photographic hand sets, fully articulated characters and advanced rigging, 10,000 individually composed illustrations, 500 individually directed templates, semantic stroke grouping, nested sequences, richer local language models and native-reviewed handwriting, advanced speech mastering and expanded editable interchange. ARM64, trusted signing, differential offline updates, full endurance trials and independent usability studies are outstanding. No professional performance rating is certified.
 
 ## Version 11 history
 ### Using the new tools

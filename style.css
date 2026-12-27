@@ -1905,3 +1905,7 @@ main[data-theme="High contrast"] :is(input,select,textarea,button,.clip) {backgr
 main[data-theme="High contrast"] :is(button.active,button.primary,button:hover,.clip.selected) {background:#99ffdf;color:#061325}
 main[data-theme="High contrast"] .clip.selected :is(b,small){color:#061325}
 main[data-theme="High contrast"] :focus-visible {outline:3px solid #ffdd60}
+.storyGrid button canvas.hoverInk {width:40%;max-width:100px;flex:none;height:auto}
+.storyGrid button div:has(canvas) {padding:6px 10px;gap:6px;font-size:14px}
+.storyGrid button div:has(canvas) strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.runningExport {font-variant-numeric:tabular-nums;color:var(--mint);background:#183636}

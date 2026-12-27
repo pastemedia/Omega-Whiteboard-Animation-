@@ -21,7 +21,7 @@ export function Queue({ p, pack, batch, disabled }) {
   useEffect(() => {
     refresh();
   }, []);
-  async function run() {
+  async function run(parallel) {
     B(true);
     try {
       const entries = await queue();
@@ -35,6 +35,7 @@ export function Queue({ p, pack, batch, disabled }) {
           await discard(job.id);
           await refresh();
         },
+        parallel,
       );
     } finally {
       B(false);
@@ -83,7 +84,10 @@ export function Queue({ p, pack, batch, disabled }) {
           </button>
         </div>
       ))}
-      <button disabled={!list.length || busy} onClick={run}>
+      <button disabled={!list.length || busy} onClick={() => run(true)}>
+        Render queue in background
+      </button>
+      <button disabled={!list.length || busy} onClick={() => run(false)}>
         Render queued boards
       </button>
     </details>

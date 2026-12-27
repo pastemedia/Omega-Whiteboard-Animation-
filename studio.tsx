@@ -1134,6 +1134,8 @@ function App() {
     [scale, Scale] = state(90),
     [hint, Hint] = state(""),
     [modal, Z] = state(false),
+    [finishing, Finishing] = state(false),
+    [background, Background] = state(false),
     [progress, J] = state(null),
     [inputs, Inputs] = state([]),
     [mic, SelectMic] = state(""),
@@ -1477,69 +1479,8 @@ function App() {
       if (current.current === p) replace(next, false, kind === "copy" || omega);
     });
   }
-  async function loadBoard(data, omega = false) {
-    let next = await unpackProject(data, blank(), omega);
-    if (
-      ![1, 2].includes(next.version) ||
-      !Array.isArray(next.items) ||
-      ![24, 30, 60].includes(next.fps) ||
-      ![next.width, next.height].every(
-        (n) => Number.isInteger(n) && n >= 64 && n <= 4096,
-      )
-    )
-      throw Error("Invalid InkTrail project");
-    if (
-      next.cameraCues &&
-      (!Array.isArray(next.cameraCues) ||
-        next.cameraCues.some(
-          (k, i) =>
-            !k?.cam ||
-            !Number.isFinite(k.time) ||
-            k.time < 0 ||
-            (i && k.time <= next.cameraCues[i - 1].time) ||
-            !Object.keys(home).every((n) => Number.isFinite(k.cam[n])) ||
-            k.cam.zoom <= 0,
-        ))
-    )
-      throw Error("Invalid camera timeline");
-    if (next.customHand)
-      registerHand(next.customHand, await loadImage(next.customHand));
-    next.version = 2;
-    const registered = new Set();
-    for (let item of next.items) {
-      const handImage = item.penStyle?.customHand;
-      if (handImage && !registered.has(handImage)) {
-        registerHand(handImage, await loadImage(handImage));
-        registered.add(handImage);
-      }
-      if (item.video && !videos.has(item.id)) await loadVideo(item);
-      if (item.svg) parse(item.svg);
-      if (item.image) await loadImage(item.image);
-      if (item.motion && !Array.isArray(item.motion))
-        throw Error("Invalid object motion");
-      if (
-        ![item.x, item.y, item.w, item.h, item.duration].every(
-          Number.isFinite,
-        ) ||
-        !item.cam ||
-        !Array.isArray(item.keys)
-      )
-        throw Error("Damaged object");
-    }
-    for (let t of channels(next)) {
-      if (
-        !Number.isFinite(t.start + t.length + t.trim + t.volume) ||
-        t.length <= 0 ||
-        t.start < 0 ||
-        t.trim < 0
-      )
-        throw Error("Invalid audio clip");
-      await decode(t.src);
-    }
-    return next;
-  }
   useLayoutEffect(() => {
-    if (!stage.current || progress !== null) return;
+    if (!stage.current || (progress !== null && !background)) return;
     const [w, h] = size,
       k = Math.min(
         play
@@ -1586,7 +1527,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [p, view, time, size, sel, progress, play]);
+  }, [p, view, time, size, sel, background ? null : progress, play]);
   function toggle() {
     if (play) {
       Y(false);
@@ -1647,13 +1588,13 @@ function App() {
         e.ctrlKey &&
         e.key === (prefs.command || "k") &&
         !modal &&
-        progress === null
+        (progress === null || background)
       ) {
         e.preventDefault();
         Room(true);
         return;
       }
-      if (progress !== null || modal || preview) return;
+      if ((progress !== null && !background) || modal || preview) return;
       if (e.ctrlKey && e.key === "s") {
         e.preventDefault();
         save();
@@ -2074,17 +2015,27 @@ function App() {
       }
     }
   }
-  async function batch(files, ack = null) {
+  async function batch(files, ack = null, parallel = false) {
     if (!files.length || !(await api.batch(true))) return;
     cancel.current = false;
     J(0);
     try {
       for (let i = 0; i < files.length && !cancel.current; i++) {
         BatchLabel(i + 1 + " / " + files.length + " · " + files[i].name);
-        let next = await loadBoard(
-          new Uint8Array(await files[i].arrayBuffer()),
-        );
-        if (!(await render(false, next, true, ack ? files[i].id : null))) {
+        const bytes = new Uint8Array(await files[i].arrayBuffer());
+        const next = await loadBoard(bytes, false, parallel);
+        if (cancel.current) break;
+
+        if (
+          !(await render(
+            false,
+            next,
+            true,
+            ack ? files[i].id : null,
+            parallel,
+            bytes,
+          ))
+        ) {
           cancel.current = true;
           break;
         }
@@ -2095,8 +2046,12 @@ function App() {
     } finally {
       await api.batch(false);
       BatchLabel("");
+      Finishing(false);
       J(null);
-      await syncVideos(items, time, true);
+      Background(false);
+      SetPaused(false);
+      pauseRef.current = false;
+      if (!parallel) await syncVideos(items, time, true);
     }
   }
   const [format, Format] = state("MP4"),
@@ -2106,7 +2061,20 @@ function App() {
     [paused, SetPaused] = state(false),
     pauseRef = ref(false),
     [probe, Probe] = state("");
+  effect(
+    () =>
+      api.onProgress((value, note) => {
+        J(value);
+        Eta(note);
+      }),
+    [],
+  );
+  function cancelExport() {
+    cancel.current = true;
+    if (background) api.control("cancel");
+  }
   function hold(v) {
+    if (background) api.control(v ? "pause" : "resume");
     pauseRef.current = v;
     SetPaused(v);
   }
@@ -2189,6 +2157,8 @@ function App() {
     p = current.current,
     batching = false,
     jobID = null,
+    parallel = false,
+    snapshotBytes = null,
   ) {
     const items = p.items,
       total = Math.max(
@@ -2200,6 +2170,7 @@ function App() {
     if (!total) return;
     const type = omega || batching ? "MP4" : format;
     const [from, until] = omega || batching ? [0, total] : interval();
+    Finishing(false);
     hold(false);
     Eta("Preparing…");
     J(0);
@@ -2232,68 +2203,65 @@ function App() {
         ))
       )
         return;
-      let frames = Math.ceil((until - from) * p.fps),
-        start = performance.now();
+      const frames = Math.ceil((until - from) * p.fps);
       const board =
         alpha && ["PNG", "WebM", "ProRes"].includes(type)
           ? { ...p, transparent: true }
           : p;
-      const cached = await checkpoints(jobID, prefs.cacheMB ?? 1024);
-      let reused = 0,
-        full = false;
-      for (let i = 0; i < frames && !cancel.current; i++) {
-        if (pauseRef.current) {
-          const wait = performance.now();
-          while (pauseRef.current && !cancel.current)
-            await new Promise((r) => setTimeout(r, 120));
-          start += performance.now() - wait;
-        }
-        if (cancel.current) break;
-        if (i % 5 === 0)
-          Eta(
-            started +
-              (cached
-                ? " · " + reused + " reused" + (full ? " · cache full" : "")
-                : "") +
-              " · " +
-              Math.ceil(
-                ((performance.now() - start) / 1000 / Math.max(i, 1)) *
-                  (frames - i),
-              ) +
-              "s remaining",
-          );
-        const prior = await cached?.read(i);
-        if (prior) {
-          await api.frame(prior);
-          reused++;
-          J((i + 1) / frames);
-          continue;
-        }
-        const t = from + i / p.fps;
-        await syncVideos(items, t, true);
-        let canvas = stage.current.render(
+      if (parallel && !omega && !cancel.current) {
+        const startPaused = pauseRef.current;
+        Background(true);
+        Z(false);
+        const task = api.renderBackground({
+          bytes: snapshotBytes || pack(board),
+          jobID,
+          cacheMB: prefs.cacheMB ?? 1024,
+          from,
+          frames,
+          started,
+        });
+        if (startPaused) api.control("pause");
+        await task;
+      } else if (!cancel.current) {
+        await drawFrames(
           board,
-          directorCamera(p, t),
-          t,
-          p.width,
-          p.height,
+          from,
+          frames,
+          started,
+          stage.current,
+          jobID,
+          prefs.cacheMB ?? 1024,
+          cancel,
+          pauseRef,
+          J,
+          Eta,
         );
-        let blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        if (cached && !full) full = !(await cached.write(i, bytes));
-        await api.frame(bytes);
-        if (i % 5 === 0 || i + 1 === frames) J((i + 1) / frames);
       }
+      Finishing(true);
+      Eta(cancel.current ? "Cancelling…" : "Finalizing file…");
       await api.finish(cancel.current);
       started = false;
+      if (parallel && !batching && cancel.current) {
+        Saved("Export cancelled");
+        Z(false);
+      }
       if (!cancel.current && !batching) {
         Saved(omega ? "Omega project saved" : type + " saved");
         Z(false);
       }
       return !cancel.current;
     } finally {
-      if (started) await api.finish(true);
-      if (!batching) J(null);
+      try {
+        if (started) await api.finish(true);
+      } finally {
+        if (!batching) {
+          J(null);
+          Finishing(false);
+          Background(false);
+          SetPaused(false);
+          pauseRef.current = false;
+        }
+      }
     }
   }
   const num = (key, title, min, max, step = 1) => (
@@ -2453,7 +2421,14 @@ function App() {
           value={p.name}
           onChange={(e) => change({ name: e.target.value })}
         />
-        <small>{saved}</small>
+        {background ? (
+          <button className="runningExport" onClick={() => Z(true)} title={eta}>
+            {finishing ? "Finishing" : paused ? "Paused" : "Rendering"} ·{" "}
+            {Math.round(progress * 100)}%
+          </button>
+        ) : (
+          <small>{saved}</small>
+        )}
         <B
           icon={Play}
           title="Preview from start"
@@ -5171,6 +5146,17 @@ function App() {
                   Save {format}
                 </B>
                 <button
+                  disabled={!total || recording}
+                  onClick={() => render(false, p, false, null, true)}
+                >
+                  Render {format} in background
+                </button>
+                <small>
+                  Exports a snapshot while you edit. Keep this board open. Click
+                  the percentage to pause or cancel. Background export uses
+                  additional memory.
+                </small>
+                <button
                   disabled={!items.length || recording}
                   onClick={() => printShots()}
                 >
@@ -5268,10 +5254,15 @@ function App() {
                   {batchLabel} Rendering {Math.round(progress * 100)}%
                 </p>
                 <small>{eta}</small>
-                <button onClick={() => hold(!paused)}>
+                <button disabled={finishing} onClick={() => hold(!paused)}>
                   {paused ? "Resume" : "Pause"}
                 </button>
-                <B onClick={() => (cancel.current = true)}>Cancel</B>
+                {background && (
+                  <button onClick={() => Z(false)}>Keep editing</button>
+                )}
+                <B disabled={finishing} onClick={cancelExport}>
+                  Cancel
+                </B>
               </>
             )}
           </div>
@@ -5280,7 +5271,168 @@ function App() {
     </main>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+async function loadBoard(data, omega = false, mixOnly = false) {
+  let next = await unpackProject(data, blank(), omega);
+  if (
+    ![1, 2].includes(next.version) ||
+    !Array.isArray(next.items) ||
+    ![24, 30, 60].includes(next.fps) ||
+    ![next.width, next.height].every(
+      (n) => Number.isInteger(n) && n >= 64 && n <= 4096,
+    )
+  )
+    throw Error("Invalid InkTrail project");
+  if (
+    next.cameraCues &&
+    (!Array.isArray(next.cameraCues) ||
+      next.cameraCues.some(
+        (k, i) =>
+          !k?.cam ||
+          !Number.isFinite(k.time) ||
+          k.time < 0 ||
+          (i && k.time <= next.cameraCues[i - 1].time) ||
+          !Object.keys(home).every((n) => Number.isFinite(k.cam[n])) ||
+          k.cam.zoom <= 0,
+      ))
+  )
+    throw Error("Invalid camera timeline");
+  if (!mixOnly) {
+    if (next.customHand)
+      registerHand(next.customHand, await loadImage(next.customHand));
+    next.version = 2;
+    const registered = new Set();
+    for (let item of next.items) {
+      const handImage = item.penStyle?.customHand;
+      if (handImage && !registered.has(handImage)) {
+        registerHand(handImage, await loadImage(handImage));
+        registered.add(handImage);
+      }
+      if (item.video && !videos.has(item.id)) await loadVideo(item);
+      if (item.svg) parse(item.svg);
+      if (item.image) await loadImage(item.image);
+      if (item.motion && !Array.isArray(item.motion))
+        throw Error("Invalid object motion");
+      if (
+        ![item.x, item.y, item.w, item.h, item.duration].every(
+          Number.isFinite,
+        ) ||
+        !item.cam ||
+        !Array.isArray(item.keys)
+      )
+        throw Error("Damaged object");
+    }
+  }
+  for (let t of channels(next)) {
+    if (
+      !Number.isFinite(t.start + t.length + t.trim + t.volume) ||
+      t.length <= 0 ||
+      t.start < 0 ||
+      t.trim < 0
+    )
+      throw Error("Invalid audio clip");
+    await decode(t.src);
+  }
+  return next;
+}
+
+async function drawFrames(
+  p,
+  from,
+  frames,
+  started,
+  stage,
+  jobID,
+  cacheMB,
+  cancel,
+  pauseRef,
+  J,
+  Eta,
+) {
+  const board = p,
+    items = p.items;
+  let start = performance.now();
+  const cached = await checkpoints(jobID, cacheMB);
+  let reused = 0,
+    full = false;
+  for (let i = 0; i < frames && !cancel.current; i++) {
+    if (pauseRef.current) {
+      const wait = performance.now();
+      while (pauseRef.current && !cancel.current)
+        await new Promise((r) => setTimeout(r, 120));
+      start += performance.now() - wait;
+    }
+    if (cancel.current) break;
+    if (i % 5 === 0)
+      Eta(
+        started +
+          (cached
+            ? " · " + reused + " reused" + (full ? " · cache full" : "")
+            : "") +
+          " · " +
+          Math.ceil(
+            ((performance.now() - start) / 1000 / Math.max(i, 1)) *
+              (frames - i),
+          ) +
+          "s remaining",
+      );
+    const prior = await cached?.read(i);
+    if (prior) {
+      await api.frame(prior);
+      reused++;
+      J((i + 1) / frames);
+      continue;
+    }
+    const t = from + i / p.fps;
+    await syncVideos(items, t, true);
+    let canvas = stage.render(
+      board,
+      directorCamera(p, t),
+      t,
+      p.width,
+      p.height,
+    );
+    let blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (cached && !full) full = !(await cached.write(i, bytes));
+    await api.frame(bytes);
+    if (i % 5 === 0 || i + 1 === frames) J((i + 1) / frames);
+  }
+}
+if (api.receive) {
+  const paused = { current: false };
+  api.pause((flag) => (paused.current = flag));
+  const fail = (e) => api.report("failed", String(e?.message || e));
+  window.addEventListener("error", (e) => fail(e.error || e.message));
+  api.receive(async ({ bytes, from, frames, started, jobID, cacheMB }) => {
+    try {
+      api.report("ready");
+      const board = await loadBoard(bytes);
+      await Promise.all(
+        [...new Set(board.items.map((o) => o.font).filter(Boolean))].map((f) =>
+          document.fonts.load("20px " + JSON.stringify(f)).catch(() => []),
+        ),
+      );
+      await document.fonts.ready;
+      let eta = "Preparing…";
+      await drawFrames(
+        board,
+        from,
+        frames,
+        started,
+        new Stage(),
+        jobID,
+        cacheMB,
+        { current: false },
+        paused,
+        (v) => api.report(v, eta),
+        (s) => (eta = s),
+      );
+      api.report("done");
+    } catch (e) {
+      fail(e);
+    }
+  });
+} else createRoot(document.getElementById("root")).render(<App />);
 
 function Review({ p, total, plan, fonts }) {
   const issues = [];
