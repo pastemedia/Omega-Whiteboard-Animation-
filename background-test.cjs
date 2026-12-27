@@ -18,6 +18,7 @@ async function run() {
     height: 180,
     fps: 24,
     wristMode: "Expressive",
+    profile: "Marker · Chisel down",
     arrival: "Swing",
     name: "Snapshot",
   });

@@ -30,20 +30,63 @@ const sets = [
     stitch: ["Plain", "Woven", "Check", "Twin stripe"][j % 4],
   },
 }));
+import { photos, variants, loadGrip } from "./photo-grips";
+const markerSets = [...photos, ...variants].map((profile) => ({
+  name: profile,
+  style: {
+    profile,
+    hand: "Marker",
+    contact: true,
+    gripBuild: "Standard",
+    gripAngle: 0,
+    handSize: 100,
+  },
+}));
+export function MarkerShelf({ p, change }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Photographic markers · 12</summary>
+      <small>
+        Six original poses, then six adapted cutouts. Choose an unlettered
+        cutout for left-handed writing.
+      </small>
+      {open && (
+        <div className="hands9">
+          {markerSets.map((entry) => (
+            <Example
+              key={entry.name}
+              entry={entry}
+              side={p.side}
+              onPick={change}
+            />
+          ))}
+        </div>
+      )}
+    </details>
+  );
+}
 function Example({ entry, side, onPick }) {
   const canvas = useRef(null);
   useEffect(() => {
-    const c = canvas.current.getContext("2d");
-    c.reset();
-    c.fillStyle = entry.style.hand === "Chalk" ? "#285253" : "#f9f8f1";
-    c.fillRect(0, 0, 240, 168);
-    drawHand(
-      c,
-      side === "Left" ? 229 : 11,
-      63,
-      { ...entry.style, side, nails: "Natural" },
-      0.85,
-    );
+    let alive = true;
+    loadGrip(entry.style.profile).then(() => {
+      if (!alive) return;
+      const c = canvas.current.getContext("2d");
+      c.reset();
+      c.fillStyle = entry.style.hand === "Chalk" ? "#285253" : "#f9f8f1";
+      c.fillRect(0, 0, 240, 168);
+      drawHand(
+        c,
+        side === "Left" ? 229 : 11,
+        63,
+        { ...entry.style, side, nails: "Natural" },
+        markerSets.includes(entry) ? 0.6 : 0.85,
+      );
+    });
+    return () => {
+      alive = false;
+    };
   }, [side, entry]);
   return (
     <button

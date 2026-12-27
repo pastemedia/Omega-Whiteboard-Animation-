@@ -37,6 +37,8 @@ $priorHash = (Get-FileHash $probe).Hash
 Set-Content -Path $probe -Value 'repair fixture'
 Install-InkTrailBuild $setup '12.0.1'
 if ((Get-FileHash $probe).Hash -ne $priorHash) {throw 'Repair did not restore the monitor'}
+node marker-test.cjs
+if ($LASTEXITCODE) {throw 'Marker hand checks failed'}
 node background-test.cjs
 if ($LASTEXITCODE) {throw 'Background export test failed'}
 Write-Output 'Repair passed'

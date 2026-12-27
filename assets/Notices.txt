@@ -273,3 +273,7 @@ Sentence Transformers all-MiniLM-L6-v2, ONNX conversion by Xenova, Apache Licens
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+InkTrail 12.0.1 marker collection
+grip1.jpeg through grip6.jpeg are the six project owner supplied marker photographs, included with permission for distribution in the public source and installer. No separate licence for resale of the photographs is asserted.
+studio-grips.png contains six AI-adapted poses based on supplied marker reference material. Marker labels are part of the photographs.

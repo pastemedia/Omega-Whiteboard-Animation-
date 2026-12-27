@@ -1,5 +1,6 @@
 import { slides, vectors, webBook, editorial } from "./delivery";
-import { HandShelf } from "./figures";
+import { prepareGrips, loadGrip, photos, variants } from "./photo-grips";
+import { HandShelf, MarkerShelf } from "./figures";
 import { checkValue, voiceEdges } from "./fidelity";
 import { CanvasCues } from "./direction";
 import { monitor, HoverArt, InlineType, trim } from "./workspace";
@@ -673,19 +674,26 @@ function HandPanel({ p, change, prefs, savePrefs }) {
   const canvas = ref(null),
     [name, Name] = state("My hand");
   effect(() => {
-    const ctx = canvas.current.getContext("2d");
-    ctx.reset();
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, 500, 290);
-    const left = p.side === "Left";
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "#28364e";
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(left ? 488 : 12, 102);
-    ctx.quadraticCurveTo(left ? 465 : 35, 78, left ? 434 : 66, 102);
-    ctx.stroke();
-    drawHand(ctx, left ? 434 : 66, 102, p, 1.12);
+    let alive = true;
+    loadGrip(p.profile).then(() => {
+      if (!alive) return;
+      const ctx = canvas.current.getContext("2d");
+      ctx.reset();
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, 500, 290);
+      const left = p.side === "Left";
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#28364e";
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(left ? 488 : 12, 102);
+      ctx.quadraticCurveTo(left ? 465 : 35, 78, left ? 434 : 66, 102);
+      ctx.stroke();
+      drawHand(ctx, left ? 434 : 66, 102, p, 1.12);
+    });
+    return () => {
+      alive = false;
+    };
   }, [p]);
   function field(key, label, list, fallback) {
     return (
@@ -699,6 +707,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
   }
   return (
     <div className="handPanel">
+      <MarkerShelf {...{ p, change }} />
       <HandShelf {...{ p, change }} />
       {field(
         "stitch",
@@ -870,7 +879,9 @@ function HandPanel({ p, change, prefs, savePrefs }) {
           set={(handSize) => change({ handSize })}
         />
       </div>
-      {p.profile?.startsWith("Photo") && (
+      {(p.profile?.startsWith("Photo") ||
+        photos.includes(p.profile) ||
+        variants.includes(p.profile)) && (
         <p>
           Studio cutouts use a fixed marker and skin tone. Pick an illustrated
           hand for other tools and colors.
@@ -1242,6 +1253,9 @@ function App() {
     past.current = [...past.current.slice(-59), old];
     future.current = [];
   }
+  effect(() => {
+    void loadGrip(p.profile);
+  }, [p.profile]);
   function change(patch, remember = true) {
     if (remember) history();
     P({ ...p, ...patch });
@@ -5296,6 +5310,7 @@ async function loadBoard(data, omega = false, mixOnly = false) {
       ))
   )
     throw Error("Invalid camera timeline");
+  if (!mixOnly) await prepareGrips(next);
   if (!mixOnly) {
     if (next.customHand)
       registerHand(next.customHand, await loadImage(next.customHand));
@@ -5351,6 +5366,7 @@ async function drawFrames(
   const board = p,
     items = p.items;
   let start = performance.now();
+  await prepareGrips(p);
   const cached = await checkpoints(jobID, cacheMB);
   let reused = 0,
     full = false;

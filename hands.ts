@@ -101,6 +101,7 @@ export const pens = Object.fromEntries(
     ]),
   ),
 );
+import { paintGrip, photos, variants } from "./photo-grips";
 const custom = new Map();
 export function registerHand(src, image) {
   custom.set(src, image);
@@ -114,6 +115,8 @@ export const handTypes = [
   "Photo 2",
   "Photo 3",
   "Photo 4",
+  ...photos,
+  ...variants,
 ];
 export const tones = [
   "#fff0dd",
@@ -250,6 +253,10 @@ export function drawHand(ctx, x, y, project, size) {
     ctx.fillStyle = "#ffd180";
     ctx.fillRect(-28, -16, 78, 28);
     ctx.translate(12, 0);
+  }
+  if (paintGrip(ctx, profile, lift)) {
+    ctx.restore();
+    return;
   }
   if (profile === "Custom" && custom.has(project.customHand)) {
     const im = custom.get(project.customHand),

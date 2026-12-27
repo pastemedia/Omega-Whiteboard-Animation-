@@ -14,13 +14,16 @@ Back up active projects and finish render queues before upgrading. Setup uses a 
 
 ### Version 12.0.1
 
+Under Hand, expand **Photographic markers**. The first six options use the supplied JPEGs with runtime clipping masks and calibrated marker tips. The last six are separately labelled AI adaptations. For left-handed drawing, use the unlettered cutouts to avoid reversed barrel lettering. Choose Hand for this drawing to pin a grip. The older Photo 1 through Photo 4 remain available.
+
+
 Select **Render in background** in Export for the current format. Choose a destination and wait for the percentage to appear. The editor prepares the audio and copies the project before releasing the board. Changes you make afterward will appear in your next export. Click the percentage to pause, resume or cancel. The renderer shares CPU, GPU and RAM with the editor. Keep the current project and application open while it works. The foreground option uses less memory.
 
 For interruption recovery, first **Queue current board** under Render queue. Select **Render queue in background** and a destination folder. Each local MP4 job runs sequentially in a separate hidden window. Cancel retains the unfinished snapshot. Start the queue again to verify and reuse cached frames. Encoding always starts over. A single background export outside the queue has no restart cache. Imported file batches and Omega Motion packaging remain foreground operations.
 
 Check **Animate previews** on the Templates page and hover or focus a card. The miniature loops through the main three illustrations with their corresponding text. Open the template and select Preview to check actual camera movement and timing.
 
-Test the isolated renderer with background-test.cjs and queue-background-test.cjs in addition to the suites below. The 12.0 cache format is unchanged.
+Test the marker alignment with marker-test.cjs and the isolated renderer with background-test.cjs and queue-background-test.cjs in addition to the suites below. The 12.0 cache format is unchanged.
 
 ### Working with version 12
 
