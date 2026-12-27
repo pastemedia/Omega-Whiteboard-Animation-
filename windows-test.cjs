@@ -24,6 +24,13 @@ async function run() {
     });
     assert.equal(count, 100);
     console.log("All 100 Story cast SVGs loaded offline");
+    const sceneCount = await page.evaluate(async () => {
+      const ids = (await window.ink.search("Semiflat")).filter(id=>id.startsWith("semiflat-"));
+      const svgs = await window.ink.art(ids);
+      return svgs.filter(svg=>svg.includes('viewBox="0 0 640 400"') && !svg.includes("<text")).length;
+    });
+    assert.equal(sceneCount, 100);
+    console.log("All 100 semi-flat scenes loaded offline");
     assert.equal(await page.locator(".storyGrid button").count(), 270);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);

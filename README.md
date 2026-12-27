@@ -19,8 +19,9 @@ The offline launch blocks web and WebSocket requests in the shared Electron sess
 - Drag timed camera centres on the canvas, nudge with arrow keys, move individual keys or scale camera timing to the project.
 - Try Reach and Swing entrances and Steady, Expressive and Edge aware wrist motion. Pin the result to individual drawings.
 - Choose microphone input and capture processing. Save named artwork sets, change video track height and try the high contrast theme.
+- Choose **Semi-flat scenes** in the library to browse 100 colour illustrations covering business, education, technology, health and travel. Search for “semiflat” plus a topic to narrow the selection. The editor uses drawable path lettering for 11 labels. The source and Sketchbook preserve the original SVG text.
 - Search for **Story cast** to browse 100 supplied colour characters. Filter by Poses, Actions, Emotions or Gestures. The Sketchbook download contains the same four folders of editable SVG files.
-- Build a school garden lesson with six new scenes and four editable storyboards. The library has 12,960 entries including variants and 270 templates.
+- Build a school garden lesson with six new scenes and four editable storyboards. The library has 13,060 entries including variants and 270 templates.
 
 Back up active projects and finish render queues before upgrading. Setup uses a self-signed certificate. Windows may display a trust warning. Verify downloads using SHA256SUMS-12.0.1.txt. See README.md for limitations and remaining roadmap items.
 

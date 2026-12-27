@@ -767,6 +767,8 @@ export function StrokeEditor({ o, patch, close }) {
           "fill-rule": r.rule,
           "stroke-width": r.width,
           opacity: r.opacity,
+          "fill-opacity": r.fillAlpha ?? 1,
+          "stroke-dasharray": r.dash?.join(" ") || "none",
           "data-layer": r.layer || "",
           "data-fixed": +!!r.fixed,
           "data-speed": r.speed || 1,

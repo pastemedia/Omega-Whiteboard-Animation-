@@ -214,7 +214,10 @@ export function parse(svg, onPath = null) {
             stroke: p.stroke === "currentColor" ? ink : p.stroke,
             fill: p.fill === "currentColor" ? ink : p.fill,
             width: (parseFloat(p["stroke-width"]) || 1) * Math.hypot(m.a, m.b),
-            opacity: parseFloat(p.opacity) || 1,
+            opacity: clamp(parseFloat(p.opacity ?? "1") || 0,0,1),
+            fillAlpha: clamp(parseFloat(p["fill-opacity"] ?? "1") || 0,0,1),
+            dash: /^\d+(?:[ ,]+\d+){1,15}$/.test(p["stroke-dasharray"]||"")
+              ? p["stroke-dasharray"].split(/[ ,]+/).map(n=>Number(n)*Math.hypot(m.a,m.b)).filter(n=>n>0 && Number.isFinite(n)) : [],
             rule: p["fill-rule"] === "evenodd" ? "evenodd" : "nonzero",
           });
       }
@@ -445,7 +448,7 @@ function paint(c, o, geom, f) {
       Math.atan2(ahead.y - tangent.y, ahead.x - tangent.x),
       0,
     ];
-    ctx.globalAlpha = p.opacity;
+    ctx.globalAlpha = p.opacity * (p.fillAlpha ?? 1);
     if (p.fill !== "none" && (done || o.wash) && (!fillPass || f > 0.78)) {
       if (fillPass) ctx.globalAlpha *= clamp((f - 0.78) / 0.22, 0, 1);
       ctx.fillStyle =
@@ -636,7 +639,14 @@ function paint(c, o, geom, f) {
           }
           a = b;
         }
-      } else if (done) ctx.stroke(p.line);
+      } else if (done) {
+        if (p.dash?.length) {
+          ctx.setLineDash(p.dash);
+          ctx.lineDashOffset = 0;
+        }
+        ctx.stroke(p.line);
+        ctx.setLineDash([]);
+      }
       else {
         // Clip each subpath separately so dashes do not restart at every pen lift.
         let remain = l;

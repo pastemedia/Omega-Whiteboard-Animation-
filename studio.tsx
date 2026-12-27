@@ -527,6 +527,15 @@ const LibraryPanel = React.memo(
             Replace selected artwork on next click
           </label>
         )}
+        <div className="row">
+          {["Semiflat", "Story cast"].map(term => (
+            <B key={term} active={q === term} onClick={() => {
+              Q(q === term ? "" : term);
+              C("All categories"); F("All"); Meaning(null); K("All artwork");
+              setMono(false);
+            }}>{term === "Semiflat" ? "Semi-flat scenes" : term}</B>
+          ))}
+        </div>
         <div className="row artShortcuts">
           {[
             ["Poses", "Character poses"],
@@ -539,7 +548,9 @@ const LibraryPanel = React.memo(
               active={cat === c}
               onClick={() => {
                 C(cat === c ? "All categories" : c);
-                F("Sketch");
+                F(c === "Scenes" ? "All" : "Sketch");
+                Q("");
+                Meaning(null);
                 K("All artwork");
               }}
             >
