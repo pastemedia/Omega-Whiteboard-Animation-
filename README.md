@@ -2,7 +2,14 @@
 
 Windows 10/11 x64 · SB Luwang · Omega Offset Printers
 
-For offline use, install **InkTrail-12.0.3-Setup-x64.exe**. It includes all five local model packs. Portable includes the packs too. Compact accepts a local import of the extracted Models ZIP. Default launches lock updates. The optional online shortcut is separate.
+For offline use, install **InkTrail-12.0.4-Setup-x64.exe**. It includes all five local model packs. Portable includes the packs too. Compact accepts a local import of the extracted Models ZIP. Default launches lock updates. The optional online shortcut is separate.
+
+### 12.0.4 · Pro-editor workflow, accessibility and modular architecture
+
+- **Canvas & keyboard controls**: Drag to marquee box-select multiple items, group with `Ctrl+G`, copy/paste with `Ctrl+C`/`Ctrl+V`, nudge with arrow keys (`Shift` for larger steps), reorder z-layers with `[`/`]`, hold `Space` + drag to pan (short tap toggles play/pause), `Ctrl+A` / `Ctrl+0` / `Ctrl+1` view shortcuts, `Escape` closes Production desk and modals, and view the full reference under **Workspace → Keyboard shortcuts**.
+- **Timeline & audio upgrades**: Drag audio waveforms directly to reposition start time and drag their right edge to trim duration; **Play board while recording** synchronizes silent canvas playback with narration starting at the playhead.
+- **Accessibility & theme contrast**: Added `aria-pressed` on toggle buttons, `aria-modal="true"` with `inert` background handling, polite `aria-live` announcements for selection/undo/delete actions, focusable file inputs, and verified WCAG >= 4.5:1 computed contrast in **Daylight** and **High contrast** themes.
+- **Modular architecture & QA**: Decomposed `studio.tsx` into 8 focused, memoized modules with zero circular imports and added a 9-journey headless Chromium E2E test suite (`npm run test:e2e`) alongside all 8 Node unit/regression suites (`npm run test:unit`).
 
 ### 12.0.3 · Check the board before export
 

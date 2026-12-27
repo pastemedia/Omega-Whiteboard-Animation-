@@ -1170,6 +1170,18 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
               F11 toggles fullscreen. Escape restores the Studio layout from
               Canvas only.
             </p>
+            <details>
+              <summary>Keyboard shortcuts</summary>
+              <p>
+                Ctrl+S save · Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo &amp; redo ·
+                Ctrl+C / Ctrl+V copy &amp; paste · Ctrl+D duplicate · Ctrl+A
+                select all · Ctrl+G / Ctrl+Shift+G group &amp; ungroup ·
+                Delete / Backspace remove · Arrow keys nudge (Shift for larger
+                step) · [ / ] lower or raise layer · Space tap play/pause, hold
+                Space + drag to pan · Ctrl+0 reset view · Ctrl+1 fit board ·
+                Ctrl+K workspace settings · Alt+1..9 switch panels.
+              </p>
+            </details>
             <button
               onClick={async () =>
                 I(

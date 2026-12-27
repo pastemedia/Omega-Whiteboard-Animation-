@@ -2000,3 +2000,33 @@ main[data-theme="High contrast"] .toast {
   border: 1px solid #58d8ba66;
   font-size: 12px;
 }
+.marqueeBox {
+  fill: #2abbac28;
+  stroke: #2abbac;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.wave {
+  position: relative;
+  cursor: grab;
+  touch-action: none;
+}
+.wave.dragging {
+  cursor: grabbing;
+  opacity: 0.85;
+}
+.wave.trimming {
+  overflow: visible;
+  z-index: 10;
+}

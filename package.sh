@@ -48,15 +48,15 @@ with open('build/remove.nsh','w') as f:
  for p in sorted(base.rglob('*'),reverse=True):
   print(('RMDir' if p.is_dir() else 'Delete')+' "$INSTDIR\\'+str(p.relative_to(base)).replace('/','\\')+'"',file=f)
 PY
-(cd build && zip -q -1 -r ../release/InkTrail-12.0.3-Portable-x64.zip InkTrail) &
+(cd build && zip -q -1 -r ../release/InkTrail-12.0.4-Portable-x64.zip InkTrail) &
 portable=$!
 makensis -V2 setup.nsi
-bash sign.sh release/InkTrail-12.0.3-Setup-x64.exe
+bash sign.sh release/InkTrail-12.0.4-Setup-x64.exe
 makensis -V2 -DCOMPACT setup.nsi
-bash sign.sh release/InkTrail-12.0.3-Compact-x64.exe
-(cd ai/weights && zip -q -1 -r ../../release/InkTrail-12.0.3-Models.zip .)
+bash sign.sh release/InkTrail-12.0.4-Compact-x64.exe
+(cd ai/weights && zip -q -1 -r ../../release/InkTrail-12.0.4-Models.zip .)
 wait "$portable"
-zip -q release/InkTrail-12.0.3-Source.zip *.ps1 *.mjs *.cjs *.ts *.tsx *.sh *.nsi *.html *.css *.json *.md *.inktrail fonts/* .github/workflows/windows.yml assets/* ai/*.json ai/*.cjs ai/*.py ai/*.ps1
+zip -q release/InkTrail-12.0.4-Source.zip *.ps1 *.mjs *.cjs *.ts *.tsx *.sh *.nsi *.html *.css *.json *.md *.inktrail fonts/* .github/workflows/windows.yml assets/* ai/*.json ai/*.cjs ai/*.py ai/*.ps1
 node gallery.cjs
-(cd build/Sketchbook && zip -qr ../../release/InkTrail-12.0.3-Sketchbook.zip .)
-(cd release && sha256sum InkTrail-12.0.3-*.zip InkTrail-12.0.3-*.exe >SHA256SUMS-12.0.3.txt)
+(cd build/Sketchbook && zip -qr ../../release/InkTrail-12.0.4-Sketchbook.zip .)
+(cd release && sha256sum InkTrail-12.0.4-*.zip InkTrail-12.0.4-*.exe >SHA256SUMS-12.0.4.txt)

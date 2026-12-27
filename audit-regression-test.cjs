@@ -444,6 +444,14 @@ async function main() {
     }
     const uiFiles = [
       "studio.tsx",
+      "studio-ui.tsx",
+      "board-runtime.ts",
+      "library-panel.tsx",
+      "hand-panel.tsx",
+      "project-hub.tsx",
+      "export-modal.tsx",
+      "inspector-panel.tsx",
+      "timeline-bar.tsx",
       "atelier.tsx",
       "workbench.tsx",
       "professional.tsx",
@@ -459,15 +467,79 @@ async function main() {
       assert.doesNotMatch(text, /\balert\s*\(/, "Blocking alert() found in " + file);
     }
     const studio = fs.readFileSync("studio.tsx", "utf8");
-    assert.ok(studio.includes('aria-modal="true"'));
+    const projectHub = fs.readFileSync("project-hub.tsx", "utf8");
+    const exportModal = fs.readFileSync("export-modal.tsx", "utf8");
+    assert.ok(projectHub.includes('aria-modal="true"'), "ProjectHub/AboutModal must declare aria-modal");
+    assert.ok(exportModal.includes('aria-modal="true"'), "ExportModal must declare aria-modal");
     assert.ok(studio.includes("isTextEntry"));
     assert.ok(studio.includes('e.key === "Backspace"'));
     assert.ok(studio.includes("e.shiftKey"));
     assert.ok(studio.includes("lastHistoryGroup"));
   }
 
+  // 8. Extracted geometry, layer, audio-drag helpers & modularity checks
+  {
+    const {
+      rectsIntersect,
+      itemWorldBounds,
+      nudgeItems,
+      reorderZLayer,
+    } = loadTs("studio-ui.tsx");
+    assert.equal(
+      rectsIntersect({ x1: 0, y1: 0, x2: 10, y2: 10 }, { x1: 5, y1: 5, x2: 15, y2: 15 }),
+      true,
+    );
+    assert.equal(
+      rectsIntersect({ x1: 0, y1: 0, x2: 10, y2: 10 }, { x1: 11, y1: 0, x2: 20, y2: 10 }),
+      false,
+    );
+    const bounds = itemWorldBounds({ x: 100, y: 200, w: 60, h: 40, angle: 0 });
+    assert.deepEqual(bounds, { x1: 70, y1: 180, x2: 130, y2: 220 });
+    const rotBounds = itemWorldBounds({ x: 0, y: 0, w: 100, h: 20, angle: 90 });
+    assert.ok(Math.abs(rotBounds.x2 - 10) < 1e-6 && Math.abs(rotBounds.y2 - 50) < 1e-6);
+
+    const list = [
+      { id: "a", x: 10, y: 20, locked: false },
+      { id: "b", x: 10, y: 20, locked: true },
+      { id: "c", x: 30, y: 40, locked: false },
+    ];
+    const nudged = nudgeItems(list, ["a", "b"], 5, -10);
+    assert.equal(nudged[0].x, 15);
+    assert.equal(nudged[0].y, 10);
+    assert.equal(nudged[1].x, 10, "Locked item must not nudge");
+    assert.equal(nudged[2].x, 30, "Unselected item must not nudge");
+
+    const layers = [list[2], list[1], list[0]];
+    const zMoved = reorderZLayer(list, layers, list[0], -1);
+    assert.equal(zMoved.find((x) => x.id === "a").depth, 2);
+    assert.equal(zMoved.find((x) => x.id === "b").depth, 1);
+
+    const { computeAudioMove, computeAudioTrim } = loadTs("workspace.tsx");
+    assert.equal(computeAudioMove(2, 100, 50), 4);
+    assert.equal(computeAudioMove(1, -200, 50), 0);
+    assert.equal(computeAudioTrim(2, 50, 50, 5), 3);
+    assert.equal(computeAudioTrim(2, 500, 50, 4.5), 4.5);
+    assert.equal(computeAudioTrim(0.5, -500, 50, 4.5), 0.1);
+
+    const extracted = [
+      "studio-ui.tsx",
+      "board-runtime.ts",
+      "library-panel.tsx",
+      "hand-panel.tsx",
+      "project-hub.tsx",
+      "export-modal.tsx",
+      "inspector-panel.tsx",
+      "timeline-bar.tsx",
+    ];
+    for (const modFile of extracted) {
+      assert.ok(fs.existsSync(modFile), "Missing extracted module: " + modFile);
+    }
+    const studioLines = fs.readFileSync("studio.tsx", "utf8").split("\n").length;
+    assert.ok(studioLines < 3600, `studio.tsx expected < 3600 lines, got ${studioLines}`);
+  }
+
   console.log(
-    "Audit regression checks passed (deess parity, checkpoints budget/headroom, interchange, projects, gap-review, trim, parent cycles, storyLines, a11y/themes)",
+    "Audit regression checks passed (deess parity, checkpoints budget/headroom, interchange, projects, gap-review, trim, parent cycles, storyLines, geometry/layer/audio helpers, modularity, a11y/themes)",
   );
 }
 

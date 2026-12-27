@@ -292,3 +292,92 @@ export function Display({ prefs, savePrefs }) {
     </details>
   );
 }
+
+export function computeAudioMove(baseStart, deltaPx, pxPerSec) {
+  return Math.max(
+    0,
+    Math.round((baseStart + deltaPx / Math.max(1e-6, pxPerSec)) * 100) / 100,
+  );
+}
+
+export function computeAudioTrim(baseLength, deltaPx, pxPerSec, maxLength) {
+  return (
+    Math.round(
+      clamp(
+        baseLength + deltaPx / Math.max(1e-6, pxPerSec),
+        0.1,
+        Math.max(0.1, maxLength),
+      ) * 100,
+    ) / 100
+  );
+}
+
+export function dragAudioTrack(e, track, total, updateTrack) {
+  if (e.button !== 0) return;
+  const el = e.currentTarget;
+  const trackWidth = el.parentElement?.getBoundingClientRect().width || 0;
+  if (!(total > 0 && trackWidth > 0)) return;
+  const pxPerSec = trackWidth / total;
+  const startX = e.clientX;
+  const origMargin = el.style.marginLeft;
+  let moved = false;
+  let nextStart = track.start;
+  const ac = new AbortController();
+  const finish = (ev) => {
+    ac.abort();
+    el.style.marginLeft = origMargin;
+    el.classList.remove("dragging");
+    if (ev?.type === "pointerup" && moved && nextStart !== track.start) {
+      updateTrack({ start: nextStart });
+    }
+  };
+  const move = (ev) => {
+    const dx = ev.clientX - startX;
+    if (!moved && Math.abs(dx) < 3) return;
+    moved = true;
+    el.classList.add("dragging");
+    nextStart = computeAudioMove(track.start, dx, pxPerSec);
+    el.style.marginLeft = (nextStart / Math.max(1e-6, total)) * 100 + "%";
+  };
+  window.addEventListener("pointermove", move, { signal: ac.signal });
+  window.addEventListener("pointerup", finish, { signal: ac.signal });
+  window.addEventListener("pointercancel", finish, { signal: ac.signal });
+}
+
+export function trimAudioTrack(e, track, total, maxLength, updateTrack) {
+  e.stopPropagation();
+  e.preventDefault();
+  const handle = e.currentTarget;
+  const wave = handle.parentElement;
+  const trackWidth = wave?.parentElement?.getBoundingClientRect().width || 0;
+  if (!(total > 0 && trackWidth > 0)) return;
+  const pxPerSec = trackWidth / total;
+  const startX = e.clientX;
+  const origWidth = wave.style.width;
+  let nextLength = track.length;
+  const ac = new AbortController();
+  wave.classList.add("trimming");
+  const finish = (ev) => {
+    ac.abort();
+    wave.classList.remove("trimming");
+    wave.style.width = origWidth;
+    delete handle.dataset.value;
+    if (ev?.type === "pointerup" && nextLength !== track.length) {
+      updateTrack({ length: nextLength });
+    }
+  };
+  const move = (ev) => {
+    nextLength = computeAudioTrim(
+      track.length,
+      ev.clientX - startX,
+      pxPerSec,
+      maxLength,
+    );
+    wave.style.width = (nextLength / Math.max(1e-6, total)) * 100 + "%";
+    handle.dataset.value = nextLength.toFixed(2) + "s";
+  };
+  window.addEventListener("pointermove", move, { signal: ac.signal });
+  window.addEventListener("pointerup", finish, { signal: ac.signal });
+  window.addEventListener("pointercancel", finish, { signal: ac.signal });
+}
+
