@@ -1,3 +1,6 @@
+import { shotLengths } from "./pace";
+import { buffers } from "./audio";
+import { schedule } from "./motion";
 import { Display } from "./workspace";
 import React, { useState } from "react";
 import { create, home, label, parse, ink } from "./engine";
@@ -17,6 +20,25 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
   const [lines, set] = useState([]),
     [name, N] = useState(""),
     [style, S] = useState("Personal");
+  const [alphabet, Alphabet] = useState("Meetei Mayek");
+  const guides = {
+    "Meetei Mayek": Array.from({ length: 50 }, (_, i) =>
+      String.fromCodePoint(i < 40 ? 0xabc0 + i : 0xabf0 + i - 40),
+    ).join(""),
+    English: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    Devanagari: "अआइईउऊऋएऐओऔकखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह",
+    Bengali: "অআইঈউঊঋএঐওঔকখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযরলশষসহ",
+    Assamese: "অআইঈউঊঋএঐওঔকখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযৰলৱশষসহ",
+    Tamil: "அஆஇஈஉஊஎஏஐஒஓஔகஙசஞடணதநபமயரலவழளறன",
+    Telugu: "అఆఇఈఉఊఋఎఏఐఒఓఔకఖగఘఙచఛజఝఞటఠడఢణతథదధనపఫబభమయరలవశషసహ",
+    Kannada: "ಅಆಇಈಉಊಋಎಏಐಒಓಔಕಖಗಘಙಚಛಜಝಞಟಠಡಢಣತಥದಧನಪಫಬಭಮಯರಲವಶಷಸಹ",
+    Malayalam: "അആഇഈഉഊഋഎഏഐഒഓഔകഖഗഘങചഛജഝഞടഠഡഢണതഥദധനപഫബഭമയരലവശഷസഹ",
+    Gujarati: "અઆઇઈઉઊઋએઐઓઔકખગઘઙચછજઝઞટઠડઢણતથદધનપફબભમયરલવશષસહ",
+    Gurmukhi: "ੳਅੲਸਹਕਖਗਘਙਚਛਜਝਞਟਠਡਢਣਤਥਦਧਨਪਫਬਭਮਯਰਲਵੜ",
+    Odia: "ଅଆଇଈଉଊଋଏଐଓଔକଖଗଘଙଚଛଜଝଞଟଠଡଢଣତଥଦଧନପଫବଭମଯରଲଵଶଷସହ",
+    Arabic: "ابتثجحخدذرزسشصضطظعغفقكلمنهوي",
+    Urdu: "ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنوہی",
+  };
   const bank = prefs.lettering || {},
     word = name.trim() || o.text.trim();
   function draw(e, start = false) {
@@ -89,15 +111,26 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
         onChange={(e) => N(e.target.value)}
       />
       <details>
-        <summary>Meetei Mayek practice</summary>
+        <summary>{alphabet} practice</summary>
+        <select
+          aria-label="Practice script"
+          value={alphabet}
+          onChange={(e) => {
+            Alphabet(e.target.value);
+            N("");
+            set([]);
+          }}
+        >
+          {Object.keys(guides).map((a) => (
+            <option key={a}>{a}</option>
+          ))}
+        </select>
         <p>
           Select a letter or digit. Draw it in your preferred order, then record
           the sample.
         </p>
         <div className="practice">
-          {Array.from({ length: 50 }, (_, i) =>
-            String.fromCodePoint(i < 40 ? 0xabc0 + i : 0xabf0 + i - 40),
-          ).map((ch) => (
+          {Array.from(guides[alphabet]).map((ch) => (
             <button
               key={ch}
               className={bank[style]?.[ch] ? "active" : ""}
@@ -126,7 +159,11 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
             y="96"
             fontSize="80"
             textAnchor="middle"
-            fontFamily="Noto Sans Meetei Mayek"
+            fontFamily={
+              alphabet === "Meetei Mayek"
+                ? "Noto Sans Meetei Mayek"
+                : o.font + ", sans-serif"
+            }
             fill="#ececf0"
           >
             {name}
@@ -268,6 +305,7 @@ export async function direct(
   frame = "Wide",
   origin = 0,
   icons = [],
+  lengths = [],
 ) {
   const lines = storyLines(text);
   if (!lines.length || lines.length > 120)
@@ -320,6 +358,15 @@ export async function direct(
     ].findIndex((re) => re.test(s));
     if (local >= 0) return "valley-" + local;
 
+    const science = [
+      /wind (farm|power|turbine)/i,
+      /battery|store energy/i,
+      /flower|petals/i,
+      /honey bee|pollinat/i,
+      /telescope|night sky/i,
+      /planets|orbit/i,
+    ].findIndex((re) => re.test(s));
+    if (science >= 0) return "valley-" + (30 + science);
     if (icons[i]) return icons[i];
     const concepts = [
       [
@@ -363,10 +410,10 @@ export async function direct(
     return id;
   });
   const svgs = await api.art(ids);
-  const per = seconds / lines.length,
-    items = [];
+  const items = [];
   for (let i = 0; i < lines.length; i++) {
-    const text = lines[i],
+    const per = lengths[i] || seconds / lines.length,
+      text = lines[i],
       scene = "Shot " + (i + 1),
       svg = svgs[i],
       g = parse(svg);
@@ -443,6 +490,8 @@ export async function direct(
   return { name: lines[0].slice(0, 45), width, height, items };
 }
 export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
+  const [natural, Natural] = useState(true),
+    [subtitles, Subtitles] = useState(false);
   const [semantic, Semantic] = useState(false);
   const [palette, P] = useState("Lagoon"),
     [fit, F] = useState(true);
@@ -488,6 +537,22 @@ export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
         />
         Fit to first voice on an empty board
       </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={natural}
+          onChange={(e) => Natural(e.target.checked)}
+        />{" "}
+        Pace shots by text and voice pauses
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={subtitles}
+          onChange={(e) => Subtitles(e.target.checked)}
+        />{" "}
+        Add timed script captions
+      </label>
       <button
         className="primary"
         disabled={busy || !count}
@@ -511,6 +576,17 @@ export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
                   },
                 )
               : [];
+            const lines = storyLines(draft);
+            const lengths = natural
+              ? shotLengths(
+                  lines,
+                  duration,
+                  voice,
+                  fit && voice && !p.items.length
+                    ? buffers.get(voice.src)
+                    : null,
+                )
+              : lines.map(() => duration / count);
             const next = await direct(
               draft,
               catalog,
@@ -523,8 +599,25 @@ export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
                   : "Wide",
               origin,
               picks,
+              lengths,
             );
-            change({ items: [...p.items, ...next.items] });
+            const appended = [...p.items, ...next.items];
+            const timeline = schedule(appended);
+            const captions = lines.map((text, i) => ({
+              text,
+              start: timeline[p.items.length + i * 2].start,
+              end: timeline[p.items.length + i * 2 + 1].end,
+            }));
+            change({
+              items: appended,
+              ...(subtitles
+                ? {
+                    captions: [...(p.captions || []), ...captions].sort(
+                      (a, b) => a.start - b.start,
+                    ),
+                  }
+                : {}),
+            });
           })
         }
       >

@@ -1,6 +1,7 @@
 import { videos } from "./interchange";
 import { rig } from "./sketchbook.cjs";
 import { audible, buffers } from "./audio";
+import { handVisible } from "./pace";
 import { drawHand } from "./hands";
 import * as T from "three";
 import svgpath from "svgpath";
@@ -153,6 +154,14 @@ export function parse(svg) {
       )
     )
       return;
+    const layerName = (
+      el.getAttribute("data-joint") ||
+      el.getAttribute("inkscape:label") ||
+      el.id ||
+      ""
+    ).replace(/[-_ ]/g, "");
+    if (/^(fixed|head|(left|right)(shoulder|elbow|hip|knee))$/i.test(layerName))
+      p.jointName = layerName.toLowerCase();
     for (const a of el.attributes) p[a.name] = a.value;
     for (const s of (el.getAttribute("style") || "").split(";")) {
       let [k, v] = s.split(":");
@@ -190,6 +199,7 @@ export function parse(svg) {
         let len = node.getTotalLength();
         if (len > 0)
           paths.push({
+            jointName: p.jointName,
             d: path,
             node,
             len,
@@ -639,6 +649,9 @@ export class Stage {
   scene = new T.Scene();
   cam = new T.PerspectiveCamera(45, 1, 0.1, 1e8);
   cache = new Map();
+  orderedItems;
+  lookup;
+  order;
   canvas = document.createElement("canvas");
   constructor() {
     this.renderer.setClearColor(0xffffff, 0);
@@ -692,7 +705,16 @@ export class Stage {
     let tip,
       plan = schedule(project.items);
     scene.clear();
-    const live = new Set(project.items.map((item) => item.id));
+    if (this.orderedItems !== project.items) {
+      this.orderedItems = project.items;
+      this.lookup = new Map(project.items.map((v, i) => [v.id, i]));
+      this.order = project.items
+        .map((o, i) => ({ o, i }))
+        .sort(
+          (a, b) => (a.o.depth ?? a.o.lane ?? 0) - (b.o.depth ?? b.o.lane ?? 0),
+        );
+    }
+    const live = this.lookup;
     for (let [id, e] of cache)
       if (!live.has(id)) {
         e.mesh.geometry.dispose();
@@ -701,7 +723,7 @@ export class Stage {
         cache.delete(id);
       }
     const tips = [];
-    const byID = new Map(project.items.map((v, i) => [v.id, i]));
+    const byID = this.lookup;
     function phase(o, i) {
       const f = clamp((time - plan[i].draw) / o.duration, 0, 1);
       const t = f === 1 ? 1 : (f * clamp(o.cycles || 1, 1, 100)) % 1;
@@ -715,286 +737,280 @@ export class Stage {
     );
     const sphere = new T.Sphere();
 
-    project.items
-      .map((o, i) => ({ o, i }))
-      .sort(
-        (a, b) => (a.o.depth ?? a.o.lane ?? 0) - (b.o.depth ?? b.o.lane ?? 0),
-      )
-      .forEach(({ o, i }) => {
-        let s = plan[i],
-          f = time == null ? 1 : phase(o, i);
-        if (time != null && (time < s.draw || (o.hideAfter && time >= s.end)))
-          return;
-        if (time != null && o.motion?.length) o = animated(o, f);
-        if (time != null && o.parent) {
-          const visited = new Set([o.id]);
-          let id = o.parent;
-          while (id && byID.has(id) && !visited.has(id)) {
-            visited.add(id);
-            const j = byID.get(id),
-              p = project.items[j],
-              a = animated(p, phase(p, j));
-            o = { ...o, x: o.x + a.x - p.x, y: o.y + a.y - p.y };
-            id = p.parent;
-          }
+    this.order.forEach(({ o, i }) => {
+      let s = plan[i],
+        f = time == null ? 1 : phase(o, i);
+      if (time != null && (time < s.draw || (o.hideAfter && time >= s.end)))
+        return;
+      if (time != null && o.motion?.length) o = animated(o, f);
+      if (time != null && o.parent) {
+        const visited = new Set([o.id]);
+        let id = o.parent;
+        while (id && byID.has(id) && !visited.has(id)) {
+          visited.add(id);
+          const j = byID.get(id),
+            p = project.items[j],
+            a = animated(p, phase(p, j));
+          o = { ...o, x: o.x + a.x - p.x, y: o.y + a.y - p.y };
+          id = p.parent;
         }
-        sphere.center.set(o.x, -o.y, 0);
-        sphere.radius =
-          Math.hypot(o.w, o.h) * (o.effect === "Move" ? 1.6 : 1.15);
-        if (!frustum.intersectsSphere(sphere)) return;
-        if (o.invisible) return;
-        if (o.actor && time != null) {
-          const a = o.actor,
-            sec = (o.timeOffset || 0) + Math.max(0, time - s.draw);
-          let mouth = 0,
-            viseme;
-          if (a.sync)
-            for (const voice of audible(project)) {
-              if (
-                (a.speaker && voice.id !== a.speaker) ||
-                voice.role !== "Voice" ||
-                time < voice.start ||
-                time >= voice.start + voice.length
-              )
-                continue;
-              if (voice.cues?.length) {
-                const local = time - voice.start + voice.trim;
-                let l = 0,
-                  r = voice.cues.length;
-                while (l < r) {
-                  let mid = (l + r) >> 1;
-                  if (voice.cues[mid].end <= local) l = mid + 1;
-                  else r = mid;
-                }
-                const cue = voice.cues[l];
-                viseme = cue && cue.start <= local ? cue.value : "X";
-                break;
+      }
+      sphere.center.set(o.x, -o.y, 0);
+      sphere.radius = Math.hypot(o.w, o.h) * (o.effect === "Move" ? 1.6 : 1.15);
+      if (!frustum.intersectsSphere(sphere)) return;
+      if (o.invisible) return;
+      if (o.actor && time != null) {
+        const a = o.actor,
+          sec = (o.timeOffset || 0) + Math.max(0, time - s.draw);
+        let mouth = 0,
+          viseme;
+        if (a.sync)
+          for (const voice of audible(project)) {
+            if (
+              (a.speaker && voice.id !== a.speaker) ||
+              voice.role !== "Voice" ||
+              time < voice.start ||
+              time >= voice.start + voice.length
+            )
+              continue;
+            if (voice.cues?.length) {
+              const local = time - voice.start + voice.trim;
+              let l = 0,
+                r = voice.cues.length;
+              while (l < r) {
+                let mid = (l + r) >> 1;
+                if (voice.cues[mid].end <= local) l = mid + 1;
+                else r = mid;
               }
-              const buf = buffers.get(voice.src);
-              if (!buf) continue;
-              const data = buf.getChannelData(0),
-                idx = Math.floor(
-                  (time - voice.start + voice.trim) * buf.sampleRate,
-                );
-              let sum = 0;
-              for (let j = 0; j < 800; j += 8)
-                sum += Math.abs(data[idx + j] || 0);
-              mouth = Math.max(mouth, Math.min(14, Math.round(sum * 1.6)));
+              const cue = voice.cues[l];
+              viseme = cue && cue.start <= local ? cue.value : "X";
+              break;
             }
-          const phase = Math.sin(sec * 7 * (a.tempo || 1)),
-            step = Math.round(phase * 5) / 5;
-          const acting = a.acting?.findLast((k) => k.at <= f);
-          const target = byID.get(a.target);
-          if (a.breathe) {
-            const rise = Math.sin(sec * 3.3) * 0.006 * a.breathe * o.h;
-            o = { ...o, h: o.h + rise, y: o.y - rise / 2 };
+            const buf = buffers.get(voice.src);
+            if (!buf) continue;
+            const data = buf.getChannelData(0),
+              idx = Math.floor(
+                (time - voice.start + voice.trim) * buf.sampleRate,
+              );
+            let sum = 0;
+            for (let j = 0; j < 800; j += 8)
+              sum += Math.abs(data[idx + j] || 0);
+            mouth = Math.max(mouth, Math.min(14, Math.round(sum * 1.6)));
           }
-          const cfg = {
-            ...a,
-            blink:
-              a.alive &&
-              ((sec + 0.8) % 3.73 < 0.14 || (sec + 1.55) % 5.91 < 0.09),
-            gaze:
-              target != null
-                ? clamp(
-                    Math.round(
-                      ((animated(
-                        project.items[target],
-                        phase(project.items[target], target),
-                      ).x -
-                        o.x) *
-                        6) /
-                        o.w,
-                    ),
-                    -3,
-                    3,
-                  )
-                : (a.gaze || 0) +
-                  (a.alive ? Math.round(Math.sin(sec * 1.63)) : 0),
-            bones: a.sway
-              ? {
-                  ...rig.pose(a, f),
-                  Head: (rig.pose(a, f).Head || 0) + Math.sin(sec * 3) * a.sway,
-                }
-              : rig.pose(a, f),
-            viseme: acting?.viseme || viseme,
-            mood: acting
-              ? acting.mood
-              : f >= (a.emotionAt ?? 0.6) && a.endMood >= 0
-                ? a.endMood
-                : a.mood,
-          };
-          o = {
-            ...o,
-            svg: rig.character(
-              cfg,
-              a.action,
-              step,
-              a.sync
-                ? mouth
-                : a.action === "Talking"
-                  ? Math.round((phase + 1) * 6)
-                  : 0,
-            ),
-          };
-          if (a.action === "Walking") o.y -= Math.abs(step) * o.h * 0.022;
+        const phase = Math.sin(sec * 7 * (a.tempo || 1)),
+          step = Math.round(phase * 5) / 5;
+        const acting = a.acting?.findLast((k) => k.at <= f);
+        const target = byID.get(a.target);
+        if (a.breathe) {
+          const rise = Math.sin(sec * 3.3) * 0.006 * a.breathe * o.h;
+          o = { ...o, h: o.h + rise, y: o.y - rise / 2 };
         }
-        let raw = f;
-        if (
-          time != null &&
-          !["Draw", "Erase", "Reverse draw"].includes(o.effect)
-        )
-          f = ease(o, f);
-        const draw =
-          o.effect === "Wipe"
-            ? raw
-            : ["Draw", "Reverse draw"].includes(o.effect)
-              ? f
-              : o.effect === "Erase" && time != null
-                ? 1 - f
-                : 1;
-        if (draw === 0) return;
-        if (o.effect === "Reverse draw")
-          o = { ...o, reverse: !o.reverse, backwards: !o.backwards };
-        if (project.paper === "Blackboard" && !o.color)
-          o = { ...o, color: "#f5f5e7", chalkboard: true };
-        const factor = (((cam.zoom / 100) * H) / 1080) * 1.4;
-        let w = clamp(Math.ceil(o.w * factor), 32, 4096),
-          h = clamp(Math.ceil(o.h * factor), 32, 4096);
-        let e = cache.get(o.id);
-        if (!e) {
-          const c = document.createElement("canvas"),
-            tex = new T.CanvasTexture(c);
-          tex.colorSpace = T.SRGBColorSpace;
-          let mesh = new T.Mesh(
-            new T.PlaneGeometry(1, 1),
-            new T.MeshBasicMaterial({
-              map: tex,
-              transparent: true,
-              depthTest: false,
-              depthWrite: false,
-              side: T.DoubleSide,
-            }),
-          );
-          mesh.material.forceSinglePass = true;
-          e = { c, tex, mesh };
-          cache.set(o.id, e);
-        }
-        if (e.svg !== o.svg) {
-          e.svg = o.svg;
-          e.geom = o.svg ? parse(o.svg) : null;
-          for (let p of e.geom?.paths || [])
-            p.parts = p.d
-              .split(/(?=M)/)
-              .filter(Boolean)
-              .map((d) => {
-                let n = p.node.cloneNode();
-                n.setAttribute("d", d);
-                return { line: new Path2D(d), len: n.getTotalLength() };
-              });
-        }
-        let key = [
-          w,
-          h,
-          draw,
-          o.text,
-          o.font,
-          o.fill,
-          o.color,
-          o.weight,
-          o.reverse,
-          o.backwards,
-          o.chalkboard,
-          o.outlineFirst,
-          o.lift,
-          o.dynamics,
-          o.corner,
-          o.mask,
-          JSON.stringify(o.penData),
-          o.natural,
-          o.medium,
-          o.pressure,
-          o.wobble,
-          o.wash,
-          o.brush,
-          JSON.stringify(o.route),
-        ].join("|");
-        if (
-          o.video ||
-          e.key !== key ||
-          e.last !== o.svg ||
-          e.image !== o.image
-        ) {
-          // WebGL texture storage has immutable dimensions. Reallocate on zoom
-          // or resolution changes so the last frame cannot bleed into this one.
-          if (e.c.width !== w || e.c.height !== h) {
-            e.tex.dispose();
-            e.c.width = w;
-            e.c.height = h;
-            e.tex = new T.CanvasTexture(e.c);
-            e.tex.colorSpace = T.SRGBColorSpace;
-            e.mesh.material.map = e.tex;
-          }
-          e.tip = paint(e.c, o, e.geom, draw);
-          if (o.mask === "Oval" || o.mask === "Diamond") {
-            const ctx = e.c.getContext("2d");
-            ctx.resetTransform();
-            ctx.globalAlpha = 1;
-            ctx.globalCompositeOperation = "destination-in";
-            ctx.fillStyle = "#000";
-            ctx.shadowBlur = 0;
-            ctx.beginPath();
-            if (o.mask === "Oval")
-              ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-            else {
-              ctx.moveTo(w / 2, 0);
-              ctx.lineTo(w, h / 2);
-              ctx.lineTo(w / 2, h);
-              ctx.lineTo(0, h / 2);
-            }
-            ctx.fill();
-          }
-          e.tex.needsUpdate = true;
-          e.key = key;
-          e.last = o.svg;
-          e.image = o.image;
-        }
-        const mesh = e.mesh,
-          k = o.effect === "Scale" ? f : 1;
-        mesh.scale.set(
-          o.w * k * (o.flip ? -1 : 1),
-          o.h * k * (o.flipY ? -1 : 1),
-          1,
+        const cfg = {
+          ...a,
+          blink:
+            a.alive &&
+            ((sec + 0.8) % 3.73 < 0.14 || (sec + 1.55) % 5.91 < 0.09),
+          gaze:
+            target != null
+              ? clamp(
+                  Math.round(
+                    ((animated(
+                      project.items[target],
+                      phase(project.items[target], target),
+                    ).x -
+                      o.x) *
+                      6) /
+                      o.w,
+                  ),
+                  -3,
+                  3,
+                )
+              : (a.gaze || 0) +
+                (a.alive ? Math.round(Math.sin(sec * 1.63)) : 0),
+          bones: a.sway
+            ? {
+                ...rig.pose(a, f),
+                Head: (rig.pose(a, f).Head || 0) + Math.sin(sec * 3) * a.sway,
+              }
+            : rig.pose(a, f),
+          viseme: acting?.viseme || viseme,
+          mood: acting
+            ? acting.mood
+            : f >= (a.emotionAt ?? 0.6) && a.endMood >= 0
+              ? a.endMood
+              : a.mood,
+        };
+        o = {
+          ...o,
+          svg: rig.character(
+            cfg,
+            a.action,
+            step,
+            a.sync
+              ? mouth
+              : a.action === "Talking"
+                ? Math.round((phase + 1) * 6)
+                : 0,
+          ),
+        };
+        if (a.action === "Walking") o.y -= Math.abs(step) * o.h * 0.022;
+      }
+      let raw = f;
+      if (time != null && !["Draw", "Erase", "Reverse draw"].includes(o.effect))
+        f = ease(o, f);
+      const draw =
+        o.effect === "Wipe"
+          ? raw
+          : ["Draw", "Reverse draw"].includes(o.effect)
+            ? f
+            : o.effect === "Erase" && time != null
+              ? 1 - f
+              : 1;
+      if (draw === 0) return;
+      if (o.effect === "Reverse draw")
+        o = { ...o, reverse: !o.reverse, backwards: !o.backwards };
+      if (project.paper === "Blackboard" && !o.color)
+        o = { ...o, color: "#f5f5e7", chalkboard: true };
+      const factor = (((cam.zoom / 100) * H) / 1080) * 1.4;
+      // Reuse texture allocations through small zoom increments.
+      const bucket = (n) =>
+        Math.min(4096, Math.max(32, Math.ceil((n * factor) / 32) * 32));
+      let w = bucket(o.w),
+        h = bucket(o.h);
+      let e = cache.get(o.id);
+      if (!e) {
+        const c = document.createElement("canvas"),
+          tex = new T.CanvasTexture(c);
+        tex.colorSpace = T.SRGBColorSpace;
+        let mesh = new T.Mesh(
+          new T.PlaneGeometry(1, 1),
+          new T.MeshBasicMaterial({
+            map: tex,
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+            side: T.DoubleSide,
+          }),
         );
-        mesh.position.set(
-          o.x - (o.effect === "Move" ? (1 - f) * o.w : 0),
-          -o.y,
-          0,
-        );
-        mesh.rotation.z =
-          -(o.angle + (o.effect === "Rotate" ? (f - 1) * 180 : 0)) * rad;
-        mesh.material.opacity =
-          ((o.opacity ?? 100) / 100) *
-          (o.effect === "Fade" ? f : 1) *
-          (time != null && o.fadeOut
-            ? clamp((s.end - time) / o.fadeOut, 0, 1)
-            : 1);
-        scene.add(mesh);
-        if (draw < 1 && o.effect !== "Wipe" && project.hand !== "Hidden") {
-          let pt = mesh.localToWorld(
-            new T.Vector3(e.tip[0] - 0.5, 0.5 - e.tip[1], 0),
-          );
-          if (!(o.outlineFirst && draw > 0.78))
-            tips.push([
-              ...this.project(pt.x, -pt.y),
-              (e.tip[2] || 0) * (o.flipY ? -1 : 1) * (o.flip ? -1 : 1) +
-                (o.flip ? Math.PI : 0) +
-                (o.angle - cam.roll) * rad,
-              e.tip[3] || 0,
-              o.effect === "Erase",
-            ]);
+        mesh.material.forceSinglePass = true;
+        e = { c, tex, mesh };
+        cache.set(o.id, e);
+      }
+      if (e.svg !== o.svg) {
+        e.svg = o.svg;
+        e.geom = o.svg ? parse(o.svg) : null;
+        for (let p of e.geom?.paths || [])
+          p.parts = p.d
+            .split(/(?=M)/)
+            .filter(Boolean)
+            .map((d) => {
+              let n = p.node.cloneNode();
+              n.setAttribute("d", d);
+              return { line: new Path2D(d), len: n.getTotalLength() };
+            });
+      }
+      let key = [
+        w,
+        h,
+        draw,
+        o.text,
+        o.font,
+        o.fill,
+        o.color,
+        o.weight,
+        o.reverse,
+        o.backwards,
+        o.chalkboard,
+        o.outlineFirst,
+        o.lift,
+        o.dynamics,
+        o.corner,
+        o.mask,
+        JSON.stringify(o.penData),
+        o.natural,
+        o.medium,
+        o.pressure,
+        o.wobble,
+        o.wash,
+        o.brush,
+        JSON.stringify(o.route),
+      ].join("|");
+      if (o.video || e.key !== key || e.last !== o.svg || e.image !== o.image) {
+        // WebGL texture storage has immutable dimensions. Reallocate on zoom
+        // or resolution changes so the last frame cannot bleed into this one.
+        if (e.c.width !== w || e.c.height !== h) {
+          e.tex.dispose();
+          e.c.width = w;
+          e.c.height = h;
+          e.tex = new T.CanvasTexture(e.c);
+          e.tex.colorSpace = T.SRGBColorSpace;
+          e.mesh.material.map = e.tex;
         }
-      });
+        e.tip = paint(e.c, o, e.geom, draw);
+        if (o.mask === "Oval" || o.mask === "Diamond") {
+          const ctx = e.c.getContext("2d");
+          ctx.resetTransform();
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = "destination-in";
+          ctx.fillStyle = "#000";
+          ctx.shadowBlur = 0;
+          ctx.beginPath();
+          if (o.mask === "Oval")
+            ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+          else {
+            ctx.moveTo(w / 2, 0);
+            ctx.lineTo(w, h / 2);
+            ctx.lineTo(w / 2, h);
+            ctx.lineTo(0, h / 2);
+          }
+          ctx.fill();
+        }
+        e.tex.needsUpdate = true;
+        e.key = key;
+        e.last = o.svg;
+        e.image = o.image;
+      }
+      const mesh = e.mesh,
+        k = o.effect === "Scale" ? f : 1;
+      mesh.scale.set(
+        o.w * k * (o.flip ? -1 : 1),
+        o.h * k * (o.flipY ? -1 : 1),
+        1,
+      );
+      mesh.position.set(
+        o.x - (o.effect === "Move" ? (1 - f) * o.w : 0),
+        -o.y,
+        0,
+      );
+      mesh.rotation.z =
+        -(o.angle + (o.effect === "Rotate" ? (f - 1) * 180 : 0)) * rad;
+      mesh.material.opacity =
+        ((o.opacity ?? 100) / 100) *
+        (o.effect === "Fade" ? f : 1) *
+        (time != null && o.fadeOut
+          ? clamp((s.end - time) / o.fadeOut, 0, 1)
+          : 1);
+      scene.add(mesh);
+      if (
+        draw < 1 &&
+        o.effect !== "Wipe" &&
+        project.hand !== "Hidden" &&
+        handVisible(o, raw)
+      ) {
+        let pt = mesh.localToWorld(
+          new T.Vector3(e.tip[0] - 0.5, 0.5 - e.tip[1], 0),
+        );
+        if (!(o.outlineFirst && draw > 0.78))
+          tips.push([
+            ...this.project(pt.x, -pt.y),
+            (e.tip[2] || 0) * (o.flipY ? -1 : 1) * (o.flip ? -1 : 1) +
+              (o.flip ? Math.PI : 0) +
+              (o.angle - cam.roll) * rad,
+            e.tip[3] || 0,
+            o.effect === "Erase",
+          ]);
+      }
+    });
     renderer.render(scene, this.cam);
     let ctx = canvas.getContext("2d");
     ctx.reset();

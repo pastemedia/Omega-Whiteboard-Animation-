@@ -13,6 +13,8 @@ import {
   Lock,
   Unlock,
 } from "lucide-react";
+import { storyboardPDF } from "./proof";
+import { Directions, Flight, PenKeys } from "./direction";
 import { travel, TracePanel } from "./trace";
 import { channels } from "./audio";
 import { recognize, saveSRT, parseSRT } from "./speech";
@@ -534,6 +536,20 @@ function HandPanel({ p, change, prefs, savePrefs }) {
   return (
     <div className="handPanel">
       <h2>Drawing hand</h2>
+      {field(
+        "gripBuild",
+        "Silhouette",
+        ["Standard", "Slender", "Broad", "Short"],
+        "Standard",
+      )}
+      <label>
+        <input
+          type="checkbox"
+          checked={!!p.contact}
+          onChange={(e) => change({ contact: e.target.checked })}
+        />{" "}
+        Pen contact shadow
+      </label>
       <canvas ref={canvas} width="500" height="290" />
       {field(
         "hand",
@@ -683,7 +699,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
         disabled={!name.trim()}
         onClick={() => {
           const style = Object.fromEntries(
-            "hand profile handSize skin sleeve nails accessory side hold gripAngle nibX nibY customHand flex"
+            "hand gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle nibX nibY customHand flex"
               .split(" ")
               .map((k) => [k, p[k] ?? null]),
           );
@@ -1753,6 +1769,47 @@ function App() {
           Math.max(...picks.map((s) => s.end)),
         ];
   }
+  async function printShots() {
+    hold(false);
+    cancel.current = false;
+    J(0);
+    Y(false);
+    Eta("Preparing storyboard");
+    const k = Math.min(1344 / p.width, 832 / p.height);
+    try {
+      const bytes = await storyboardPDF(
+        p,
+        plan,
+        async (t, i, count) => {
+          while (pauseRef.current && !cancel.current)
+            await new Promise((r) => setTimeout(r, 100));
+          if (cancel.current) return null;
+          await syncVideos(items, t, true);
+          J((i + 1) / count);
+          return stage.current.render(
+            p,
+            cameraAt(items, t),
+            t,
+            Math.round(p.width * k),
+            Math.round(p.height * k),
+          );
+        },
+        timecode,
+      );
+      if (
+        bytes &&
+        !cancel.current &&
+        (await api.writeAsset(p.name, "pdf", bytes))
+      ) {
+        Saved("Storyboard saved");
+        Z(false);
+      }
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      J(null);
+    }
+  }
   async function render(
     omega = false,
     p = current.current,
@@ -1798,7 +1855,7 @@ function App() {
       let frames = Math.ceil((until - from) * p.fps),
         start = performance.now();
       const board =
-        alpha && ["PNG", "WebM"].includes(type)
+        alpha && ["PNG", "WebM", "ProRes"].includes(type)
           ? { ...p, transparent: true }
           : p;
       const cached = await checkpoints(jobID);
@@ -1908,6 +1965,7 @@ function App() {
     });
   return (
     <main
+      data-mode={prefs.mode || "Studio"}
       data-size={prefs.uiSize}
       data-theme={prefs.theme}
       data-layout={prefs.layout}
@@ -2042,6 +2100,29 @@ function App() {
       </header>
       <section inert={!!hub}>
         <nav>
+          <select
+            className="studioMode"
+            aria-label="Editing mode"
+            title="Editing mode"
+            value={prefs.mode || "Studio"}
+            onChange={(e) => {
+              const mode = e.target.value;
+              savePrefs({
+                mode,
+                layout: "Studio",
+                uiSize: mode === "Professional" ? "Compact" : "Standard",
+                floatInspector: false,
+              });
+              if (mode === "Simple") {
+                M("Library");
+                A("Object");
+              }
+            }}
+          >
+            <option>Simple</option>
+            <option>Studio</option>
+            <option value="Professional">Pro</option>
+          </select>
           {[
             ["Select", MousePointer2],
             ["Pan", Hand],
@@ -2056,46 +2137,53 @@ function App() {
             ["Scenes", PanelsTopLeft],
             ["Cast", Users],
             ["Studio", Sparkles],
-          ].map(([name, Icon]) => (
-            <B
-              key={name}
-              title={name}
-              active={
-                name === tool ||
-                (name === mode && tool === "Select" && name !== "Select")
-              }
-              icon={Icon}
-              onClick={() => {
-                if (name !== "Camera") edit();
-                T(["Pencil", "Pan"].includes(name) ? name : "Select");
-                if (
-                  [
-                    "Library",
-                    "Shapes",
-                    "Pencil",
-                    "Audio",
-                    "Trace",
-                    "Scenes",
-                    "Cast",
-                    "Studio",
-                  ].includes(name)
-                )
-                  M(name);
-                if (name === "Text")
-                  add(
-                    create(
-                      "Text",
-                      textData("Your text", "Pen Sans", 15000 / view.zoom),
-                      view,
-                    ),
-                  );
-                if (name === "Image") document.getElementById("photo").click();
-                if (name === "Camera") A("Camera");
-              }}
-            >
-              {name}
-            </B>
-          ))}
+          ]
+            .filter(
+              ([name]) =>
+                prefs.mode !== "Simple" ||
+                !["Trace", "Cast", "Studio", "Pencil"].includes(name),
+            )
+            .map(([name, Icon]) => (
+              <B
+                key={name}
+                title={name}
+                active={
+                  name === tool ||
+                  (name === mode && tool === "Select" && name !== "Select")
+                }
+                icon={Icon}
+                onClick={() => {
+                  if (name !== "Camera") edit();
+                  T(["Pencil", "Pan"].includes(name) ? name : "Select");
+                  if (
+                    [
+                      "Library",
+                      "Shapes",
+                      "Pencil",
+                      "Audio",
+                      "Trace",
+                      "Scenes",
+                      "Cast",
+                      "Studio",
+                    ].includes(name)
+                  )
+                    M(name);
+                  if (name === "Text")
+                    add(
+                      create(
+                        "Text",
+                        textData("Your text", "Pen Sans", 15000 / view.zoom),
+                        view,
+                      ),
+                    );
+                  if (name === "Image")
+                    document.getElementById("photo").click();
+                  if (name === "Camera") A("Camera");
+                }}
+              >
+                {name}
+              </B>
+            ))}
           <input
             id="photo"
             hidden
@@ -2118,6 +2206,22 @@ function App() {
               }
             }}
           />
+          {prefs.mode === "Professional" && (
+            <>
+              <button
+                title="Open production desk"
+                onClick={() => DeskOpen(true)}
+              >
+                Desk
+              </button>
+              <button
+                title="Open program monitor"
+                onClick={() => api.monitor()}
+              >
+                Monitor
+              </button>
+            </>
+          )}
         </nav>
         <aside className="left">
           {mode === "Cast" && (
@@ -2530,6 +2634,18 @@ function App() {
                               onChange={(e) => update({ pan: +e.target.value })}
                             />
                           </label>
+                          <label>
+                            Remove electrical hum
+                            <select
+                              aria-label="Remove electrical hum"
+                              value={t.hum || 0}
+                              onChange={(e) => update({ hum: +e.target.value })}
+                            >
+                              <option value="0">Off</option>
+                              <option value="50">50 Hz + harmonics</option>
+                              <option value="60">60 Hz + harmonics</option>
+                            </select>
+                          </label>
                           <Mixer {...{ t, update }} />
                           <label>
                             <input
@@ -2828,6 +2944,9 @@ function App() {
                   apply={(t) => patch(textData(t, o.font, o.h))}
                   close={() => Inline("")}
                 />
+              )}
+              {prefs.flight && tab === "Camera" && time == null && (
+                <Flight {...{ items, index, plan }} stage={stage.current} />
               )}
               {prefs.rulers && time == null && (
                 <>
@@ -3482,6 +3601,21 @@ function App() {
               ))}
             {tab === "Camera" && (
               <>
+                <Directions
+                  {...{ p, change, o, patch, cam }}
+                  recall={(v) => {
+                    edit();
+                    V(v);
+                  }}
+                />
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!prefs.flight}
+                    onChange={(e) => savePrefs({ flight: e.target.checked })}
+                  />{" "}
+                  Show camera path
+                </label>
                 <h2>Camera view</h2>
                 <div className="row">
                   <button
@@ -3617,7 +3751,10 @@ function App() {
               </>
             )}
             {tab === "Hand" && (
-              <HandPanel {...{ p, change, prefs, savePrefs }} />
+              <>
+                {o && <PenKeys {...{ o, patch }} />}
+                <HandPanel {...{ p, change, prefs, savePrefs }} />
+              </>
             )}
           </div>
         </aside>
@@ -3995,7 +4132,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
-              <small>7.0 Professional</small>
+              <small>8.0 Professional</small>
               <button
                 className="leave"
                 title="Return to editor"
@@ -4222,7 +4359,15 @@ function App() {
                 <div className="row">
                   <Select
                     label="Format"
-                    list={["MP4", "WebM", "GIF", "PNG"]}
+                    list={[
+                      "MP4",
+                      "WebM",
+                      "GIF",
+                      "PNG",
+                      "HEVC",
+                      "AV1",
+                      "ProRes",
+                    ]}
                     value={format}
                     set={Format}
                   />
@@ -4255,7 +4400,7 @@ function App() {
                     <small>{probe}</small>
                   </>
                 )}
-                {["PNG", "WebM"].includes(format) && (
+                {["PNG", "WebM", "ProRes"].includes(format) && (
                   <label>
                     <input
                       type="checkbox"
@@ -4273,7 +4418,11 @@ function App() {
                       ? "Silent loop · 15 fps"
                       : format === "WebM"
                         ? "VP9 / Opus"
-                        : "H.264 / AAC"}{" "}
+                        : format === "ProRes"
+                          ? "MOV • ProRes 4444 / AAC"
+                          : format === "MP4"
+                            ? "H.264 / AAC"
+                            : "MP4 • " + format + " / AAC • CPU"}{" "}
                   · Range includes all visible layers between endpoints.
                 </p>
                 {channels(p).length > 0 && (
@@ -4295,6 +4444,12 @@ function App() {
                 >
                   Save {format}
                 </B>
+                <button
+                  disabled={!items.length || recording}
+                  onClick={printShots}
+                >
+                  Save storyboard PDF
+                </button>
                 <Queue {...{ p, pack, batch }} disabled={!total || recording} />
                 <label className="file">
                   Batch render projects

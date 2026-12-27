@@ -16,6 +16,7 @@ const root = __dirname,
   projects = require("./projects.cjs")(home, root, atomic);
 const safe = process.argv.includes("--safe-mode");
 const offlineOnly =
+  !process.argv.includes("--allow-updates") ||
   safe ||
   process.argv.includes("--offline") ||
   process.env.INKTRAIL_OFFLINE === "1";
@@ -147,7 +148,7 @@ handle("english", () =>
   fs.readFileSync(path.join(root, "assets/english.tar.gz")),
 );
 handle("writeAsset", async (name, ext, bytes) => {
-  if (!["svg", "vtt", "srt", "zip", "wav", "json", "png"].includes(ext))
+  if (!["svg", "vtt", "srt", "zip", "wav", "json", "png", "pdf"].includes(ext))
     throw Error("Invalid format");
   let { filePath } = await dialog.showSaveDialog(win, {
     defaultPath: name.replace(/[^\p{L}\p{N} _-]/gu, "_") + "." + ext,
@@ -390,13 +391,17 @@ handle(
     offset = 0,
   ) => {
     if (
-      !["MP4", "PNG", "WebM", "GIF"].includes(format) ||
+      !["MP4", "PNG", "WebM", "GIF", "HEVC", "AV1", "ProRes"].includes(
+        format,
+      ) ||
       !Number.isFinite(offset) ||
       offset < 0
     )
       throw Error("Invalid output settings");
     if (omega || batching) format = "MP4";
-    const ext = format.toLowerCase();
+    const ext =
+      { HEVC: "mp4", AV1: "mp4", ProRes: "mov" }[format] ||
+      format.toLowerCase();
     const sequenceMode = format === "PNG";
     if (job || ![24, 30, 60].includes(fps))
       throw Error("Encoder busy or unsupported frame rate");
@@ -429,26 +434,72 @@ handle(
     if (!filePath) return false;
     if (sequenceMode && fs.existsSync(filePath))
       throw Error("Choose a new folder name");
-    const opts = sequenceMode
-      ? ["-c:v", "png", "-pix_fmt", "rgba", "-start_number", "1"]
-      : format === "GIF"
-        ? ["-vf", "fps=15", "-loop", "0"]
-        : format === "WebM"
+    const opts =
+      format === "HEVC"
+        ? [
+            "-c:v",
+            "libx265",
+            "-preset",
+            "fast",
+            "-tag:v",
+            "hvc1",
+            "-crf",
+            "23",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+          ]
+        : format === "AV1"
           ? [
               "-c:v",
-              "libvpx-vp9",
-              "-pix_fmt",
-              "yuva420p",
-              "-auto-alt-ref",
-              "0",
-              "-b:v",
-              "0",
-              "-crf",
-              "28",
+              "libaom-av1",
+              "-cpu-used",
+              "6",
               "-row-mt",
               "1",
+              "-crf",
+              "30",
+              "-b:v",
+              "0",
+              "-pix_fmt",
+              "yuv420p",
+              "-movflags",
+              "+faststart",
             ]
-          : [...(await encoder(gpu, width, height)), "-movflags", "+faststart"];
+          : format === "ProRes"
+            ? [
+                "-c:v",
+                "prores_ks",
+                "-profile:v",
+                "4",
+                "-pix_fmt",
+                "yuva444p10le",
+              ]
+            : sequenceMode
+              ? ["-c:v", "png", "-pix_fmt", "rgba", "-start_number", "1"]
+              : format === "GIF"
+                ? ["-vf", "fps=15", "-loop", "0"]
+                : format === "WebM"
+                  ? [
+                      "-c:v",
+                      "libvpx-vp9",
+                      "-pix_fmt",
+                      "yuva420p",
+                      "-auto-alt-ref",
+                      "0",
+                      "-b:v",
+                      "0",
+                      "-crf",
+                      "28",
+                      "-row-mt",
+                      "1",
+                    ]
+                  : [
+                      ...(await encoder(gpu, width, height)),
+                      "-movflags",
+                      "+faststart",
+                    ];
     const dir = fs.mkdtempSync(path.join(path.dirname(filePath), ".ink-")),
       out = path.join(dir, sequenceMode ? "frames" : "video." + ext),
       audio = path.join(dir, "track.wav");

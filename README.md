@@ -1,10 +1,44 @@
-# InkTrail Studio 7.0 Professional
+# InkTrail Studio 8.0 Professional
 
 Offline whiteboard animation for Windows 10/11 x64.
 
 Author **SB Luwang** · Publisher **Omega Offset Printers**
 
 [Download the latest Windows release](https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/latest)
+
+**Choose InkTrail-8.0.0-Setup-x64.exe for the full offline editor with five local models.** The portable ZIP includes the models too. For Compact, extract the separate 8.0 Models ZIP and import it locally. Ordinary launches now lock update checks even for upgraded profiles. Only use the Start menu shortcut **InkTrail with updates** if you want online updates.
+
+- Switch between Simple, Studio and Professional toolbars. Bookmark camera positions, apply six moves and preview the camera centre path.
+- Time drawing-hand visibility, change hand proportions and add pen contact shading. Reuse joint animation across characters and blend gestures. Import SVG parts with named joint layers.
+- Match storyboard timing to text length and nearby pauses in recorded speech. Generate timed script captions and remove mains hum from audio tracks.
+- Try six illustrated science projects. The offline catalogue has 12,836 entries including icons and modular variants, with 246 storyboard projects.
+- Record personal handwriting against 14 sets of practice characters. Guides use fonts, and users supply the stroke order.
+- Export HEVC or AV1 in MP4, ProRes 4444 in MOV and A4 PDF storyboard sheets. Existing H.264, GIF, PNG and WebM options remain. The new codecs run on CPU.
+
+Back up projects before upgrading. Installers are self-signed and Windows may warn about an unknown publisher. Check SHA256SUMS-8.0.0.txt. See the README for scope and validation limits.
+
+### Using 8.0
+
+1. Use the selector above Select to simplify the toolbar or bring the production desk and monitor shortcuts into view. The workspace menu still controls panel layout. On small displays scroll the tool rail.
+2. In Camera, expand Saved views and shot presets. Bookmark the current framing, recall it and press Set camera on a base clip. Presets replace that clip's movement keys. Undo restores the previous keys. The dashed path shows the camera centre across the transition, drawing and pause. Stationary zoom or tilt has a fixed centre.
+3. Under Hand, set the percentage of a drawing and click Hide here or Show here. The project-wide Hidden setting takes precedence. Contact shading and silhouette scaling keep the pen tip fixed. Four photographic source hands remain available.
+4. In Cast, load a layered SVG with group IDs such as Head, LeftShoulder, LeftElbow, RightHip and RightKnee. Both sides work. Hyphens, underscores and spaces are optional. Use Fixed for stationary children. InkTrail estimates pivots at limb tops and the bottom of the head for upright drawings. Check and reposition each pivot before animation. In Gesture library save keyed poses locally, reuse or blend them at equal weights, then apply to your character.
+5. In Studio, build on an empty board with the first Voice track to fit a script to narration. Shots are weighted by text length. Cut points favour nearby low-energy intervals. Script captions use those shot times and append to existing captions, which can overlap. This is approximate timing. Check against speech before export. In Audio, hum removal filters the selected frequency and its first two overtones.
+6. In Record your handwriting choose a practice script. Use Devanagari for Hindi or Marathi. Guides are sample characters and require local font coverage. Record joined words as complete samples, particularly for right-to-left scripts.
+7. Save storyboard PDF uses the whole base lane, grouping adjacent drawings with the same scene name. Each page holds three end-of-shot images, times and review space. For MP4 queues, use H.264. New video codecs are single-job exports. ProRes files can be large. AV1 can be slow. Rendering caches layer order and groups texture sizes into 32-pixel increments during zoom.
+8. Use --offline for a locked session, --portable-profile for local portable data, or --allow-updates for optional network update checks. Safe mode and --offline override --allow-updates. Finish old queued jobs before upgrading. Cached PNG frames are version-specific.
+
+### Test and scope notes
+
+Run node pace-test.cjs, node projects-test.cjs and node updates-test.cjs. On a disposable Electron test profile run eighth-test.cjs, media-test.cjs, fifth-test.cjs, fourth-test.cjs, verify-library.cjs and seventh-test.cjs with the test launcher. Windows CI tests installation, repair, upgrade from 7.0 and removal. Building from source requires cached or downloadable dependencies. Production editing and rendering work locally.
+
+### Remaining 8.0 roadmap
+
+This release covers part of the broader proposal. The six science illustrations share some landscape elements. It does not contain 10,000 new commissioned drawings, 50 photographic hand sets, 670 individually directed gestures, 500 individually reviewed templates, or native-reviewed handwriting packs. Open work includes articulated fingers, automatic rigging for unlabelled shapes, foot planting, fully dockable layouts, nested compositions, independent camera tracks, depth effects, richer offline direction, advanced audio restoration and true-peak mastering, SVG sequence output, trusted signing, delta updates and automatic rollback. Independent usability studies, physical pen and microphone checks, and sustained GPU, 4K and hour-long performance targets remain unverified.
+
+## Historical notes for 7.0
+
+The following sections document earlier releases. Use the 8.0 installation and update instructions above.
 
 ## New in 7.0
 

@@ -227,6 +227,23 @@ export function drawHand(ctx, x, y, project, size) {
   ctx.rotate((project.wrist || 0) + ((project.gripAngle || 0) * Math.PI) / 180);
   const lift = project.liftAmount || 0;
   ctx.scale(1 + lift * 0.05, 1 + lift * 0.05);
+  if (project.contact) {
+    const shade = ctx.createRadialGradient(
+      3,
+      4 + lift * 6,
+      0,
+      3,
+      4 + lift * 6,
+      12 + lift * 4,
+    );
+    shade.addColorStop(0, "rgba(22,30,49," + (0.26 - lift * 0.15) + ")");
+    shade.addColorStop(1, "rgba(22,30,49,0)");
+    ctx.fillStyle = shade;
+    ctx.fillRect(-18, -15, 42, 45);
+  }
+  if (project.gripBuild === "Slender") ctx.scale(0.95, 0.84);
+  if (project.gripBuild === "Broad") ctx.scale(1.03, 1.13);
+  if (project.gripBuild === "Short") ctx.scale(0.82, 0.91);
   if (project.erasing) {
     ctx.fillStyle = "#455366";
     ctx.fillRect(-28, -16, 78, 38);

@@ -1696,3 +1696,51 @@ main[data-size="Compact"] aside :is(button, input, textarea, select) {
   font-size: 18px;
   justify-content: center;
 }
+
+.flight {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+.direction {
+  margin: 6px 0 10px;
+  padding: 9px;
+  background: var(--panel);
+  border: 1px solid #77989d55;
+  border-radius: 10px;
+}
+.direction input,
+.direction select {
+  min-width: 0;
+  max-width: 100%;
+}
+.direction .row {
+  margin-top: 6px;
+}
+.direction summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+nav .studioMode {
+  width: 100%;
+  min-height: 34px;
+  font-size: 11px;
+  padding: 2px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #89baba88;
+  border-radius: 7px;
+}
+nav .studioMode option {
+  color: #153648;
+  background: white;
+}
+main[data-mode="Simple"] nav button {
+  min-height: 54px;
+}
+main[data-mode="Professional"] nav button {
+  min-height: 36px;
+}

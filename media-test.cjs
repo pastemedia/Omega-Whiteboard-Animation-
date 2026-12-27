@@ -80,11 +80,11 @@ async function run() {
         name: "test.svg",
         mimeType: "image/svg+xml",
         buffer: Buffer.from(
-          '<svg viewBox="0 0 200 200"><rect x="80" y="100" width="40" height="90" fill="#00ffaa"/><circle cx="100" cy="50" r="40" fill="#cc8833"/></svg>',
+          '<svg viewBox="0 0 200 200"><rect x="80" y="100" width="40" height="90" fill="#00ffaa"/><circle data-joint="Head" cx="100" cy="50" r="40" fill="#cc8833"/></svg>',
         ),
       });
     await page.getByLabel("Cutout joint").waitFor();
-    await page.locator(".left .pad path").last().click();
+    await page.locator(".left .pad circle").first().waitFor();
     await click("Set joint pivot");
     await page.locator(".left .pad").click();
     await page.getByText("Motion presets").click();
@@ -178,7 +178,7 @@ async function run() {
       const output = await wav(
         {
           voice: {
-            src: "test",
+            src: "test",hum:50,
             volume: 1,
             trim: 0,
             length: 1,

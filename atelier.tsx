@@ -182,6 +182,55 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
           )}
         </select>
       </details>
+      <details>
+        <summary>Gesture library</summary>
+        <p>
+          Reuse the current joint animation on another character. Blend keeps
+          half of each movement.
+        </p>
+        <button
+          disabled={!poses.length}
+          onClick={() =>
+            save({
+              gestures: [
+                ...(prefs.gestures || []),
+                {
+                  name:
+                    (cfg.name || "Pose") +
+                    " · " +
+                    ((prefs.gestures?.length || 0) + 1),
+                  poses,
+                },
+              ],
+            })
+          }
+        >
+          Save joint motion
+        </button>
+        {(prefs.gestures || []).map((motion, i) => (
+          <div key={i}>
+            <strong>{motion.name}</strong>
+            <div className="row">
+              <button onClick={() => set({ ...cfg, poses: motion.poses })}>
+                Use
+              </button>
+              <button
+                onClick={() => set({ ...cfg, poses: rig.blend(cfg, motion) })}
+              >
+                Blend
+              </button>
+              <button
+                title="Delete saved gesture"
+                onClick={() =>
+                  save({ gestures: prefs.gestures.filter((_, j) => i !== j) })
+                }
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        ))}
+      </details>
       <details className="joints">
         <summary>Skeleton · {poses.length} keys</summary>
         <p>
@@ -1075,6 +1124,10 @@ function Cutout({ cfg, set }) {
   return (
     <details>
       <summary>Rig a layered SVG</summary>
+      <p>
+        Auto-assign layers named Head, LeftShoulder, RightElbow, LeftHip or
+        RightKnee, using either side. Check estimated pivots after loading.
+      </p>
       <label className="file">
         Load character SVG
         <input
@@ -1085,6 +1138,29 @@ function Cutout({ cfg, set }) {
             if (!file) return;
             e.target.value = "";
             const { paths, w, h } = parse(await file.text());
+            const joints = paths.map(
+              (q) =>
+                bones.find((k) => k.toLowerCase() === q.jointName) || "Fixed",
+            );
+            const pivots = {};
+            for (const joint of new Set(joints)) {
+              if (joint === "Fixed") continue;
+              const points = [];
+              paths.forEach((q, i) => {
+                if (joints[i] === joint)
+                  for (let n = 0; n <= 24; n++)
+                    points.push(q.node.getPointAtLength((q.len * n) / 24));
+              });
+              const ys = points.map((pt) => pt.y);
+              const y = joint === "Head" ? Math.max(...ys) : Math.min(...ys);
+              const band = points.filter(
+                (pt) => Math.abs(pt.y - y) <= h * 0.035,
+              );
+              pivots[joint] = [
+                band.reduce((a, pt) => a + pt.x, 0) / band.length,
+                y,
+              ];
+            }
             if (paths.length > 600)
               throw Error("Use up to 600 paths in a cutout");
             set({
@@ -1096,17 +1172,17 @@ function Cutout({ cfg, set }) {
                 w,
                 h,
                 parts: paths.map(
-                  ({ d, fill, stroke, width, rule, opacity }) => ({
+                  ({ d, fill, stroke, width, rule, opacity }, i) => ({
                     d,
                     fill,
                     stroke,
                     width,
                     rule,
                     opacity,
-                    joint: "Fixed",
+                    joint: joints[i],
                   }),
                 ),
-                pivots: {},
+                pivots,
               },
             });
             A(0);

@@ -532,6 +532,170 @@ const scenes = [
         .map((i) => p("M" + (77 + 38 * i) + " 38l-16 41m22-17l-13 29"))
         .join(""),
   ],
+  [
+    "Mountain wind farm",
+    "renewable wind turbines power clean electricity",
+    hills +
+      [
+        [102, 137, 0.8],
+        [259, 95, 1.45],
+        [445, 141, 0.95],
+      ]
+        .map(([x, y, s]) =>
+          at(
+            p("M-3 0L-9 137H9L3 0Z", white) +
+              [0, 120, 240]
+                .map((a) => at(p("M0 0Q-14-20 0-60L6-6Z", ivory), 0, 0, 1, a))
+                .join("") +
+              d(0, 0, 6, navy),
+            x,
+            y,
+            s,
+          ),
+        )
+        .join("") +
+      p("M10 292Q175 241 313 288T582 267V322H10Z", leaf) +
+      at(reeds, 67, 316, 0.65),
+  ],
+  [
+    "Power for the village",
+    "home battery storage energy electricity",
+    hills +
+      at(hut, 43, 103, 1.6) +
+      p("M106 245V291H461V234", "none", 6) +
+      b(370, 139, 142, 132, navy, 14) +
+      b(413, 123, 56, 16, gold) +
+      b(382, 151, 118, 108, leaf, 7) +
+      p("M452 160L408 211H434L425 251L475 194H446Z", gold) +
+      p(
+        "M348 111L329 91M391 98L384 70M490 97L504 69M533 124L558 100",
+        "none",
+        5,
+      ),
+  ],
+  [
+    "Anatomy of a flower",
+    "botany plant flower petals roots science",
+    d(138, 80, 38, gold) +
+      p("M20 251Q244 230 580 251V317H20Z", "#dfb28b") +
+      p(
+        "M306 248Q307 277 261 300M299 269L315 303M282 288L254 282M306 249L352 292M337 278L347 263",
+        ivory,
+        4,
+      ) +
+      p("M307 244Q288 170 315 97", "none", 8) +
+      p(
+        "M300 215Q216 216 195 147Q269 145 300 215M306 190Q311 137 410 145Q389 207 306 190",
+        leaf,
+      ) +
+      p("M208 158L298 212M310 187L392 153") +
+      Array.from({ length: 8 }, (_, i) =>
+        at(p("M0 0C-60-66 56-79 0 0", red), 315, 83, 1, i * 45),
+      ).join("") +
+      d(315, 83, 24, gold) +
+      p("M354 59H488M369 179H530M258 286H91") +
+      [
+        [488, 59],
+        [530, 179],
+        [91, 286],
+      ]
+        .map(([x, y]) => d(x, y, 6, navy))
+        .join(""),
+  ],
+  [
+    "Pollinators at work",
+    "honey bee flower pollen pollination garden",
+    p("M32 256Q128 159 190 226T352 189", "none", 2) +
+      at(
+        p("M0 0C-123-99 9-111 12-12C57-112 115-10 0 0", blue) +
+          p("M-79 9Q-24-50 32-5Q58 50-35 40Z", gold) +
+          p("M-42-12Q-49 16-32 39M-14-21Q-24 15-3 38", "none", 10) +
+          d(38, 8, 28, gold) +
+          d(47, 2, 4, navy) +
+          p("M47 18q7 4 12-4M36-19Q27-39 14-32M46-18Q56-43 69-32"),
+        230,
+        125,
+        1.4,
+        12,
+      ) +
+      p("M456 320Q458 240 446 190", "none", 7) +
+      p("M451 281Q472 229 549 254Q530 311 451 281", leaf) +
+      [0, 60, 120, 180, 240, 300]
+        .map((a) => at(p("M0 0C-59-88 58-87 0 0", red), 449, 163, 1.2, a))
+        .join("") +
+      d(449, 163, 28, gold),
+  ],
+  [
+    "A clear night",
+    "stars astronomy telescope moon observation",
+    b(11, 12, 578, 309, navy, 18) +
+      p("M486 36A53 53 0 1 0 551 99Q481 111 486 36", ivory) +
+      [
+        [71, 131],
+        [329, 56],
+        [173, 58],
+        [376, 134],
+        [528, 226],
+        [58, 55],
+        [421, 197],
+      ]
+        .map(([x, y]) =>
+          at(p("M0-12L4-3L13 0L4 4L0 12L-4 4L-12 0L-4-4Z", gold), x, y),
+        )
+        .join("") +
+      p(
+        "M174 301L230 169L295 301H281L231 197L188 301ZM226 177V301H237V177",
+        white,
+      ) +
+      at(
+        b(-124, -10, 58, 20, leaf) +
+          b(-72, -22, 176, 44, white) +
+          b(82, -30, 25, 60, blue) +
+          b(-133, -17, 12, 34, red),
+        229,
+        151,
+        1.13,
+        -29,
+      ) +
+      d(230, 173, 14, gold),
+  ],
+  [
+    "Orbits around the sun",
+    "solar system planets earth orbit space",
+    d(289, 170, 44, gold) +
+      [95, 170, 261]
+        .map((r, i) =>
+          at(
+            p(
+              "M-" +
+                r +
+                " 0a" +
+                r +
+                " " +
+                r * 0.46 +
+                " 0 1 0 " +
+                2 * r +
+                " 0a" +
+                r +
+                " " +
+                r * 0.46 +
+                " 0 1 0 -" +
+                2 * r +
+                " 0",
+            ) + d(i === 1 ? -r : r, 0, 12 + 7 * i, [blue, red, leaf][i]),
+            289,
+            170,
+            1,
+            -12,
+          ),
+        )
+        .join("") +
+      p(
+        "M243 128L227 110M340 130L360 112M333 213L348 229M245 211L229 229",
+        "none",
+        5,
+      ),
+  ],
 ];
 module.exports = (add) => {
   scenes.forEach(([name, tags, body], i) =>

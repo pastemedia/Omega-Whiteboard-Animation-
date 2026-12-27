@@ -6,7 +6,6 @@ async function run() {
   const app = await _electron.launch({
     executablePath: process.env.INK_EXE,
     args: [
-      "--offline",
       "--user-data-dir=" + path.join(process.env.RUNNER_TEMP, "InkTrailTest"),
     ],
     timeout: 90000,
@@ -16,8 +15,8 @@ async function run() {
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
     assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "7.0.0");
-    assert.equal(await page.locator(".storyGrid button").count(), 240);
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "8.0.0");
+    assert.equal(await page.locator(".storyGrid button").count(), 246);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);
     await page
@@ -29,6 +28,12 @@ async function run() {
     );
     await page.getByTitle("New board", { exact: true }).click();
     await page.getByTitle("Text", { exact: true }).click();
+    await page
+      .getByLabel("Editing mode", { exact: true })
+      .selectOption("Simple");
+    await page
+      .getByLabel("Editing mode", { exact: true })
+      .selectOption("Studio");
     await page.locator(".right textarea").fill("Windows test");
     await page.locator(".right textarea").fill("ꯃꯅꯤꯄꯨꯔ");
     await page

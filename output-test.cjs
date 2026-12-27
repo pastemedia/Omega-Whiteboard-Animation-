@@ -15,9 +15,17 @@ module.exports = async function outputs(app, page, dir) {
       c.height = 180;
       const ctx = c.getContext("2d"),
         encoders = [];
-      for (const format of ["WebM", "GIF", "PNG", "MP4"]) {
+      for (const format of [
+        "WebM",
+        "GIF",
+        "PNG",
+        "MP4",
+        "HEVC",
+        "AV1",
+        "ProRes",
+      ]) {
         const ok = await window.ink.begin(
-          "proof",
+          "proof" + format,
           24,
           null,
           null,
@@ -40,8 +48,15 @@ module.exports = async function outputs(app, page, dir) {
       }
       return encoders;
     });
-    for (const ext of ["webm", "gif", "mp4"])
-      assert.ok(fs.statSync(path.join(dir, "proof." + ext)).size > 120);
+    for (const ext of [
+      "WebM.webm",
+      "GIF.gif",
+      "MP4.mp4",
+      "HEVC.mp4",
+      "AV1.mp4",
+      "ProRes.mov",
+    ])
+      assert.ok(fs.statSync(path.join(dir, "proof" + ext)).size > 120);
     assert.equal(fs.readdirSync(path.join(dir, "InkTrail frames")).length, 12);
     console.log("All render formats passed", results);
   } finally {

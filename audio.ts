@@ -85,6 +85,15 @@ export function mix(ctx, project, from, only = null) {
       compressor.release.value = 0.18;
       tail = tail.connect(compressor);
     }
+    if (t.hum === 50 || t.hum === 60) {
+      for (const frequency of [t.hum, 2 * t.hum, 3 * t.hum]) {
+        const notch = ctx.createBiquadFilter();
+        notch.type = "notch";
+        notch.frequency.value = frequency;
+        notch.Q.value = 17;
+        tail = tail.connect(notch);
+      }
+    }
     for (const [type, frequency, gain] of [
       ["lowshelf", 180, t.bass],
       ["peaking", t.midHz || 2300, t.midGain],

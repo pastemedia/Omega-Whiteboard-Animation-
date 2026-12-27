@@ -990,7 +990,29 @@ function character(
   const body = person(i, action, cfg);
   return art(body, "-110 -55 230 252");
 }
+function blend(a, b) {
+  const times = new Set([
+    0,
+    1,
+    ...(a.poses || []).map((k) => k.at),
+    ...b.poses.map((k) => k.at),
+  ]);
+  return [...times]
+    .sort((x, y) => x - y)
+    .map((at) => {
+      const left = pose(a, at),
+        right = pose(b, at);
+      const joints = new Set([...Object.keys(left), ...Object.keys(right)]);
+      return {
+        at,
+        bones: Object.fromEntries(
+          [...joints].map((k) => [k, ((left[k] || 0) + (right[k] || 0)) / 2]),
+        ),
+      };
+    });
+}
 module.exports.rig = {
+  blend,
   solve,
   pose,
   bend,
