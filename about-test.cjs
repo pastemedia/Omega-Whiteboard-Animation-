@@ -10,7 +10,7 @@ try{
  const dialog=page.getByRole('dialog')
  const content=await dialog.innerText()
  console.log(content)
- for(const item of ['SB Luwang','Omega Offset Printers','4.0.0'])assert.ok(content.includes(item))
+ for(const item of ['SB Luwang','Omega Offset Printers','5.0.0'])assert.ok(content.includes(item))
  assert.equal(await dialog.getByRole('checkbox').isChecked(),false)
  assert.equal(await dialog.locator('img').evaluate(img=>img.naturalWidth>0),true)
  await page.keyboard.press("Escape")

@@ -1,4 +1,4 @@
-InkTrail Studio 4.0.0
+InkTrail Studio 5.0.0
 
 Illustrations
 ink*, actor-*, face-*, scene-*     Original InkTrail sketches
@@ -64,3 +64,7 @@ folio-* illustrations are original InkTrail artwork.
 Rhubarb Lip Sync 1.14.0 (MIT) by Daniel S. Wolf, distributed with dependencies and notices in rhubarb/LICENSE.md.
 https://github.com/DanielSWolf/rhubarb-lip-sync
 Noto Sans script fonts by Google and contributors, SIL Open Font License 1.1. See dist/fonts/LICENSE.txt.
+
+InkTrail Studio 5.0
+valley-* original scenes and ensemble-* modular cast studies use InkTrail vector art.
+The optional offline model archive includes the four sets described above and their model cards.

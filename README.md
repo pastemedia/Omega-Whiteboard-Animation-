@@ -1,10 +1,41 @@
-# InkTrail Studio 4.0.0
+# InkTrail Studio 5.0.0
 
 Offline whiteboard animation for Windows 10/11 x64.
 
 Author **SB Luwang** · Publisher **Omega Offset Printers**
 
 [Download the latest Windows release](https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/latest)
+
+## New in 5.0
+
+**Choose Setup x64 for the complete offline editor.** The Portable ZIP also includes all four local model sets. Compact x64 omits the optional AI weights. To add them without going online, extract the Models ZIP and select its folder using Workspace → Import offline models. InkTrail checks the model files against bundled SHA-256 hashes. Online update checks remain optional.
+
+- Storyboard gallery with 200 editable scripts, shared layouts, timed variants and portrait, square or widescreen framing. Build a storyboard from your own draft using local word matching.
+- Cast pose canvas with draggable wrists and ankles, gaze and blinking, hand-held props and speaker assignment.
+- Stroke effects, recorded handwriting samples and imported hand images with adjustable nib position. Ten new scene drawings and 320 cast variations.
+- Light theme, workspace layouts, command search, layer folders and an offline handbook. Open Workspace with Ctrl+K.
+- MP4, WebM, GIF, PNG sequences, alpha output, range export, WAV tracks, GPU checks and render pause/resume.
+
+Back up existing projects before editing. Some new effects may be lost in older versions. See README.md for limits and development tests.
+
+Both installers use self-signed build certificates. Windows may show an unknown-publisher warning. Check the SHA-256 values against this release. No public publisher verification is provided.
+
+### Working offline
+
+The full setup includes all local models. For Compact, point the importer at the folder containing flan-t5-small, modnet, trocr-small-handwritten and whisper-tiny. A clean Compact installation still supports drawing, recording, local speech cues and exporting. Use full Setup to repair an incomplete model installation. The automatic updater uses full Setup. For a disconnected computer, copy the verified installer by USB, close the editor and launch it locally.
+
+### Production tips
+
+- In Cast, set a key at 0%, move the time slider and drag a joint on the **Skeleton** pose canvas. Use Apply or Add character. New hand-held objects follow the wrist. Choose a Voice track by name to give characters different dialogue. Existing illustration props remain static.
+- Choose a matching font and use Trace handwriting for automatic stroke estimates. For accurate pen order, record letters, syllables or a joined phrase with **Record your handwriting**. Save samples under a named style. The applied strokes travel with the project. The style library stays on this computer.
+- **Stroke studio** applies to vector clips. Pressure and wobble operate on single-subpath strokes. The Pencil tool smooths freehand input. Imported transparent hand images use a user-adjustable tip and fixed pixels. The built-in photo set still contains four images.
+- **Studio** appends shots using matching illustration names and fallback icons. Time to the first narration on an empty board. Review all matches, especially for non-English words. No cloud requests are needed.
+- **Export** uses a time span between selected clips or scene endpoints. Other visible layers remain in the shot. PNG creates a new directory, GIF is silent at 15 fps and WebM uses VP9. Choose transparent output for WebM or PNG and check alpha support in the receiving editor. Batch jobs and Omega exports always render the complete board. Pause is in-session only. Audio cleanup gates low-level noise and limits peak gain.
+- Ctrl+K opens command search, layout settings, diagnostics and help. F11 toggles fullscreen. Use Escape to exit Canvas only. Backups before overwrite share the bounded Recovery list. Keep independent backups of important projects.
+
+### Verification
+
+Run bash runtest.sh fifth-test.cjs on Linux after building for the workspace, handwriting, inverse kinematics and output tests. Set ELECTRON and XVFB to your local executable paths. The Windows workflow tests the compact installation with offline model import, full installation and a 4.0 upgrade. Hardware encoder support depends on the installed graphics driver. Independent creator studies and physical GPU benchmarking are still pending.
 
 ## New in 4.0
 
@@ -27,7 +58,7 @@ Select **InkTrail About** in the top left. Use **Check for updates** for a one-t
 
 ## Quick start
 
-Close older instances and run InkTrail-4.0.0-Setup-x64.exe for a per-user install, or extract the entire portable ZIP and run InkTrail.exe. Keep the runtime DLLs and resources folder beside it. Setup is signed with an ephemeral self-signed Authenticode certificate. It carries no verified publisher identity or trusted timestamp. Expect possible Windows warnings. The portable build is unsigned. Check the SHA-256 hashes and use only packages you trust. No sign-in, network connection, separate FFmpeg install or system Node installation is required. Use a display at least 1060 × 720 logical pixels with WebGL 2 available.
+Close older instances and run InkTrail-5.0.0-Setup-x64.exe for a per-user install, or extract the entire portable ZIP and run InkTrail.exe. Keep the runtime DLLs and resources folder beside it. Setup is signed with an ephemeral self-signed Authenticode certificate. It carries no verified publisher identity or trusted timestamp. Expect possible Windows warnings. The portable build is unsigned. Check the SHA-256 hashes and use only packages you trust. No sign-in, network connection, separate FFmpeg install or system Node installation is required. Use a display at least 1060 × 720 logical pixels with WebGL 2 available.
 
 ## What's new in 3.0
 
@@ -39,7 +70,7 @@ Close older instances and run InkTrail-4.0.0-Setup-x64.exe for a per-user instal
 - **Studio** runs entirely on the local CPU. Draft a short English script with FLAN-T5 Small, read a cropped line of English handwriting with TrOCR, remove the background from a portrait with MODNet, or transcribe a loaded track with multilingual Whisper Tiny. The Windows speech synthesizer uses your installed default voice. Script input is limited to 450 characters and voice input to 4,000. Review output carefully. Small models can produce inaccurate, repetitive or unrelated text, especially for numbers, accents and less common languages. Review captions before replacing the existing list. The existing English Vosk tool is also available.
 - The Sketchbook includes 6,000 modular compositions plus the earlier collection. The new set combines 50 character designs with poses and activities, 300 expression portraits, 600 scenes, 1,000 decorated objects, 500 business, 500 education, 400 health, 400 technology and 500 India and Northeast India illustrations. Designs share hand-authored paths, poses and props. The count includes variations of the same underlying drawings.
 
-Save a separate copy before editing a 2.x project. Older editors may ignore 3.0 features. All four model sets are bundled with the Windows downloads. No online AI account, server, Python or model download is required after installation.
+Save a separate copy before editing a 2.x project. Older editors may ignore 3.0 features. All four model sets are bundled with full Setup and Portable. No online AI account, server, Python or model download is required after installation.
 
 ## What's new in 2.2
 
@@ -86,7 +117,7 @@ Open project restores the original editable InkTrail snapshot if present. Use **
 ## Drawing and animation
 
 - Search the local library by keyword or tag. Narrow the results by category and style. Hover over a tile to favourite it or preview its animation. Click to add at the view centre or drag onto the board.
-- The 12,480-item catalog has 294 original line sketches and 6,000 modular compositions, 4,595 Tabler outline icons and 1,591 Microsoft flat emoji. Use Poses, Faces, Actions and Scenes to jump to the new sketch sets. Search a character name to see their related drawings. Switch on Black-and-white sketches before inserting an item to keep its line work and white fills. This setting affects new insertions only. Use the Sketch filter for the custom drawings. Extra offline packs can be ordinary folders of SVG files. **Folder** imports them into My library, organized by top-level folder name. **Import SVG** adds one or more files. Personal collections and favourites stay on this computer.
+- The 12,810-item catalog has 304 original line sketches and 6,320 modular compositions, 4,595 Tabler outline icons and 1,591 Microsoft flat emoji. Use Poses, Faces, Actions and Scenes to jump to the new sketch sets. Search a character name to see their related drawings. Switch on Black-and-white sketches before inserting an item to keep its line work and white fills. This setting affects new insertions only. Use the Sketch filter for the custom drawings. Extra offline packs can be ordinary folders of SVG files. **Folder** imports them into My library, organized by top-level folder name. **Import SVG** adds one or more files. Personal collections and favourites stay on this computer.
 - Use plain SVGs with a viewBox, paths, geometric shapes, solid colours, transforms and inline presentation attributes. Convert text and symbols to paths first. Linked files, scripts, CSS classes, filters, clipping, gradient fills and embedded images are unsupported. Inspect the animation before export. Colour art traces boundaries then fills each shape. Use open strokes for the most natural writing.
 - Text creates an editable label. Pen Sans and Pen Script trace available characters. Other fonts and unsupported scripts use a shaped reveal. Select the corresponding bundled Noto family for Hindi, Bengali or Meitei Mayek. Local fonts must also be installed on other machines. Allow font access if asked. Use Image for PNG, WebP or JPEG. Choose Pencil to draw and Select when finished.
 - Drag objects to move, use corners to scale and the round top handle to rotate. Use the object panel to align relative to the unrotated frame, enter dimensions, flip, change stroke weight and colours or choose an effect. The grid button snaps moved centres to 40 world units. The grid overlay is a flat guide.
@@ -97,7 +128,7 @@ Open project restores the original editable InkTrail snapshot if present. Use **
 
 Maya, Leo, Ira, Sam, Noor, Theo, Ana and Dev each have 12 poses, 10 activities and 10 facial portraits. Each pose and expression is a separate SVG. These are static illustrations animated by drawing the paths, with no skeletal motion or automatic face replacement.
 
-The 12 scenes cover school, work, reading, sport, gardening, art, awards, shopping, travel and a café. Each has a seven-second default draw time and can be retimed. For a scene-only project, start a new board, choose Scenes and click the illustration. The standalone SVG pack is optional. These items are already in the new app. To use the pack with version 1.0 extract it and import a category folder.
+The original 12 scenes cover school, work, reading, sport, gardening, art, awards, shopping, travel and a café. Each has a seven-second default draw time and can be retimed. For a scene-only project, start a new board, choose Scenes and click the illustration. The standalone SVG pack is optional. These items are already in the new app. To use the pack with version 1.0 extract it and import a category folder.
 
 ## Camera
 

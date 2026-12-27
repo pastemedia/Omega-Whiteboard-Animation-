@@ -74,6 +74,7 @@ const ffmpeg =
 async function encoder(gpu, width, height) {
   if (gpu && Number.isInteger(width) && Number.isInteger(height)) {
     for (const codec of ["h264_nvenc", "h264_qsv", "h264_amf"]) {
+      if (typeof gpu === "string" && gpu !== "Auto" && gpu !== codec) continue;
       const opts = [
         "-c:v",
         codec,
@@ -121,7 +122,8 @@ handle("english", () =>
   fs.readFileSync(path.join(root, "assets/english.tar.gz")),
 );
 handle("writeAsset", async (name, ext, bytes) => {
-  if (!["svg", "srt", "zip"].includes(ext)) throw Error("Invalid format");
+  if (!["svg", "srt", "zip", "wav", "json", "png"].includes(ext))
+    throw Error("Invalid format");
   let { filePath } = await dialog.showSaveDialog(win, {
     defaultPath: name.replace(/[^\p{L}\p{N} _-]/gu, "_") + "." + ext,
     filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
@@ -167,6 +169,19 @@ handle("save", async (data, name, thumbnail) => {
     filters,
   });
   if (filePath) {
+    if (fs.existsSync(filePath) && filePath.endsWith(".inktrail")) {
+      const old = fs.readFileSync(filePath);
+      if (old[0] === 80 && old[1] === 75)
+        projects.snapshot(
+          old,
+          require("crypto")
+            .createHash("sha256")
+            .update(filePath)
+            .digest("hex")
+            .slice(0, 36),
+          path.basename(filePath, ".inktrail") + " backup",
+        );
+    }
     atomic(filePath, data);
     projects.remember(filePath, thumbnail);
   }
@@ -227,63 +242,198 @@ handle("batch", async (start) => {
   sequence = 0;
   return true;
 });
-handle("begin", async (name, fps, wav, omega, batching, gpu, width, height) => {
-  if (job || ![24, 30, 60].includes(fps))
-    throw Error("Encoder busy or unsupported frame rate");
-  if (batching && !batchFolder) throw Error("Choose a batch folder first");
-  let { filePath } = batching
-    ? {
-        filePath: path.join(
-          batchFolder,
-          String(++sequence).padStart(3, "0") +
-            "-" +
-            String(name)
-              .replace(/[^\p{L}\p{N} _-]/gu, "_")
-              .slice(0, 70) +
-            ".mp4",
-        ),
+let importing = false;
+handle("modelPack", async () => {
+  if (importing) throw Error("Import already running");
+  const { filePaths } = await dialog.showOpenDialog(win, {
+    title: "Choose extracted InkTrail Models folder",
+    properties: ["openDirectory"],
+  });
+  if (!filePaths?.[0]) return "Cancelled";
+  const dest = path.join(root, "ai", "weights"),
+    manifest = require("./ai/models.json");
+  if (fs.existsSync(dest))
+    throw Error("Models already installed. Use full Setup to repair.");
+  const stage = fs.mkdtempSync(path.join(root, "ai", ".pending-"));
+  importing = true;
+  try {
+    for (const [model, entry] of Object.entries(manifest)) {
+      for (const name of entry.files) {
+        const file = path.join(stage, model, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        await fs.promises.copyFile(path.join(filePaths[0], model, name), file);
+        const hash = require("node:crypto").createHash("sha256");
+        for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+        if (hash.digest("hex") !== entry.hashes[name])
+          throw Error("Invalid model file " + name);
       }
-    : await dialog.showSaveDialog(win, {
-        defaultPath:
-          name.replace(/[^\p{L}\p{N} _-]/gu, "_") +
-          (omega ? ".omotion" : ".mp4"),
-        filters: omega
-          ? [{ name: "Omega Motion", extensions: ["omotion"] }]
-          : [{ name: "MP4", extensions: ["mp4"] }],
-      });
-  if (!filePath) return false;
-  const dir = fs.mkdtempSync(path.join(path.dirname(filePath), ".ink-")),
-    out = path.join(dir, "video.mp4"),
-    audio = path.join(dir, "track.wav");
-  if (wav) fs.writeFileSync(audio, wav);
-  const proc = spawn(
-    ffmpeg,
-    [
-      "-loglevel",
-      "error",
-      "-f",
-      "image2pipe",
-      "-framerate",
-      String(fps),
-      "-vcodec",
-      "png",
-      "-i",
-      "pipe:0",
-      ...(wav ? ["-i", audio, "-c:a", "aac", "-b:a", "192k"] : []),
-      ...(await encoder(gpu, width, height)),
-      "-movflags",
-      "+faststart",
-      out,
-    ],
-    { windowsHide: true },
-  );
-  const j = (job = { omega, proc, filePath, dir, out, err: "" });
-  proc.stderr.on("data", (b) => (j.err = (j.err + b).slice(-2048)));
-  proc.stdin.on("error", (e) => (j.err += e.message));
-  proc.on("error", (e) => (j.err += e.message));
-  j.exit = new Promise((resolve) => proc.once("close", resolve));
-  return true;
+    }
+    fs.renameSync(stage, dest);
+    return "Offline models installed";
+  } finally {
+    importing = false;
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
 });
+handle("diagnostics", () =>
+  [
+    process.platform,
+    process.arch,
+    "Electron " + process.versions.electron,
+    Math.round(require("os").freemem() / 1048576) + " MB available",
+    db.prepare("select count(*) as n from art").get().n + " illustrations",
+    ...[
+      "dist/fonts",
+      "assets/english.tar.gz",
+      "ai/weights",
+      ...(process.platform === "win32"
+        ? ["rhubarb/rhubarb.exe", "ffmpeg.exe"]
+        : []),
+    ].map(
+      (file) =>
+        file + (fs.existsSync(path.join(root, file)) ? " ✓" : " missing"),
+    ),
+  ].join(" · "),
+);
+handle("diagnose", async (w, h) => {
+  const result = [];
+  for (const codec of ["h264_nvenc", "h264_qsv", "h264_amf"])
+    if ((await encoder(codec, w, h))[1] === codec) result.push(codec);
+  return result;
+});
+handle("fullscreen", () => win.setFullScreen(!win.isFullScreen()));
+handle("displays", () => {
+  const screen = require("electron").screen,
+    displays = screen.getAllDisplays(),
+    active = screen.getDisplayMatching(win.getBounds());
+  const next =
+    displays[
+      (displays.findIndex((d) => d.id === active.id) + 1) % displays.length
+    ];
+  if (displays.length > 1) {
+    win.unmaximize();
+    win.setBounds(next.workArea);
+  }
+  return displays.length;
+});
+handle(
+  "begin",
+  async (
+    name,
+    fps,
+    wav,
+    omega,
+    batching,
+    gpu,
+    width,
+    height,
+    format = "MP4",
+    offset = 0,
+  ) => {
+    if (
+      !["MP4", "PNG", "WebM", "GIF"].includes(format) ||
+      !Number.isFinite(offset) ||
+      offset < 0
+    )
+      throw Error("Invalid output settings");
+    if (omega || batching) format = "MP4";
+    const ext = format.toLowerCase();
+    const sequenceMode = format === "PNG";
+    if (job || ![24, 30, 60].includes(fps))
+      throw Error("Encoder busy or unsupported frame rate");
+    if (batching && !batchFolder) throw Error("Choose a batch folder first");
+    let { filePath } = sequenceMode
+      ? await dialog.showSaveDialog(win, {
+          title: "Choose a new folder name for PNG frames",
+          defaultPath: "InkTrail frames",
+        })
+      : batching
+        ? {
+            filePath: path.join(
+              batchFolder,
+              String(++sequence).padStart(3, "0") +
+                "-" +
+                String(name)
+                  .replace(/[^\p{L}\p{N} _-]/gu, "_")
+                  .slice(0, 70) +
+                ".mp4",
+            ),
+          }
+        : await dialog.showSaveDialog(win, {
+            defaultPath:
+              name.replace(/[^\p{L}\p{N} _-]/gu, "_") +
+              (omega ? ".omotion" : "." + ext),
+            filters: omega
+              ? [{ name: "Omega Motion", extensions: ["omotion"] }]
+              : [{ name: format, extensions: [ext] }],
+          });
+    if (!filePath) return false;
+    if (sequenceMode && fs.existsSync(filePath))
+      throw Error("Choose a new folder name");
+    const opts = sequenceMode
+      ? ["-c:v", "png", "-pix_fmt", "rgba", "-start_number", "1"]
+      : format === "GIF"
+        ? ["-vf", "fps=15", "-loop", "0"]
+        : format === "WebM"
+          ? [
+              "-c:v",
+              "libvpx-vp9",
+              "-pix_fmt",
+              "yuva420p",
+              "-auto-alt-ref",
+              "0",
+              "-b:v",
+              "0",
+              "-crf",
+              "28",
+              "-row-mt",
+              "1",
+            ]
+          : [...(await encoder(gpu, width, height)), "-movflags", "+faststart"];
+    const dir = fs.mkdtempSync(path.join(path.dirname(filePath), ".ink-")),
+      out = path.join(dir, sequenceMode ? "frames" : "video." + ext),
+      audio = path.join(dir, "track.wav");
+    if (sequenceMode) fs.mkdirSync(out);
+    if (wav) fs.writeFileSync(audio, wav);
+    const proc = spawn(
+      ffmpeg,
+      [
+        "-loglevel",
+        "error",
+        "-f",
+        "image2pipe",
+        "-framerate",
+        String(fps),
+        "-vcodec",
+        "png",
+        "-i",
+        "pipe:0",
+        ...(wav
+          ? [
+              "-ss",
+              String(offset),
+              "-i",
+              audio,
+              "-c:a",
+              format === "WebM" ? "libopus" : "aac",
+              "-b:a",
+              "192k",
+              "-shortest",
+            ]
+          : []),
+        ...opts,
+        sequenceMode ? path.join(out, "frame-%06d.png") : out,
+      ],
+      { windowsHide: true },
+    );
+    const j = (job = { omega, proc, filePath, dir, out, err: "" });
+    proc.stderr.on("data", (b) => (j.err = (j.err + b).slice(-2048)));
+    proc.stdin.on("error", (e) => (j.err += e.message));
+    proc.on("error", (e) => (j.err += e.message));
+    j.exit = new Promise((resolve) => proc.once("close", resolve));
+    return opts[1];
+  },
+);
 handle("frame", async (data) => {
   const j = job;
   if (!j || j.err || j.proc.stdin.destroyed)
@@ -363,7 +513,7 @@ app.whenReady().then(() => {
       defaultId: 0,
       message: "Close InkTrail and run Windows Setup?",
       detail:
-        "Save your work first. Unsaved edits will be lost. This unsigned installer installs for your Windows account, even if you are running a portable copy.",
+        "Save your work first. Unsaved edits will be lost. This installer without a trusted publisher certificate installs for your Windows account, even if you are running a portable copy.",
     });
     if (choice === 1)
       await updates.install(
@@ -394,6 +544,7 @@ app.whenReady().then(() => {
     backgroundColor: "#14161e",
     autoHideMenuBar: true,
     webPreferences: {
+      backgroundThrottling: false,
       preload: path.join(root, "preload.cjs"),
       sandbox: true,
       contextIsolation: true,

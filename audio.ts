@@ -46,6 +46,7 @@ export function audible(p) {
   let a = channels(p);
   return a.filter((t) => !t.mute && (!a.some((x) => x.solo) || t.solo));
 }
+const cleanCache = new WeakMap();
 export function mix(ctx, project, from, only = null) {
   let playing = [];
   let tracks = audible(project),
@@ -56,6 +57,11 @@ export function mix(ctx, project, from, only = null) {
     let source = ctx.createBufferSource(),
       gain = ctx.createGain();
     source.buffer = buffers.get(t.src);
+    if (t.gate) {
+      const src = source.buffer;
+      if (!cleanCache.has(src)) cleanCache.set(src, gateVoice(src));
+      source.buffer = cleanCache.get(src);
+    }
     let tail = source;
     if (t.enhance) {
       const hp = ctx.createBiquadFilter();
@@ -149,4 +155,51 @@ export async function wav(project, seconds, only = null) {
       );
   }
   return new Uint8Array(b);
+}
+// Offline noise gate with a short fade at each boundary and peak headroom.
+export function gateVoice(input) {
+  const data = audio.createBuffer(
+    input.numberOfChannels,
+    input.length,
+    input.sampleRate,
+  );
+  const n = Math.floor(input.sampleRate * 0.02),
+    amp = [];
+  for (let i = 0; i < input.length; i += n) {
+    let energy = 0;
+    for (let c = 0; c < input.numberOfChannels; c++) {
+      const src = input.getChannelData(c);
+      for (let j = i; j < Math.min(i + n, input.length); j++)
+        energy += src[j] * src[j];
+    }
+    amp.push(Math.sqrt(energy / (n * input.numberOfChannels)));
+  }
+  const floor = Math.min(
+    0.025,
+    Math.max(
+      0.0015,
+      amp.slice().sort((a, b) => a - b)[Math.floor(amp.length * 0.12)] * 1.9,
+    ),
+  );
+  let peak = 0;
+  for (let c = 0; c < input.numberOfChannels; c++) {
+    const src = input.getChannelData(c),
+      out = data.getChannelData(c);
+    let gain = 1;
+    for (let j = 0; j < input.length; j++) {
+      const i = Math.floor(j / n),
+        target =
+          Math.max(amp[i - 1] || 0, amp[i], amp[i + 1] || 0) > floor ? 1 : 0.18;
+      gain +=
+        (target - gain) / (input.sampleRate * (target > gain ? 0.004 : 0.07));
+      out[j] = src[j] * gain;
+      peak = Math.max(peak, Math.abs(out[j]));
+    }
+  }
+  for (let c = 0; c < data.numberOfChannels; c++) {
+    const out = data.getChannelData(c),
+      boost = Math.min(3, 0.9 / Math.max(peak, 0.001));
+    for (let i = 0; i < out.length; i++) out[i] *= boost;
+  }
+  return data;
 }

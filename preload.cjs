@@ -8,6 +8,11 @@ contextBridge.exposeInMainWorld("ink", {
   ...Object.fromEntries(
     [
       "about",
+      "modelPack",
+      "diagnostics",
+      "diagnose",
+      "fullscreen",
+      "displays",
       "batch",
       "offline",
       "projects",

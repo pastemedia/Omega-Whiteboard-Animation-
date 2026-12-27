@@ -348,7 +348,8 @@ function paint(c, o, geom, f) {
   for (let i = 0; i < ordered.length; i++) {
     const p = ordered[i];
     if (left <= 0) break;
-    const l = Math.min(p.len, left),
+    const u = Math.min(1, left / p.len),
+      l = o.natural ? p.len * (u * u * (3 - 2 * u)) : Math.min(p.len, left),
       done = l >= p.len - 0.00001;
     const rev = !!o.backwards !== !!p.backwards;
     const point = p.node.getPointAtLength(rev ? p.len - l : l);
@@ -362,19 +363,88 @@ function paint(c, o, geom, f) {
       0,
     ];
     ctx.globalAlpha = p.opacity;
-    if (p.fill !== "none" && done && (!fillPass || f > 0.78)) {
+    if (p.fill !== "none" && (done || o.wash) && (!fillPass || f > 0.78)) {
       if (fillPass) ctx.globalAlpha *= clamp((f - 0.78) / 0.22, 0, 1);
       ctx.fillStyle =
         o.fill ||
         (o.chalkboard && /^#f{3,6}$/i.test(p.fill) ? "#284442" : p.fill);
-      ctx.fill(p.line, p.rule);
+      ctx.save();
+      if (o.wash && !done) {
+        ctx.beginPath();
+        ctx.rect(0, 0, w, (h * l) / p.len);
+        ctx.clip();
+      }
+      if (o.medium === "Watercolour") ctx.globalAlpha *= 0.58;
+      if (o.medium === "Crosshatch") {
+        ctx.clip(p.line, p.rule);
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = w / 460;
+        ctx.beginPath();
+        for (let x = -h; x < w; x += Math.max(w, h) / 64) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x + h, h);
+          ctx.moveTo(x, h);
+          ctx.lineTo(x + h, 0);
+        }
+        ctx.stroke();
+      } else ctx.fill(p.line, p.rule);
+      ctx.restore();
     }
     if (p.stroke !== "none" || !done || fillPass) {
       ctx.globalAlpha = p.opacity;
       ctx.strokeStyle = o.color || (p.stroke === "none" ? p.fill : p.stroke);
       ctx.lineWidth = o.weight * (p.stroke === "none" ? w * 0.015 : p.width);
       ctx.setLineDash([]);
-      if (done) ctx.stroke(p.line);
+      if (o.medium === "Watercolour") {
+        ctx.globalAlpha *= 0.5;
+        ctx.shadowColor = ctx.strokeStyle;
+        ctx.shadowBlur = 3;
+      }
+      if (o.medium === "Ink") ctx.lineWidth *= 1.2;
+      if (o.medium === "Pencil") ctx.globalAlpha *= 0.77;
+      if (o.medium === "Chalk") ctx.globalAlpha *= 0.86;
+      if (
+        (o.pressure ||
+          o.wobble ||
+          ["Pencil", "Chalk", "Ink"].includes(o.medium)) &&
+        p.parts.length === 1
+      ) {
+        const count = Math.min(
+            360,
+            Math.max(8, Math.ceil((p.len * 180) / Math.max(w, h))),
+          ),
+          width = ctx.lineWidth;
+        const noise =
+          (o.wobble || 0) / 100 +
+          (o.medium === "Pencil" ? 0.22 : o.medium === "Chalk" ? 0.4 : 0);
+        const pressure =
+          (o.pressure || 0) / 100 + (o.medium === "Ink" ? 0.34 : 0);
+        const sample = (t) => {
+          const pt = p.node.getPointAtLength((rev ? 1 - t : t) * p.len);
+          return [
+            pt.x + noise * width * 0.54 * Math.sin(t * count * 46),
+            pt.y + noise * width * 0.54 * Math.cos(t * count * 73),
+          ];
+        };
+        let a = sample(0);
+        for (let j = 1; j <= Math.ceil((count * l) / p.len); j++) {
+          const t = Math.min(j / count, l / p.len),
+            b = sample(t);
+          ctx.lineWidth =
+            width *
+            Math.max(
+              0.14,
+              1 +
+                pressure *
+                  (0.44 * Math.sin(t * 12) - 0.52 * Math.cos(t * 6.28)),
+            );
+          ctx.beginPath();
+          ctx.moveTo(...a);
+          ctx.lineTo(...b);
+          ctx.stroke();
+          a = b;
+        }
+      } else if (done) ctx.stroke(p.line);
       else {
         // Clip each subpath separately so dashes do not restart at every pen lift.
         let remain = l;
@@ -399,7 +469,8 @@ function paint(c, o, geom, f) {
         const dest = next.node.getPointAtLength(
           !!o.backwards !== !!next.backwards ? next.len : 0,
         );
-        const q = left / jump,
+        const ratio = left / jump,
+          q = ratio * ratio * (3 - 2 * ratio),
           lift = Math.sin(Math.PI * q);
         tip = [
           (point.x + (dest.x - point.x) * q) / w,
@@ -506,6 +577,7 @@ export class Stage {
           if (a.sync)
             for (const voice of audible(project)) {
               if (
+                (a.speaker && voice.id !== a.speaker) ||
                 voice.role !== "Voice" ||
                 time < voice.start ||
                 time >= voice.start + voice.length
@@ -539,6 +611,11 @@ export class Stage {
             step = Math.round(phase * 5) / 5;
           const cfg = {
             ...a,
+            blink:
+              a.alive &&
+              ((sec + 0.8) % 3.73 < 0.14 || (sec + 1.55) % 5.91 < 0.09),
+            gaze:
+              (a.gaze || 0) + (a.alive ? Math.round(Math.sin(sec * 1.63)) : 0),
             bones: rig.pose(a, f),
             viseme,
             mood: f >= 0.6 && a.endMood >= 0 ? a.endMood : a.mood,
@@ -626,6 +703,11 @@ export class Stage {
           o.chalkboard,
           o.outlineFirst,
           o.lift,
+          o.natural,
+          o.medium,
+          o.pressure,
+          o.wobble,
+          o.wash,
           o.brush,
           JSON.stringify(o.route),
         ].join("|");
@@ -709,6 +791,7 @@ export class Stage {
       ctx.fillStyle = "#f6afab";
       ctx.fillRect(W * 0.1, 0, W / 900, H);
     }
+    if (project.transparent) ctx.clearRect(0, 0, W, H);
     ctx.drawImage(renderer.domElement, 0, 0);
     for (let point of tips)
       drawHand(

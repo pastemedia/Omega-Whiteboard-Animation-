@@ -133,13 +133,14 @@ function face(i, m, cfg = {}) {
           : m === 3 || ([6, 9].includes(m) && k === 1)
             ? "M5 -10Q11 -16 17 -10"
             : "M6 -6Q11 -9 16 -6";
-    let eye =
-      m === 5 || (m === 8 && k === 1)
+    let eye = cfg.blink
+      ? path("M6 2Q10 5 15 2")
+      : m === 5 || (m === 8 && k === 1)
         ? path("M6 3Q10 -3 15 3")
         : m === 7
           ? path("M6 2Q10 7 15 2")
           : dot(
-              m === 6 ? 10 + k * 2 : 10,
+              (m === 6 ? 10 + k * 2 : 10) + k * (cfg.gaze || 0),
               m === 6 ? 0 : 2,
               m === 3 ? 3 : 2,
               black,
@@ -290,6 +291,37 @@ Object.assign(moves, {
   Writing: [6, desk, [45, 69, 9, 85], "letter notes"],
 });
 // Each rotation is relative to its parent. Keep both segment lengths fixed.
+// Analytic two segment inverse kinematics. Clamp unreachable targets to the reach annulus.
+function solve({ root, joint, end, side, leg }, target) {
+  const [a, b] = root,
+    [x, y] = joint,
+    [u, v] = end;
+  const l1 = Math.hypot(x - a, y - b),
+    l2 = Math.hypot(u - x, v - y);
+  if (!l1 || !l2) return {};
+  const dx = target[0] - a,
+    dy = target[1] - b;
+  const c = Math.max(
+    -1,
+    Math.min(1, (dx * dx + dy * dy - l1 * l1 - l2 * l2) / (2 * l1 * l2)),
+  );
+  const sign =
+    Math.sign((x - a) * (v - y) - (y - b) * (u - x)) ||
+    (side === "Left" ? 1 : -1);
+  const beta = Math.acos(c) * sign;
+  const alpha =
+    Math.atan2(dy, dx) -
+    Math.atan2(l2 * Math.sin(beta), l1 + l2 * Math.cos(beta));
+  const angle = (t) =>
+    Math.round((Math.atan2(Math.sin(t), Math.cos(t)) * 1800) / Math.PI) / 10;
+  const base = Math.atan2(y - b, x - a);
+  return {
+    [side + (leg ? "Hip" : "Shoulder")]: angle(alpha - base),
+    [side + (leg ? "Knee" : "Elbow")]: angle(
+      beta - Math.atan2(v - y, u - x) + base,
+    ),
+  };
+}
 function bend(root, joint, end, angles, side, parent, child) {
   const turn = ([x, y], [a, b], deg) => {
     const t = (deg * Math.PI) / 180;
@@ -381,7 +413,15 @@ function person(i, action, cfg = {}) {
     const side = k < 0 ? "Left" : "Right";
     if (run)
       bones[side + "Hip"] = (bones[side + "Hip"] || 0) + k * (1 - stride) * 32;
+    const chain = {
+      side,
+      root: [k * 12, 97],
+      joint: knee,
+      end: foot,
+      leg: true,
+    };
     [knee, foot] = bend([k * 12, 97], knee, foot, bones, side, "Hip", "Knee");
+    cfg.handles?.push({ ...chain, tip: foot });
     s +=
       limb([k * 12, 97], knee, foot, 12, 8, slate) +
       at(
@@ -415,9 +455,9 @@ function person(i, action, cfg = {}) {
       );
   s += at(
     face(i, m, cfg),
+    (cfg.gaze || 0) * 0.6,
     0,
-    0,
-    child ? 1.1 : 1,
+    (child ? 1.1 : 1) * (cfg.headScale || 1),
     (bones.Head || 0) +
       (action === "Thinking" ? -9 : action === "Shrugging" ? 8 : 0),
   );
@@ -431,6 +471,7 @@ function person(i, action, cfg = {}) {
     }
     if (action === "Talking" && k > 0) y += stride * 11;
     const side = k < 0 ? "Left" : "Right";
+    const chain = { side, root: [k * 23, 44], joint: [a, b], end: [x, y] };
     [[a, b], [x, y]] = bend(
       [k * 23, 44],
       [a, b],
@@ -447,15 +488,17 @@ function person(i, action, cfg = {}) {
       !bones.RightElbow
         ? path("M19 54L28 73Q32 81 40 75Q47 69 37 56L18 26L7 33L21 55", coat)
         : limb([k * 23, 44], [a, b], [x, y], 10, 6.5, coat);
+    cfg.handles?.push({ ...chain, tip: [x, y] });
     let wave =
-      ["Waving", "Celebrating", "Stretching"].includes(action) && y < 20;
+      cfg.gesture === "Open" ||
+      (["Waving", "Celebrating", "Stretching"].includes(action) && y < 20);
     s += at(
       wave
         ? path(
             "M-6 6Q-14 1 -13 -6Q-12 -10 -7 -5L-8 -16Q-6 -20 -3 -15V-20Q0 -24 2 -18L3 -14Q7 -21 8 -13Q12 -15 11 -8L7 6Z",
             skin,
           )
-        : action === "Pointing" && k > 0
+        : (action === "Pointing" || cfg.gesture === "Point") && k > 0
           ? path(
               "M-4 -6Q1 -12 7 -6L21 -8Q27 -5 20 -2L11 0Q13 10 2 8L-4 6Z",
               skin,
@@ -467,6 +510,23 @@ function person(i, action, cfg = {}) {
       wave ? k * 14 : 0,
       k < 0,
     );
+    if (k === 1 && cfg.prop) {
+      const held = {
+        Pen: path("M-6 16L8-22L13-20L-3 17L-8 22Z", gold),
+        Flag: path("M0 14V-39M1-38L34-31L1-20Z", rose),
+        Phone: box(-10, -21, 20, 34, slate) + box(-7, -18, 14, 24, sky),
+        Book: box(-16, -17, 32, 30, mint) + path("M-10-17V12M-5-9H10"),
+        Microphone: path("M-3 10L-5-15H5L3 10Z", slate) + dot(0, -19, 8, black),
+      };
+      if (Object.hasOwn(held, cfg.prop))
+        s += at(
+          held[cfg.prop] + dot(-4, 1, 4, skin),
+          x,
+          y,
+          1,
+          cfg.prop === "Microphone" ? -28 : 0,
+        );
+    }
   }
   s +=
     {
@@ -879,7 +939,16 @@ function character(
   const body = person(i, action, cfg);
   return art(body, "-110 -55 230 252");
 }
-module.exports.rig = { pose, bend, character, actions, moods, profile, cast };
+module.exports.rig = {
+  solve,
+  pose,
+  bend,
+  character,
+  actions,
+  moods,
+  profile,
+  cast,
+};
 module.exports.modules = {
   art,
   at,

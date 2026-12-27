@@ -1,0 +1,573 @@
+import React, { useState } from "react";
+import { create, home, label, parse, ink } from "./engine";
+import { channels, wav } from "./audio";
+const api = window.ink;
+export function smoothLine(points) {
+  if (points.length < 3) return points.join(" L");
+  let d = points[0].join(" ");
+  for (let i = 1; i < points.length - 1; i++) {
+    const [x, y] = points[i],
+      [a, b] = points[i + 1];
+    d += " Q" + x + " " + y + " " + (x + a) / 2 + " " + (y + b) / 2;
+  }
+  return d + " L" + points.at(-1).join(" ");
+}
+export function LetterPad({ o, prefs, savePrefs, patch }) {
+  const [lines, set] = useState([]),
+    [name, N] = useState(""),
+    [style, S] = useState("Personal");
+  const bank = prefs.lettering || {},
+    word = name.trim() || o.text.trim();
+  function draw(e, start = false) {
+    if (!start && !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+      e.currentTarget.getScreenCTM().inverse(),
+    );
+    const pt = [Math.round(p.x), Math.round(p.y)];
+    set((prev) =>
+      start ? [...prev, [pt]] : [...prev.slice(0, -1), [...prev.at(-1), pt]],
+    );
+  }
+  function write(t) {
+    const dict = bank[style] || {},
+      keys = Object.keys(dict).sort((a, b) => b.length - a.length);
+    let x = 0,
+      body = "";
+    while (t.length) {
+      if (/^\s/.test(t)) {
+        x += 34;
+        t = t.slice(1);
+        continue;
+      }
+      const key = keys.find((k) => t.startsWith(k));
+      if (!key) throw Error("Record a sample for " + t.slice(0, 8));
+      const a = dict[key];
+      for (const path of a.lines)
+        body +=
+          '<path d="M' +
+          smoothLine(path.map(([u, v]) => [x + u - a.min + 5, v])) +
+          '"/>';
+      x += a.width + 12;
+      t = t.slice(key.length);
+    }
+    if (body)
+      patch({
+        effect: "Draw",
+        w: (o.h * x) / 128,
+        svg:
+          '<svg viewBox="0 0 ' +
+          x +
+          ' 128" stroke="' +
+          ink +
+          '" stroke-width="4" fill="none">' +
+          body +
+          "</svg>",
+      });
+  }
+  return (
+    <details>
+      <summary>Record your handwriting</summary>
+      <p>
+        Draw a letter, joined word or whole phrase in stroke order. Record each
+        part before applying a style.
+      </p>
+      <input
+        aria-label="Writing style"
+        value={style}
+        onChange={(e) => S(e.target.value)}
+        list="styles"
+      />
+      <datalist id="styles">
+        {Object.keys(bank).map((k) => (
+          <option key={k}>{k}</option>
+        ))}
+      </datalist>
+      <input
+        placeholder="Sample text"
+        value={name}
+        onChange={(e) => N(e.target.value)}
+      />
+      <svg
+        className="pad"
+        viewBox="0 0 256 128"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          draw(e, true);
+        }}
+        onPointerMove={(e) => draw(e)}
+      >
+        <path d="M0 96H256" stroke="#ccc" />
+        {lines.map((l, i) => (
+          <path
+            key={i}
+            d={"M" + smoothLine(l)}
+            stroke={ink}
+            strokeWidth="4"
+            fill="none"
+          />
+        ))}
+      </svg>
+      <div className="row">
+        <button onClick={() => set(lines.slice(0, -1))}>Undo</button>
+        <button
+          disabled={!word || !style || !lines.length}
+          onClick={() => {
+            const xs = lines.flat().map((p) => p[0]),
+              min = Math.min(...xs);
+            savePrefs({
+              lettering: {
+                ...bank,
+                [style]: {
+                  ...bank[style],
+                  [word]: {
+                    min,
+                    width: Math.max(...xs) - min,
+                    lines: lines.map((l) =>
+                      l.length === 1 ? [l[0], [l[0][0] + 1, l[0][1]]] : l,
+                    ),
+                  },
+                },
+              },
+            });
+            set([]);
+            N("");
+          }}
+        >
+          Record
+        </button>
+      </div>
+      <small>{Object.keys(bank[style] || {}).join(" · ")}</small>
+      <button onClick={async () => write(o.text)}>Apply handwriting</button>
+    </details>
+  );
+}
+const palettes = {
+  Lagoon: ["#0e766b", "#183456"],
+  Clay: ["#bc4a2d", "#472743"],
+  Orchid: ["#7344ad", "#222046"],
+  Forest: ["#326c37", "#653120"],
+  Ocean: ["#1161ab", "#162336"],
+};
+export function storyLines(text) {
+  return text.split(/(?:[.!?।。]+\s*|\n+)/u).flatMap((line) => {
+    const out = [];
+    let s = "";
+    for (const word of line.trim().split(/\s+/)) {
+      if (s && s.length + word.length > 39) {
+        out.push(s);
+        s = "";
+      }
+      s += (s ? " " : "") + word;
+    }
+    if (s) out.push(s);
+    return out;
+  });
+}
+export async function direct(
+  text,
+  catalog,
+  palette,
+  seconds,
+  frame = "Wide",
+  origin = 0,
+  icons = [],
+) {
+  const lines = storyLines(text);
+  if (!lines.length || lines.length > 120)
+    throw Error("Use between 1 and 120 short lines.");
+  const [width, height] =
+    frame === "Wide"
+      ? [1920, 1080]
+      : frame === "Square"
+        ? [1080, 1080]
+        : [1080, 1920];
+  const [accent, body] = palettes[palette] || palettes.Lagoon;
+  const words = (s) =>
+    s
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]{3,}/gu)
+      ?.filter(
+        (w) =>
+          ![
+            "the",
+            "our",
+            "for",
+            "with",
+            "you",
+            "and",
+            "your",
+            "this",
+            "from",
+            "are",
+            "one",
+            "how",
+            "can",
+            "into",
+            "use",
+          ].includes(w),
+      ) || [];
+  const rows = catalog.map((r) => ({ ...r, words: words(r.name) })),
+    used = new Set();
+  const ids = lines.map((s, i) => {
+    const local = [
+      /loktak/i,
+      /sangai/i,
+      /ima keithel/i,
+      /phanek/i,
+      /bamboo houses/i,
+      /print shop/i,
+      /reading by the window/i,
+      /workshop demonstration/i,
+      /canoe practice/i,
+      /market delivery/i,
+    ].findIndex((re) => re.test(s));
+    if (local >= 0) return "valley-" + local;
+
+    if (icons[i]) return icons[i];
+    const w = words(s);
+    let score = 0,
+      id = ["t-bulb", "t-search", "t-pencil", "t-circle-check"][i % 4];
+    for (const r of rows) {
+      if (used.has(r.id)) continue;
+      const hits = r.words.filter((v) =>
+        w.some((x) => x === v || x + "s" === v || x === v + "s"),
+      ).length;
+      const rank =
+        hits * 10 + (r.style === "Sketch" ? 2 : 0) - r.words.length * 0.1;
+      if (hits && rank > score) {
+        score = rank;
+        id = r.id;
+      }
+    }
+    used.add(id);
+    return id;
+  });
+  const svgs = await api.art(ids);
+  const per = seconds / lines.length,
+    items = [];
+  for (let i = 0; i < lines.length; i++) {
+    const text = lines[i],
+      scene = "Shot " + (i + 1),
+      svg = svgs[i],
+      g = parse(svg);
+    const cam = { ...home, x: origin + i * 2300, y: (i % 2) * 320 };
+    const compact = frame !== "Wide",
+      side = i % 2 === 0 ? -1 : 1;
+    const ratio = Math.min((compact ? 450 : 625) / g.w, 465 / g.h);
+    const transition = i ? Math.min(0.6, per * 0.15) : 0,
+      duration = per - transition;
+    items.push(
+      create(
+        ids[i],
+        {
+          svg,
+          scene,
+          x: cam.x + (compact ? 0 : side * 530),
+          y: cam.y + (compact ? -140 : 0),
+          w: g.w * ratio,
+          h: g.h * ratio,
+          color: ids[i].startsWith("t-") ? accent : "",
+          duration: duration * 0.36,
+          pause: 0,
+          transition,
+          natural: true,
+          bend: side * 7,
+        },
+        cam,
+      ),
+    );
+    let caption = text;
+    const split = compact ? 14 : 23;
+    if (text.length > split) {
+      let s = "",
+        lines = [];
+      for (const w of text.split(" ")) {
+        if (s && s.length + w.length > split) {
+          lines.push(s);
+          s = "";
+        }
+        s += (s ? " " : "") + w;
+      }
+      lines.push(s);
+      caption = lines.join("\n");
+    }
+    const font = "Pen Sans",
+      data = label(caption, font);
+    const h = Math.min(
+      115 * caption.split("\n").length,
+      compact ? 352 : 580,
+      (compact ? (width / height) * 902 : 990) / data.ratio,
+    );
+    items.push(
+      create(
+        text,
+        {
+          scene,
+          text: caption,
+          font,
+          svg: data.svg,
+          x: cam.x - (compact ? 0 : side * 326),
+          y: cam.y + (compact ? 237 : 0),
+          w: data.ratio * h,
+          h,
+          color: body,
+          transition: 0,
+          duration: duration * 0.49,
+          pause: duration * 0.15,
+          keys: [{ f: 1, cam: { ...cam, zoom: 104 } }],
+        },
+        cam,
+      ),
+    );
+  }
+  return { name: lines[0].slice(0, 45), width, height, items };
+}
+export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
+  const [palette, P] = useState("Lagoon"),
+    [fit, F] = useState(true);
+  const count = storyLines(draft).length;
+  return (
+    <details className="director">
+      <summary>Script to storyboard</summary>
+      <p>
+        {count} shots · Local keyword matching, alternating camera positions and
+        editable titles. Append to this project.
+      </p>
+      <select
+        value={palette}
+        aria-label="Brand palette"
+        onChange={(e) => P(e.target.value)}
+      >
+        {Object.keys(palettes).map((k) => (
+          <option key={k}>{k}</option>
+        ))}
+      </select>
+      <div className="row">
+        {palettes[palette].map((c) => (
+          <span key={c} style={{ background: c, padding: 8, color: "white" }}>
+            {c}
+          </span>
+        ))}
+      </div>
+      <label>
+        <input
+          type="checkbox"
+          checked={fit}
+          onChange={(e) => F(e.target.checked)}
+        />
+        Fit to first voice on an empty board
+      </label>
+      <button
+        className="primary"
+        disabled={busy || !count}
+        onClick={() =>
+          work("Matching artwork", async () => {
+            const voice = channels(p).find((t) => t.role === "Voice");
+            const duration =
+              fit && voice && !p.items.length
+                ? Math.max(0.5 * count, voice.length + voice.start)
+                : count * 5;
+            const origin = p.items.length
+              ? Math.max(...p.items.map((o) => o.cam.x)) + 2300
+              : view.x;
+            const next = await direct(
+              draft,
+              catalog,
+              palette,
+              duration,
+              p.width < p.height
+                ? "Tall"
+                : p.width === p.height
+                  ? "Square"
+                  : "Wide",
+              origin,
+            );
+            change({ items: [...p.items, ...next.items] });
+          })
+        }
+      >
+        Build storyboard
+      </button>
+    </details>
+  );
+}
+const lessons = [
+  [
+    "Start a project",
+    "Use Project home to open a storyboard. Choose a length and a frame shape first. Press Ctrl+S to save a copy.",
+  ],
+  [
+    "Move around",
+    "Select an item to move it. Use Pan to travel around the board. Open Camera to record views. Set a key later in a drawing to move while the pen works.",
+  ],
+  [
+    "Draw and write",
+    "Use Pencil for smooth freehand paths. Open Stroke studio for pressure and shading. Choose a matching Noto font before tracing text. Record whole words for exact joins.",
+  ],
+  [
+    "Direct characters",
+    "In Cast, expand Skeleton and create a key at zero. Move the time slider and drag a wrist. Apply your changes. Choose a voice track for each speaker.",
+  ],
+  [
+    "Narrate",
+    "Record or import audio as Voice. Analyze lip sync. In Studio, generate editable captions or build shots from a draft script. Local suggestions need review.",
+  ],
+  [
+    "Deliver",
+    "Use MP4 for general sharing. Transparent WebM or PNG works for compositing. GIF has no audio. A scene range includes all layers over its time span. Keep InkTrail open until completion.",
+  ],
+  [
+    "Backup and updates",
+    "Recovery in Project home keeps recent versions. Save a separate file before upgrading. For offline updates, verify a new installer against its published SHA-256 on a connected device, transfer by USB, close InkTrail and run Setup.",
+  ],
+];
+export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
+  const [q, Q] = useState(""),
+    [info, I] = useState("");
+  const missing = [
+    ...new Set(
+      p.items
+        .filter((a) => a.text && !a.svg && !fonts.includes(a.font))
+        .map((a) => a.font),
+    ),
+  ];
+  return (
+    <div
+      className="modal room"
+      onMouseDown={(e) => {
+        if (e.currentTarget === e.target) close();
+      }}
+    >
+      <div className="hub" role="dialog" aria-label="Workspace settings">
+        <div className="row">
+          <b>Workspace</b>
+          <button className="leave" onClick={close}>
+            Close
+          </button>
+        </div>
+        <input
+          autoFocus
+          placeholder="Search commands and help"
+          value={q}
+          onChange={(e) => Q(e.target.value)}
+        />
+        <div className="commands">
+          {Object.entries(actions)
+            .filter(([name]) => name.toLowerCase().includes(q.toLowerCase()))
+            .map(([name, fn]) => (
+              <button
+                key={name}
+                onClick={() => {
+                  close();
+                  fn();
+                }}
+              >
+                {name}
+              </button>
+            ))}
+        </div>
+        {!q && (
+          <>
+            <h2>Layout and shortcuts</h2>
+            <div className="row">
+              <label>
+                Theme
+                <select
+                  value={prefs.theme || "Midnight"}
+                  onChange={(e) => savePrefs({ theme: e.target.value })}
+                >
+                  <option>Midnight</option>
+                  <option>Daylight</option>
+                </select>
+              </label>
+              <label>
+                Workspace
+                <select
+                  value={prefs.layout || "Studio"}
+                  onChange={(e) => savePrefs({ layout: e.target.value })}
+                >
+                  <option>Studio</option>
+                  <option>Beginner</option>
+                  <option>Reversed</option>
+                  <option>Canvas only</option>
+                </select>
+              </label>
+              <label>
+                Command key
+                <select
+                  value={prefs.command || "k"}
+                  onChange={(e) => savePrefs({ command: e.target.value })}
+                >
+                  {["k", "j", "u", "b"].map((k) => (
+                    <option key={k} value={k}>
+                      Ctrl + {k.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="row">
+              {["Library", "Inspector"].map((k, i) => (
+                <label key={k}>
+                  {k} width
+                  <input
+                    type="range"
+                    min="220"
+                    max="370"
+                    value={prefs[k] || [275, 264][i]}
+                    onChange={(e) => savePrefs({ [k]: +e.target.value })}
+                  />
+                </label>
+              ))}
+            </div>
+            <p>
+              F11 toggles fullscreen. Escape restores the Studio layout from
+              Canvas only.
+            </p>
+            <button
+              onClick={async () =>
+                I(
+                  (await api.displays()) > 1
+                    ? "Window moved"
+                    : "One display detected",
+                )
+              }
+            >
+              Move to next display
+            </button>
+            <button
+              onClick={async () => {
+                I("Checking pack…");
+                try {
+                  I(await api.modelPack());
+                } catch (e) {
+                  I(e.message);
+                }
+              }}
+            >
+              Import offline models
+            </button>
+            <button onClick={async () => I(await api.diagnostics())}>
+              Run local checks
+            </button>
+            <p role="status">{info}</p>
+            {missing.length > 0 && (
+              <p>
+                Check font availability or permissions for {missing.join(", ")}
+              </p>
+            )}
+          </>
+        )}
+        <h2>Offline handbook</h2>
+        {lessons
+          .filter((l) => l.join(" ").toLowerCase().includes(q.toLowerCase()))
+          .map(([title, copy]) => (
+            <details key={title}>
+              <summary>{title}</summary>
+              <p>{copy}</p>
+            </details>
+          ))}
+      </div>
+    </div>
+  );
+}

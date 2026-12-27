@@ -112,3 +112,4 @@ Respectful travel|world|Learn a greeting|Ask before taking photos|Support local 
     };
   }),
 );
+module.exports.push(...require("./stories.cjs"))

@@ -46,6 +46,10 @@ module.exports = async function offline(task, data, language) {
     }
     if (!["captions", "portrait", "writing", "script"].includes(task))
       throw Error("Unsupported tool");
+    if (!fs.existsSync(path.join(__dirname, "ai", "weights")))
+      throw Error(
+        "Import the extracted Models pack in Workspace or install full Setup.",
+      );
     return await new Promise((resolve, reject) => {
       const child = fork(path.join(__dirname, "ai", "infer.cjs"), [], {
         execArgv: [],

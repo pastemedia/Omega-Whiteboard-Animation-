@@ -1,6 +1,18 @@
 // Dimensions are relative to the nib at the origin. Presets are mixable with
 // every complexion, sleeve, writing tool and handedness.
 const profiles = {
+  "Fine liner": [0.96, 0.86, "slender"],
+  "Broad palm": [1.13, 1.12, "wide"],
+  "Studio grip": [1.06, 0.96, "smooth"],
+  Compact: [0.89, 1.06, "round"],
+  "Long fingers": [1.15, 0.86, "slender"],
+  "Short fingers": [0.88, 1.16, "wide"],
+  "Small palm": [0.81, 0.98, "smooth"],
+  "Soft grip": [1.01, 1.08, "round"],
+  Precision: [0.94, 0.9, "fine"],
+  Weathered: [1.14, 0.97, "lined"],
+  "Wide knuckles": [1.03, 1.17, "lined"],
+  "Sketch grip": [1.08, 0.88, "fine"],
   Child: [0.74, 1.16, "round"],
   Girl: [0.78, 1.08, "round"],
   Boy: [0.81, 1.14, "round"],
@@ -11,6 +23,10 @@ const profiles = {
   "Older woman": [0.99, 0.96, "fine"],
   "Older man": [1.06, 1.08, "lined"],
 };
+const custom = new Map();
+export function registerHand(src, image) {
+  custom.set(src, image);
+}
 const sprite = new Image();
 sprite.src = "./markers.png";
 export const handTypes = [
@@ -67,7 +83,7 @@ export function drawHand(ctx, x, y, project, size) {
   ctx.translate(x, y);
   let scale = (size * handSize) / 100;
   ctx.scale(side === "Left" ? -scale : scale, scale);
-  ctx.rotate(project.wrist || 0);
+  ctx.rotate((project.wrist || 0) + ((project.gripAngle || 0) * Math.PI) / 180);
   const lift = project.liftAmount || 0;
   ctx.scale(1 + lift * 0.05, 1 + lift * 0.05);
   if (project.erasing) {
@@ -76,6 +92,22 @@ export function drawHand(ctx, x, y, project, size) {
     ctx.fillStyle = "#ffd180";
     ctx.fillRect(-28, -16, 78, 28);
     ctx.translate(12, 0);
+  }
+  if (profile === "Custom" && custom.has(project.customHand)) {
+    const im = custom.get(project.customHand),
+      k = 335 / Math.max(im.width, im.height);
+    ctx.shadowColor = "#21161c40";
+    ctx.shadowBlur = 4 + lift * 10;
+    ctx.shadowOffsetY = 4 + lift * 10;
+    ctx.drawImage(
+      im,
+      (-im.width * k * (project.nibX ?? 10)) / 100,
+      (-im.height * k * (project.nibY ?? 42)) / 100,
+      im.width * k,
+      im.height * k,
+    );
+    ctx.restore();
+    return;
   }
   if (profile.startsWith("Photo") && sprite.naturalWidth) {
     const n = Number(profile.slice(-1)) - 1;
@@ -152,6 +184,15 @@ export function drawHand(ctx, x, y, project, size) {
   if (tool === "Chalk") {
     mark("M0 -4Q-2 0 0 5L94 7Q99 0 94 -7Z", "#f9f4df", 1.4, "#a49578");
     mark("M2 3L91 5", "", 2, "#d4c8a8");
+  } else if (tool === "Brush") {
+    mark("M0 0Q23 -17 36 -6V6Q19 13 0 0Z", "#493846");
+    mark("M32-7L154-4Q162 0 154 4L32 7Z", "#a4583c");
+    mark("M32-8H59V8H32Z", "#c5cddb");
+  } else if (tool === "Fountain") {
+    mark("M0 0L23-8L36 0L23 8Z", "#e5bd70");
+    mark("M0 0H19");
+    mark("M28-8H147Q165 0 147 8H28Z", "#203454");
+    mark("M37-8V8M130-8V8", "", 3, "#ffd375");
   } else if (tool === "Pencil") {
     mark("M0 0L18 -5H151V5H18Z", "#ffca50");
     mark("M0 0L18 -5V5Z", "#f1ce9e");

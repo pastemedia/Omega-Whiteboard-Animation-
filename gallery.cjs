@@ -5,6 +5,7 @@ require("./sketchbook.cjs")((id, name, category, style, tags, svg) =>
 );
 require("./collections.cjs")((id,name,category,style,tags,svg)=>art.push({id,name,category,svg}));
 require("./originals.cjs")((id,name,category,style,tags,svg)=>art.push({id,name,category,svg}));
+require("./valley.cjs")((id,name,category,style,tags,svg)=>art.push({id,name,category,svg}));
 fs.mkdirSync("build/Sketchbook", { recursive: true });
 for (let a of art) {
   let dir = "build/Sketchbook/" + a.category;

@@ -31,9 +31,18 @@ export async function handwriting(text, font) {
   ctx.fillStyle = "white";
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = "black";
-  const rtl = /^[\s\d\p{P}]*[\u0590-\u08ff]/u.test(text);
-  ctx.direction = rtl ? "rtl" : "ltr";
-  lines.forEach((s, i) => ctx.fillText(s, rtl ? w - 28 : 28, 132 + i * 200));
+
+  const directions = lines.map((s) => /^[\s\d\p{P}]*[\u0590-\u08ff]/u.test(s));
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const clusters = lines.map((s, i) => {
+    ctx.direction = directions[i] ? "rtl" : "ltr";
+    ctx.fillText(s, directions[i] ? w - 28 : 28, 132 + i * 200);
+    return Array.from(
+      segmenter.segment(s),
+      ({ index, segment }) =>
+        28 + ctx.measureText(s.slice(0, index + segment.length)).width,
+    );
+  });
   const svg = await window.ink.trace({
     width: w,
     height: h,
@@ -59,7 +68,14 @@ export async function handwriting(text, font) {
       .getAttribute("d")
       .match(/-?\d+(?:\.\d+)?/g)
       .map(Number);
-    return Math.floor(y / 200) * w + (rtl ? w - x : x);
+    const row = Math.max(0, Math.min(lines.length - 1, Math.floor(y / 200)));
+    const dist = directions[row] ? w - x : x;
+    // Delay floating dots and vowel marks until their base cluster.
+    const end = clusters[row].findIndex((edge) => dist <= edge);
+    const cluster = end === -1 ? clusters[row].length : end;
+    const yy = y - row * 200;
+    const mark = yy < 62 || yy > 143;
+    return row * 100000 + cluster * 4 + (mark ? 2 : 0) + dist / w;
   };
   paths
     .sort((a, b) => order(a) - order(b))

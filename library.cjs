@@ -19,6 +19,7 @@ function add(id, name, category, style, tags, svg) {
 }
 require('./sketchbook.cjs')(add);
 require('./originals.cjs')(add);
+require('./valley.cjs')(add);
 const drawings = {
   Diya: [
     "India & Culture",

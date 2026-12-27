@@ -1,3 +1,5 @@
+import { registerHand } from "./hands";
+import { smoothLine, ControlRoom, Storyboard, LetterPad } from "./workbench";
 import { Cast, StrokeEditor, Local, WaveEdit } from "./atelier";
 import {
   Users,
@@ -8,7 +10,7 @@ import {
   Lock,
   Unlock,
 } from "lucide-react";
-import { TracePanel } from "./trace";
+import { travel, TracePanel } from "./trace";
 import { channels } from "./audio";
 import { recognize, saveSRT, parseSRT } from "./speech";
 import { pose } from "./motion";
@@ -478,10 +480,51 @@ function HandPanel({ p, change }) {
       {field(
         "hand",
         "Tool",
-        ["Marker", "Pen", "Pencil", "Chalk", "Hidden"],
+        ["Marker", "Pen", "Pencil", "Chalk", "Brush", "Fountain", "Hidden"],
         "Marker",
       )}
-      {field("profile", "Hand type", handTypes, "Classic")}
+      {field(
+        "profile",
+        "Hand type",
+        p.customHand ? [...handTypes, "Custom"] : handTypes,
+        "Classic",
+      )}
+      <details>
+        <summary>Grip and custom hand</summary>
+        <N
+          label="Grip angle"
+          value={p.gripAngle || 0}
+          min={-90}
+          max={90}
+          set={(gripAngle) => change({ gripAngle })}
+        />
+        <label className="file">
+          Import transparent hand
+          <input
+            type="file"
+            accept="image/png,image/webp"
+            onChange={async (e) => {
+              const file = e.target.files[0];
+              if (!file) return;
+              const customHand = await read(file);
+              registerHand(customHand, await loadImage(customHand));
+              change({ customHand, profile: "Custom" });
+            }}
+          />
+        </label>
+        {p.customHand &&
+          ["X", "Y"].map((axis, i) => (
+            <N
+              key={axis}
+              label={"Nib " + axis + " %"}
+              value={p["nib" + axis] ?? [10, 42][i]}
+              min={0}
+              max={100}
+              step={0.1}
+              set={(v) => change({ ["nib" + axis]: v })}
+            />
+          ))}
+      </details>
       <div className="fields">
         {field("side", "Writing side", ["Right", "Left"], "Right")}
         <N
@@ -642,7 +685,17 @@ function Curve({ o, patch }) {
     </>
   );
 }
+const cuts = {
+  Cut: { transition: 0, bend: 0 },
+  "Gentle pan": { transition: 1.4, bend: 0, easing: "Smooth" },
+  "Arc up": { transition: 1.1, bend: -23, easing: "Smooth" },
+  "Arc down": { transition: 1.1, bend: 23, easing: "Smooth" },
+  "Quick push": { transition: 0.4, bend: 0, easing: "Ease out" },
+};
 function App() {
+  const [room, Room] = state(false),
+    [folder, Folder] = state(""),
+    [filterFolder, FilterFolder] = state("");
   const [working, Working] = state("");
   const [paths, Paths] = state(false),
     [multi, Multi] = state([]),
@@ -962,6 +1015,9 @@ function App() {
   }, []);
   function replace(next, tour = false, unsaved = false) {
     baseline.current = unsaved ? null : next;
+    FilterFolder("");
+    Folder("");
+    Range("Entire board");
     sessionKey.current = crypto.randomUUID();
     lastCopy.current = null;
     Multi([]);
@@ -1005,6 +1061,8 @@ function App() {
       )
     )
       throw Error("Invalid InkTrail project");
+    if (next.customHand)
+      registerHand(next.customHand, await loadImage(next.customHand));
     next.version = 2;
     for (let item of next.items) {
       if (item.video && !videos.has(item.id)) await loadVideo(item);
@@ -1057,11 +1115,12 @@ function App() {
       Math.max(2, Math.round(w * k)),
       Math.max(2, Math.round(h * k)),
     );
-    Box(
-      o && time == null
-        ? stage.current.bounds(o).map(([x, y]) => [x * w, y * h])
-        : [],
-    );
+    if ((o && time == null) || box.length)
+      Box(
+        o && time == null
+          ? stage.current.bounds(o).map(([x, y]) => [x * w, y * h])
+          : [],
+      );
     return () => {
       active = false;
     };
@@ -1109,6 +1168,27 @@ function App() {
       }
       if (paths) {
         if (e.key === "Escape") Paths(false);
+        return;
+      }
+      if (room) {
+        if (e.key === "Escape") Room(false);
+        return;
+      }
+      if (e.key === "Escape" && prefs.layout === "Canvas only")
+        savePrefs({ layout: "Studio" });
+      if (e.key === "F11") {
+        e.preventDefault();
+        api.fullscreen();
+        return;
+      }
+      if (
+        e.ctrlKey &&
+        e.key === (prefs.command || "k") &&
+        !modal &&
+        progress === null
+      ) {
+        e.preventDefault();
+        Room(true);
         return;
       }
       if (progress !== null || modal || preview) return;
@@ -1359,7 +1439,7 @@ function App() {
             '" fill="none" stroke-width="' +
             thick +
             '" d="M' +
-            g.points.map(([x, y]) => [x - l, y - t].join(" ")).join(" L") +
+            smoothLine(g.points.map(([x, y]) => [x - l, y - t])) +
             '"/></svg>',
         },
         view,
@@ -1442,6 +1522,31 @@ function App() {
       await syncVideos(items, time, true);
     }
   }
+  const [format, Format] = state("MP4"),
+    [range, Range] = state("Entire board"),
+    [alpha, Alpha] = state(false),
+    [eta, Eta] = state(""),
+    [paused, SetPaused] = state(false),
+    pauseRef = ref(false),
+    [probe, Probe] = state("");
+  function hold(v) {
+    pauseRef.current = v;
+    SetPaused(v);
+  }
+  function interval() {
+    const picks = plan.filter((s, i) =>
+      range === "Selected clips"
+        ? selected.includes(items[i])
+        : (items[i].scene || "Scene 1") === o?.scene ||
+          (!o?.scene && (items[i].scene || "Scene 1") === "Scene 1"),
+    );
+    return range === "Entire board" || !picks.length
+      ? [0, total]
+      : [
+          Math.min(...picks.map((s) => s.start)),
+          Math.max(...picks.map((s) => s.end)),
+        ];
+  }
   async function render(omega = false, p = current.current, batching = false) {
     const items = p.items,
       total = Math.max(
@@ -1451,13 +1556,18 @@ function App() {
         ...channels(p).map((a) => a.start + a.length),
       );
     if (!total) return;
+    const type = omega || batching ? "MP4" : format;
+    const [from, until] = omega || batching ? [0, total] : interval();
+    hold(false);
+    Eta("Preparing…");
     J(0);
     cancel.current = false;
     Y(false);
     let started = false;
     try {
       let spec = omega ? await omegaPack(p, total, () => cancel.current) : null;
-      let track = omega ? null : await wav(p, total);
+      let track =
+        omega || ["GIF", "PNG"].includes(type) ? null : await wav(p, total);
       if (
         cancel.current ||
         !(started = await api.begin(
@@ -1466,19 +1576,44 @@ function App() {
           track,
           spec,
           batching,
-          p.gpu,
+          p.gpu ? p.encoder || "Auto" : false,
           p.width,
           p.height,
+          type,
+          from,
         ))
       )
         return;
-      let frames = Math.ceil(total * p.fps);
+      let frames = Math.ceil((until - from) * p.fps),
+        start = performance.now();
+      const board =
+        alpha && ["PNG", "WebM"].includes(type)
+          ? { ...p, transparent: true }
+          : p;
       for (let i = 0; i < frames && !cancel.current; i++) {
-        await syncVideos(items, i / p.fps, true);
+        if (pauseRef.current) {
+          const wait = performance.now();
+          while (pauseRef.current && !cancel.current)
+            await new Promise((r) => setTimeout(r, 120));
+          start += performance.now() - wait;
+        }
+        if (cancel.current) break;
+        if (i % 5 === 0)
+          Eta(
+            started +
+              " · " +
+              Math.ceil(
+                ((performance.now() - start) / 1000 / Math.max(i, 1)) *
+                  (frames - i),
+              ) +
+              "s remaining",
+          );
+        const t = from + i / p.fps;
+        await syncVideos(items, t, true);
         let canvas = stage.current.render(
-          p,
-          cameraAt(items, i / p.fps),
-          i / p.fps,
+          board,
+          cameraAt(items, t),
+          t,
           p.width,
           p.height,
         );
@@ -1489,7 +1624,7 @@ function App() {
       await api.finish(cancel.current);
       started = false;
       if (!cancel.current && !batching) {
-        Saved(omega ? "Omega project saved" : "MP4 saved");
+        Saved(omega ? "Omega project saved" : type + " saved");
         Z(false);
       }
     } finally {
@@ -1545,7 +1680,39 @@ function App() {
         '" stroke-width="6"/></svg>',
     });
   return (
-    <main>
+    <main
+      data-theme={prefs.theme}
+      data-layout={prefs.layout}
+      style={{
+        "--library": (prefs.Library || 275) + "px",
+        "--inspector": (prefs.Inspector || 264) + "px",
+      }}
+    >
+      {room && (
+        <ControlRoom
+          {...{ prefs, savePrefs, fonts, p }}
+          close={() => Room(false)}
+          actions={{
+            "Project home": () => Hub("start"),
+            "Full screen": () => api.fullscreen(),
+            "Canvas only": () => savePrefs({ layout: "Canvas only" }),
+            "Save project": save,
+            "Export video": () => Z(true),
+            "Guided tour": () => fresh(true),
+            ...Object.fromEntries(
+              [
+                "Library",
+                "Cast",
+                "Studio",
+                "Audio",
+                "Trace",
+                "Scenes",
+                "Shapes",
+              ].map((k) => [k, () => M(k)]),
+            ),
+          }}
+        />
+      )}
       <header inert={!!hub}>
         <button
           className="brand"
@@ -1555,6 +1722,11 @@ function App() {
           <img src="./mark.svg" width="35" alt="" />
           InkTrail <small>{info?.ready ? "Update" : "About"}</small>
         </button>
+        <B
+          icon={PanelsTopLeft}
+          title="Workspace and handbook"
+          onClick={() => Room(true)}
+        />
         <B
           icon={House}
           title="Project home"
@@ -1710,6 +1882,7 @@ function App() {
         <aside className="left">
           {mode === "Cast" && (
             <Cast
+              project={p}
               key={o?.id || "new"}
               o={o}
               patch={patch}
@@ -1721,6 +1894,7 @@ function App() {
           )}
           <div hidden={mode !== "Studio"} className="studioHost">
             <Local
+              catalog={catalog}
               key={sessionKey.current}
               p={p}
               view={view}
@@ -1808,6 +1982,25 @@ function App() {
                   </div>
                 );
               })}
+              <details>
+                <summary>Camera transitions</summary>
+                <p>
+                  Drag onto a sequential main track clip or click to apply to
+                  the selection. The first shot opens directly.
+                </p>
+                {Object.keys(cuts).map((name) => (
+                  <button
+                    key={name}
+                    draggable
+                    onDragStart={(e) =>
+                      e.dataTransfer.setData("application/x-ink-cut", name)
+                    }
+                    onClick={() => applySelection(cuts[name])}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </details>
               <h3>Layers · {selected.length} selected</h3>
               <p>
                 Shift-click to select several. Padlocks prevent canvas moves and
@@ -1830,44 +2023,78 @@ function App() {
                   Ungroup
                 </button>
               </div>
-              {layers.map((a) => (
-                <div key={a.id} className="layer">
+              <details>
+                <summary>Layer folders</summary>
+                <div className="row">
+                  <input
+                    placeholder="Folder name"
+                    value={folder}
+                    onChange={(e) => Folder(e.target.value)}
+                  />
                   <button
-                    className={selected.includes(a) ? "active" : ""}
-                    onClick={(e) => choose(a, e.shiftKey || e.ctrlKey)}
+                    disabled={!selected.length}
+                    onClick={() => applySelection({ folder: folder.trim() })}
                   >
-                    {a.name}
-                  </button>
-                  <B
-                    title="Toggle visibility"
-                    icon={a.invisible ? EyeOff : Eye}
-                    onClick={() =>
-                      change({
-                        items: items.map((v) =>
-                          a === v ? { ...v, invisible: !v.invisible } : v,
-                        ),
-                      })
-                    }
-                  />
-                  <B
-                    title="Toggle lock"
-                    icon={a.locked ? Lock : Unlock}
-                    onClick={() =>
-                      change({
-                        items: items.map((v) =>
-                          a === v ? { ...v, locked: !v.locked } : v,
-                        ),
-                      })
-                    }
-                  />
-                  <button title="Raise layer" onClick={() => moveLayer(a, -1)}>
-                    ↑
-                  </button>
-                  <button title="Lower layer" onClick={() => moveLayer(a, 1)}>
-                    ↓
+                    Assign
                   </button>
                 </div>
-              ))}
+                <select
+                  aria-label="Filter folder"
+                  value={filterFolder}
+                  onChange={(e) => FilterFolder(e.target.value)}
+                >
+                  <option value="">All layers</option>
+                  {[
+                    ...new Set(layers.map((a) => a.folder).filter(Boolean)),
+                  ].map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+                <p>Assign an empty name to remove a layer from its folder.</p>
+              </details>
+              {layers
+                .filter((a) => !filterFolder || a.folder === filterFolder)
+                .map((a) => (
+                  <div key={a.id} className="layer">
+                    <button
+                      className={selected.includes(a) ? "active" : ""}
+                      onClick={(e) => choose(a, e.shiftKey || e.ctrlKey)}
+                    >
+                      {a.name}
+                    </button>
+                    <B
+                      title="Toggle visibility"
+                      icon={a.invisible ? EyeOff : Eye}
+                      onClick={() =>
+                        change({
+                          items: items.map((v) =>
+                            a === v ? { ...v, invisible: !v.invisible } : v,
+                          ),
+                        })
+                      }
+                    />
+                    <B
+                      title="Toggle lock"
+                      icon={a.locked ? Lock : Unlock}
+                      onClick={() =>
+                        change({
+                          items: items.map((v) =>
+                            a === v ? { ...v, locked: !v.locked } : v,
+                          ),
+                        })
+                      }
+                    />
+                    <button
+                      title="Raise layer"
+                      onClick={() => moveLayer(a, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button title="Lower layer" onClick={() => moveLayer(a, 1)}>
+                      ↓
+                    </button>
+                  </div>
+                ))}
             </div>
           )}
           {mode === "Library" && (
@@ -2071,6 +2298,35 @@ function App() {
                             />{" "}
                             Enhance speech
                           </label>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={!!t.gate}
+                              onChange={(e) =>
+                                update({ gate: e.target.checked })
+                              }
+                            />
+                            Noise gate and peak normalization
+                          </label>
+                          <button
+                            onClick={async () => {
+                              const data = await wav(
+                                {
+                                  voice: {
+                                    ...t,
+                                    start: 0,
+                                    mute: false,
+                                    solo: false,
+                                  },
+                                },
+                                t.length,
+                              );
+                              if (data)
+                                await api.writeAsset(t.name, "wav", data);
+                            }}
+                          >
+                            Save trimmed WAV
+                          </button>
                           <B
                             disabled={!!speech}
                             onClick={async () => {
@@ -2444,11 +2700,63 @@ function App() {
                       >
                         {working === "ink" ? "Tracing…" : "Trace handwriting"}
                       </B>
+                      <LetterPad {...{ o, prefs, savePrefs, patch }} />
                       <small>
                         Choose a matching Noto font first. Stroke order is
                         estimated. Trace again after edits.
                       </small>
                     </>
+                  )}
+                  {o.svg && !o.actor && (
+                    <details>
+                      <summary>Stroke studio</summary>
+                      <Select
+                        label="Medium"
+                        value={o.medium || "Clean"}
+                        list={[
+                          "Clean",
+                          "Ink",
+                          "Pencil",
+                          "Crosshatch",
+                          "Watercolour",
+                          "Chalk",
+                        ]}
+                        set={(medium) => patch({ medium })}
+                      />
+                      <N
+                        label="Pressure %"
+                        min={0}
+                        max={100}
+                        value={o.pressure || 0}
+                        set={(pressure) => patch({ pressure })}
+                      />
+                      <N
+                        label="Wobble %"
+                        min={0}
+                        max={100}
+                        value={o.wobble || 0}
+                        set={(wobble) => patch({ wobble })}
+                      />
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!o.natural}
+                          onChange={(e) => patch({ natural: e.target.checked })}
+                        />
+                        Natural acceleration
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!o.wash}
+                          onChange={(e) => patch({ wash: e.target.checked })}
+                        />
+                        Progressive colour
+                      </label>
+                      <B onClick={() => patch({ svg: travel(o.svg) })}>
+                        Optimize open strokes
+                      </B>
+                    </details>
                   )}
                   <h3>Transform</h3>
                   <div className="row align">
@@ -3121,6 +3429,24 @@ function App() {
                           onDragOver={(e) => e.preventDefault()}
                           onDrop={(e) => {
                             e.preventDefault();
+                            const cut = e.dataTransfer.getData(
+                              "application/x-ink-cut",
+                            );
+                            if (Object.hasOwn(cuts, cut)) {
+                              e.stopPropagation();
+                              if (lane || a.at != null || !i) {
+                                Saved(
+                                  "Choose a sequential clip after the first shot",
+                                );
+                                return;
+                              }
+                              change({
+                                items: items.map((v) =>
+                                  v === a ? { ...v, ...cuts[cut] } : v,
+                                ),
+                              });
+                              return;
+                            }
                             if (e.shiftKey) return;
                             e.stopPropagation();
                             let j = items.findIndex(
@@ -3233,7 +3559,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
-              <small>4.0</small>
+              <small>5.0</small>
               <button
                 className="leave"
                 title="Return to editor"
@@ -3456,17 +3782,81 @@ function App() {
                   />{" "}
                   Try GPU encoding · CPU fallback
                 </label>
+                <div className="row">
+                  <Select
+                    label="Format"
+                    list={["MP4", "WebM", "GIF", "PNG"]}
+                    value={format}
+                    set={Format}
+                  />
+                  <Select
+                    label="Range"
+                    list={["Entire board", "Current scene", "Selected clips"]}
+                    value={range}
+                    set={Range}
+                  />
+                </div>
+                {format === "MP4" && p.gpu && (
+                  <>
+                    <Select
+                      label="Preferred encoder"
+                      list={["Auto", "h264_nvenc", "h264_qsv", "h264_amf"]}
+                      value={p.encoder || "Auto"}
+                      set={(encoder) => change({ encoder })}
+                    />
+                    <button
+                      onClick={async () => {
+                        Probe("Testing…");
+                        Probe(
+                          (await api.diagnose(p.width, p.height)).join(", ") ||
+                            "CPU only",
+                        );
+                      }}
+                    >
+                      Check GPU support
+                    </button>
+                    <small>{probe}</small>
+                  </>
+                )}
+                {["PNG", "WebM"].includes(format) && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={alpha}
+                      onChange={(e) => Alpha(e.target.checked)}
+                    />{" "}
+                    Transparent background
+                  </label>
+                )}
                 <p>
-                  MP4 · H.264 · {timecode(total)} · {Math.ceil(total * p.fps)}{" "}
-                  frames
+                  {timecode(interval()[1] - interval()[0])} ·{" "}
+                  {format === "PNG"
+                    ? "New folder of silent frames"
+                    : format === "GIF"
+                      ? "Silent loop · 15 fps"
+                      : format === "WebM"
+                        ? "VP9 / Opus"
+                        : "H.264 / AAC"}{" "}
+                  · Range includes all visible layers between endpoints.
                 </p>
+                {channels(p).length > 0 && (
+                  <button
+                    onClick={async () => {
+                      const bytes = await wav(p, total);
+                      if (bytes) await api.writeAsset(p.name, "wav", bytes);
+                    }}
+                  >
+                    Export full audio mix
+                  </button>
+                )}
+
                 <B
                   cls="primary"
                   icon={Download}
                   disabled={!total || recording}
                   onClick={() => render()}
                 >
-                  Save MP4
+                  Save {format}
                 </B>
                 <label className="file">
                   Batch render projects
@@ -3496,6 +3886,10 @@ function App() {
                 <p>
                   {batchLabel} Rendering {Math.round(progress * 100)}%
                 </p>
+                <small>{eta}</small>
+                <button onClick={() => hold(!paused)}>
+                  {paused ? "Resume" : "Pause"}
+                </button>
                 <B onClick={() => (cancel.current = true)}>Cancel</B>
               </>
             )}

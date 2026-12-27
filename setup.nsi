@@ -2,23 +2,27 @@ Unicode True
 !include "MUI2.nsh"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\InkTrail"
 Name "InkTrail Studio"
-OutFile "release/InkTrail-4.0.0-Setup-x64.exe"
+!ifdef COMPACT
+OutFile "release/InkTrail-5.0.0-Compact-x64.exe"
+!else
+OutFile "release/InkTrail-5.0.0-Setup-x64.exe"
+!endif
 InstallDir "$LOCALAPPDATA\Programs\InkTrail"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor zlib
-VIProductVersion "4.0.0.0"
+VIProductVersion "5.0.0.0"
 VIAddVersionKey /LANG=1033 "CompanyName" "Omega Offset Printers"
 VIAddVersionKey /LANG=1033 "FileDescription" "InkTrail Studio Setup"
 VIAddVersionKey /LANG=1033 "ProductName" "InkTrail Studio"
-VIAddVersionKey /LANG=1033 "FileVersion" "4.0.0"
-VIAddVersionKey /LANG=1033 "ProductVersion" "4.0.0"
+VIAddVersionKey /LANG=1033 "FileVersion" "5.0.0"
+VIAddVersionKey /LANG=1033 "ProductVersion" "5.0.0"
 VIAddVersionKey /LANG=1033 "Author" "SB Luwang"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright Omega Offset Printers"
 !define MUI_ICON "build\InkTrail.ico"
 !define MUI_UNICON "build\InkTrail.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "build\wizard.bmp"
-!define MUI_WELCOMEPAGE_TITLE "Install InkTrail Studio 4.0"
+!define MUI_WELCOMEPAGE_TITLE "Install InkTrail Studio 5.0"
 !define MUI_WELCOMEPAGE_TEXT "Create whiteboard animations offline on Windows x64.$\r$\n$\r$\nAuthor: SB Luwang$\r$\nPublisher: Omega Offset Printers$\r$\n$\r$\nClose InkTrail before continuing. Setup installs for your Windows account. You can enable automatic downloads in About after installation."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
@@ -32,11 +36,15 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright Omega Offset Printers"
 Section "InkTrail Studio and offline library" Studio
  SectionIn RO
  SetOutPath "$INSTDIR"
+ !ifdef COMPACT
+ File /r /x weights "build\InkTrail\*.*"
+ !else
  File /r "build\InkTrail\*.*"
+ !endif
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  CreateShortCut "$SMPROGRAMS\InkTrail Studio.lnk" "$INSTDIR\InkTrail.exe"
  WriteRegStr HKCU "${KEY}" "DisplayName" "InkTrail Studio"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "4.0.0"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "5.0.0"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\InkTrail.exe"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "Publisher" "Omega Offset Printers"

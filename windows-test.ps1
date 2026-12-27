@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\InkTrail'
 $env:INK_EXE = Join-Path $dir 'InkTrail.exe'
-$setup = (Resolve-Path 'release\InkTrail-4.0.0-Setup-x64.exe').Path
+$setup = (Resolve-Path 'release\InkTrail-5.0.0-Setup-x64.exe').Path
 $signature = Get-AuthenticodeSignature $setup
 if (!$signature.SignerCertificate -or $signature.Status -in @('HashMismatch','NotSigned')) {throw 'Missing or corrupt signature'}
 Write-Output "Setup signature $($signature.SignerCertificate.Subject) $($signature.Status)"
@@ -18,15 +18,25 @@ function Uninstall-InkTrailBuild {
   if ((Test-Path $env:INK_EXE) -or (Test-Path "$dir\Uninstall.exe")) {throw 'Uninstall failed'}
   Write-Output 'Uninstall passed'
 }
-Install-InkTrailBuild $setup '4.0.0'
+$compact = (Resolve-Path 'release\InkTrail-5.0.0-Compact-x64.exe').Path
+Install-InkTrailBuild $compact '5.0.0'
+if (Test-Path "$dir\resources\app\ai\weights") {throw 'Unexpected models in compact installer'}
+if (!(Test-Path "$dir\resources\app\rhubarb\rhubarb.exe")) {throw 'Missing local lip sync'}
+$env:INK_MODEL_PACK = Join-Path $env:RUNNER_TEMP 'LocalModels'
+Expand-Archive -Path 'release\InkTrail-5.0.0-Models.zip' -DestinationPath $env:INK_MODEL_PACK
+node windows-test.cjs
+if ($LASTEXITCODE) {throw 'Compact setup with offline model import failed'}
+Remove-Item Env:INK_MODEL_PACK
+Uninstall-InkTrailBuild
+Install-InkTrailBuild $setup '5.0.0'
 node windows-test.cjs
 if ($LASTEXITCODE) {throw 'Windows editor smoke test failed'}
 Uninstall-InkTrailBuild
 $old = Join-Path $env:RUNNER_TEMP 'previous.exe'
-Invoke-WebRequest -Uri 'https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/download/v3.0.0/InkTrail-3.0.0-Setup-x64.exe' -OutFile $old
-if ((Get-FileHash $old).Hash -ne '220f7f03296dfe5ba79a9bbe6dedf5ed09ec4442dd5f45e0b93a4c5546292b7d') {throw 'Unexpected prior installer'}
-Install-InkTrailBuild $old '3.0.0'
-Install-InkTrailBuild $setup '4.0.0'
+Invoke-WebRequest -Uri 'https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/download/v4.0.0/InkTrail-4.0.0-Setup-x64.exe' -OutFile $old
+if ((Get-FileHash $old).Hash -ne '35121a77b3b0fc2ab27fe3192b6faf7df52c31ea4e7a998600cef6bc87857b4d') {throw 'Unexpected prior installer'}
+Install-InkTrailBuild $old '4.0.0'
+Install-InkTrailBuild $setup '5.0.0'
 node windows-test.cjs
 if ($LASTEXITCODE) {throw 'Upgrade smoke test failed'}
 Uninstall-InkTrailBuild

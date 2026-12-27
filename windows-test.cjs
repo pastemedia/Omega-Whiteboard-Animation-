@@ -14,8 +14,8 @@ async function run() {
     const page = await app.firstWindow({ timeout: 60000 });
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "4.0.0");
-    assert.equal(await page.locator(".storyGrid button").count(), 100);
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "5.0.0");
+    assert.equal(await page.locator(".storyGrid button").count(), 200);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);
     await page
@@ -36,6 +36,15 @@ async function run() {
     await page.getByText("Trace handwriting", { exact: true }).waitFor();
     await page.getByText("Edit drawing paths", { exact: true }).waitFor();
     await page.getByText("Recovery saved", { exact: true }).waitFor();
+    if (process.env.INK_MODEL_PACK) {
+      await app.evaluate(({ dialog }, folder) => {
+        dialog.showOpenDialog = async () => ({ filePaths: [folder] });
+      }, process.env.INK_MODEL_PACK);
+      assert.equal(
+        await page.evaluate(() => window.ink.modelPack()),
+        "Offline models installed",
+      );
+    }
     const generated = await page.evaluate(() =>
       window.ink.offline("script", "How trees grow"),
     );
@@ -57,6 +66,11 @@ async function run() {
     assert.ok(voice.size > 100 && voice.visemes.length >= 2);
     console.log("Local Windows narration passed", voice);
     const dir = await app.evaluate(({ app }) => app.getPath("userData"));
+    await require("./output-test.cjs")(
+      app,
+      page,
+      fs.mkdtempSync(path.join(dir, "proof-")),
+    );
     assert.ok(
       fs
         .readdirSync(path.join(dir, "recovery"))

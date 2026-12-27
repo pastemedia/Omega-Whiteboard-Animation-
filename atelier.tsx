@@ -1,10 +1,11 @@
+import { Storyboard } from "./workbench";
 import React, { useState, useRef } from "react";
 import { rig } from "./sketchbook.cjs";
 import { parse, create, loadImage, uid } from "./engine";
 import { channels, read, waveform, buffers } from "./audio";
 const url = (s) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(s);
 const api = window.ink;
-export function Cast({ o, patch, prefs, save, view, add }) {
+export function Cast({ o, patch, prefs, save, view, add, project }) {
   const [cfg, set] = useState(
     o?.actor || {
       ...rig.profile(0),
@@ -12,11 +13,14 @@ export function Cast({ o, patch, prefs, save, view, add }) {
       endMood: -1,
       action: "Talking",
       sync: true,
+      alive: true,
     },
   );
   const [progress, seek] = useState(0);
   const bones = rig.pose(cfg, progress / 100);
-  const svg = rig.character({ ...cfg, bones }, cfg.action);
+  const handles = [],
+    drag = useRef(null);
+  const svg = rig.character({ ...cfg, bones, handles }, cfg.action);
   const poses = cfg.poses || [];
   const setPose = (bones) =>
     set({
@@ -126,6 +130,57 @@ export function Cast({ o, patch, prefs, save, view, add }) {
             onChange={(e) => seek(+e.target.value)}
           />
         </label>
+        <svg
+          className="poseCanvas"
+          viewBox="-110 -55 230 252"
+          aria-label="Pose canvas"
+          onPointerMove={(e) => {
+            if (!drag.current) return;
+            const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+              e.currentTarget.getScreenCTM().inverse(),
+            );
+            setPose({ ...bones, ...rig.solve(drag.current, [pt.x, pt.y]) });
+          }}
+          onLostPointerCapture={() => (drag.current = null)}
+        >
+          <image href={url(svg)} x="-110" y="-55" width="230" height="252" />
+          {handles.map((h, i) => (
+            <circle
+              key={i}
+              cx={h.tip[0]}
+              cy={h.tip[1]}
+              r={10}
+              fill="#04a69188"
+              stroke="#135960"
+              onPointerDown={(e) => {
+                drag.current = h;
+                e.currentTarget.ownerSVGElement.setPointerCapture(e.pointerId);
+              }}
+            />
+          ))}
+        </svg>
+        <small>
+          Drag wrists and ankles to pose the character. Apply to keep changes.
+        </small>
+        <button
+          onClick={() => {
+            set({
+              ...cfg,
+              action: "Standing",
+              poses: [0, 0.25, 0.5, 0.75, 1].map((at, i) => ({
+                at,
+                bones: {
+                  RightShoulder: [0, -30, -50, -30, 0][i],
+                  RightElbow: [0, -40, -80, -40, 0][i],
+                  Head: [0, 6, 2, 6, 0][i],
+                },
+              })),
+            });
+            seek(0);
+          }}
+        >
+          Reach and return
+        </button>
         <div className="keyList">
           {poses.map((k) => (
             <button key={k.at} onClick={() => seek(Math.round(k.at * 100))}>
@@ -168,6 +223,60 @@ export function Cast({ o, patch, prefs, save, view, add }) {
       </details>
       <div className="fields">
         {field("action", "Activity", rig.actions)}
+        {field("prop", "Hold in right hand", [
+          "None",
+          "Pen",
+          "Flag",
+          "Phone",
+          "Book",
+          "Microphone",
+        ])}
+        {field("gesture", "Gesture", ["Auto", "Point", "Open"])}
+        <label>
+          Speaker
+          <select
+            value={cfg.speaker || ""}
+            onChange={(e) => set({ ...cfg, speaker: e.target.value })}
+          >
+            <option value="">Any voice</option>
+            {channels(project)
+              .filter((t) => t.role === "Voice")
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!cfg.alive}
+            onChange={(e) => set({ ...cfg, alive: e.target.checked })}
+          />
+          Blink and glance
+        </label>
+        <label>
+          Gaze
+          <input
+            type="range"
+            min="-3"
+            max="3"
+            value={cfg.gaze || 0}
+            onChange={(e) => set({ ...cfg, gaze: +e.target.value })}
+          />
+        </label>
+        <label>
+          Head size
+          <input
+            type="range"
+            min=".8"
+            max="1.16"
+            step=".02"
+            value={cfg.headScale || 1}
+            onChange={(e) => set({ ...cfg, headScale: +e.target.value })}
+          />
+        </label>
         {field("age", "Age", ["Child", "Adult", "Senior"])}
         {field(
           "base",
@@ -508,7 +617,17 @@ export function WaveEdit({ t, update }) {
     </>
   );
 }
-export function Local({ p, change, add, view, voice, text, busy, status }) {
+export function Local({
+  catalog,
+  p,
+  change,
+  add,
+  view,
+  voice,
+  text,
+  busy,
+  status,
+}) {
   const [draft, D] = useState(""),
     [lang, L] = useState("Detect"),
     [track, T] = useState(0),
@@ -575,6 +694,7 @@ export function Local({ p, change, add, view, voice, text, busy, status }) {
         value={draft}
         onChange={(e) => D(e.target.value)}
       />
+      <Storyboard {...{ draft, p, catalog, change, view, work, busy }} />
       <button
         disabled={!!busy || !draft.trim()}
         onClick={() =>

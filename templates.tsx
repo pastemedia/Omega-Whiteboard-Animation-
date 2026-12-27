@@ -1,8 +1,32 @@
+import { direct } from "./workbench";
 import React, { useState, useEffect } from "react";
 import topics from "./blueprints.cjs";
 import { create, home, label } from "./engine";
 const accents = ["#087b74", "#a54729", "#4853ac", "#8a3c75", "#206488"];
-export async function compose({ name, icon, beats, category, layout }) {
+export async function compose(
+  { name, icon, beats, category, layout, art },
+  seconds = 0,
+  frame = "Wide",
+) {
+  if (art || seconds || frame !== "Wide") {
+    const icons = art
+      ? [
+          "t-" + ["sparkles", "book", "bulb", "star", "presentation"][layout],
+          ...art,
+        ]
+      : [icon, "t-bulb", "t-list", "t-circle-check"];
+    const board = await direct(
+      [name, ...beats].join("\n"),
+      [],
+      ["Lagoon", "Clay", "Orchid", "Forest", "Ocean"][layout],
+      seconds || 24,
+      frame,
+      0,
+      icons,
+    );
+    return { ...board, name };
+  }
+
   const ids = [icon, "t-bulb", "t-list", "t-circle-check"];
   const assets = await window.ink.art(ids);
   const items = [];
@@ -87,6 +111,8 @@ export async function compose({ name, icon, beats, category, layout }) {
   return { items, name };
 }
 export function Templates({ choose }) {
+  const [seconds, duration] = useState(0),
+    [frame, setFrame] = useState("Wide");
   const [query, find] = useState(""),
     [category, select] = useState("All"),
     [icons, set] = useState({});
@@ -134,12 +160,41 @@ export function Templates({ choose }) {
           ))}
         </select>
       </div>
+      <div className="row storyOptions">
+        <label>
+          Length
+          <select
+            aria-label="Storyboard length"
+            value={seconds}
+            onChange={(e) => duration(+e.target.value)}
+          >
+            <option value={0}>Original</option>
+            {[15, 30, 60, 90].map((n) => (
+              <option key={n} value={n}>
+                {n}s
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Frame
+          <select
+            aria-label="Storyboard frame"
+            value={frame}
+            onChange={(e) => setFrame(e.target.value)}
+          >
+            <option>Wide</option>
+            <option>Square</option>
+            <option>Tall</option>
+          </select>
+        </label>
+      </div>
       <div className="storyGrid" key={category + query}>
         {result.map((t) => (
           <button
             key={t.name}
             title={t.beats.join(" → ")}
-            onClick={() => choose(() => compose(t))}
+            onClick={() => choose(() => compose(t, seconds, frame))}
           >
             <div
               style={{

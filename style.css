@@ -1320,3 +1320,171 @@ main {
 .catalogue .row strong {
   flex: 1.5;
 }
+.dialog {
+  max-height: 94vh;
+  overflow: auto;
+}
+.dialog > * {
+  flex-shrink: 0;
+}
+.pad,
+.poseCanvas {
+  display: block;
+  width: 100%;
+  background: #fff;
+  border-radius: 9px;
+  touch-action: none;
+  margin: 9px 0;
+  cursor: crosshair;
+}
+.poseCanvas circle {
+  cursor: grab;
+}
+details summary {
+  padding: 8px 0;
+  cursor: pointer;
+  color: var(--mint);
+  font-weight: 600;
+}
+details input:not([type="checkbox"]),
+details select {
+  width: 100%;
+  margin: 4px 0;
+}
+aside.left {
+  width: min(var(--library), 28vw);
+}
+aside.right {
+  width: min(var(--inspector), 28vw);
+}
+main[data-layout="Reversed"] .right {
+  order: -1;
+}
+main[data-layout="Reversed"] .left {
+  order: 2;
+}
+main[data-layout="Canvas only"] :is(aside, nav, footer) {
+  display: none;
+}
+main[data-layout="Beginner"]
+  nav
+  button:is([title="Trace"], [title="Studio"], [title="Cast"]) {
+  display: none;
+}
+.room .hub {
+  width: min(92vw, 660px);
+  display: grid;
+  gap: 10px;
+}
+.room input,
+.room select {
+  min-width: 0;
+  padding: 9px;
+}
+.commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.commands button {
+  background: #33485b;
+  color: white;
+}
+.storyOptions {
+  margin-top: 9px;
+}
+.storyOptions label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.catalogue .storyOptions select {
+  max-width: none;
+  flex: 1;
+}
+main[data-theme="Daylight"] {
+  --panel: #f7fafc;
+  --mint: #036856;
+  --line: #c9d4de;
+  color-scheme: light;
+  color: #152f46;
+  background: white;
+}
+main[data-theme="Daylight"]
+  :is(
+    header,
+    footer,
+    nav,
+    .hub,
+    article,
+    .clip,
+    .joints,
+    .dialog,
+    .layer,
+    .samples button,
+    .storyGrid button
+  ) {
+  background: #edf3f8;
+  color: #183247;
+  border-color: #ccd6e0;
+}
+main[data-theme="Daylight"]
+  :is(h2, h3, label, span, p, small, b, strong, button) {
+  color: #183247;
+}
+main[data-theme="Daylight"] :is(input, textarea, select) {
+  background: white;
+  color: #102c44;
+  box-shadow: 0 0 0 1px #becbd7;
+}
+main[data-theme="Daylight"] :is(button:hover, button.active, .clip.selected) {
+  background: #c4eae2;
+  color: #104039;
+}
+main[data-theme="Daylight"]
+  :is(button.primary, button.primary *, .commands button) {
+  color: white;
+  background: #006c5d;
+}
+main[data-theme="Daylight"] .workspace {
+  background: #cbd9e2;
+}
+main[data-theme="Daylight"] .workspace .zoomer {
+  background: white;
+}
+main[data-theme="Daylight"] .storyGrid small {
+  color: #006b5e;
+}
+@media (max-width: 1200px) {
+  header {
+    padding: 0 6px;
+    gap: 2px;
+  }
+  header input.project {
+    max-width: 14vw;
+  }
+}
+main[data-theme="Daylight"]
+  :is(
+    .tabs,
+    .align button,
+    .kit button:not(.primary),
+    .search,
+    .fields button:not(.primary),
+    .file,
+    .transport button:not(.primary)
+  ) {
+  background: #dde8ed;
+  color: #17334a;
+}
+main[data-theme="Daylight"] .tabs button.active {
+  background: #007565;
+  color: white;
+}
+main[data-theme="Daylight"] .tabs button.active * {
+  color: white;
+}
+main[data-theme="Daylight"] :is(.align button, .kit button, .file):hover {
+  background: #86dfca;
+  color: #163a34;
+}
