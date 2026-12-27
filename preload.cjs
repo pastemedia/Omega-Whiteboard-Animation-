@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("ink", {
       "diagnostics",
       "diagnose",
       "fullscreen",
+      "monitor",
       "displays",
       "batch",
       "offline",

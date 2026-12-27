@@ -286,7 +286,12 @@ export async function presentationText(file) {
   let bytes = 0;
   const slides = unzipSync(new Uint8Array(await file.arrayBuffer()), {
     filter(f) {
-      if (!/^ppt\/slides\/slide[0-9]+\.xml$/.test(f.name)) return false;
+      if (
+        /\.docx$/i.test(file.name)
+          ? f.name !== "word/document.xml"
+          : !/^ppt\/slides\/slide[0-9]+\.xml$/.test(f.name)
+      )
+        return false;
       bytes += f.originalSize;
       if (bytes > 12 * 1024 * 1024) throw Error("Too many slide elements");
       return true;
@@ -308,6 +313,6 @@ export async function presentationText(file) {
         )
         .filter(Boolean);
     });
-  if (!lines.length) throw Error("No readable slide text");
+  if (!lines.length) throw Error("No readable document text");
   return lines.join("\n");
 }

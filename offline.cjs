@@ -56,7 +56,9 @@ module.exports = async function offline(task, data, language) {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     }
-    if (!["captions", "portrait", "writing", "script"].includes(task))
+    if (
+      !["semantic", "captions", "portrait", "writing", "script"].includes(task)
+    )
       throw Error("Unsupported tool");
     if (!fs.existsSync(path.join(__dirname, "ai", "weights")))
       throw Error(

@@ -4,6 +4,12 @@ const { DatabaseSync } = require("node:sqlite"),
   path = require("path"),
   { spawn } = require("child_process"),
   { once } = require("events");
+if (app.isPackaged && process.argv.includes("--portable-profile")) {
+  const userFolder = path.join(path.dirname(process.execPath), "InkTrailData");
+  fs.mkdirSync(userFolder, { recursive: true });
+  app.setPath("userData", userFolder);
+  app.setPath("sessionData", userFolder);
+}
 const root = __dirname,
   home = app.getPath("userData"),
   prefs = path.join(home, "library.json"),
@@ -141,7 +147,7 @@ handle("english", () =>
   fs.readFileSync(path.join(root, "assets/english.tar.gz")),
 );
 handle("writeAsset", async (name, ext, bytes) => {
-  if (!["svg", "srt", "zip", "wav", "json", "png"].includes(ext))
+  if (!["svg", "vtt", "srt", "zip", "wav", "json", "png"].includes(ext))
     throw Error("Invalid format");
   let { filePath } = await dialog.showSaveDialog(win, {
     defaultPath: name.replace(/[^\p{L}\p{N} _-]/gu, "_") + "." + ext,
@@ -299,6 +305,14 @@ handle("diagnostics", () =>
     process.platform,
     process.arch,
     "Electron " + process.versions.electron,
+    Math.round(
+      (fs.statfsSync(home).bavail * fs.statfsSync(home).bsize) / 1073741824,
+    ) + " GB profile disk free",
+    "Model index " +
+      (fs.existsSync(path.join(root, "dist", "semantic.bin"))
+        ? "available"
+        : "missing"),
+
     Math.round(require("os").freemem() / 1048576) + " MB available",
     db.prepare("select count(*) as n from art").get().n + " illustrations",
     ...[
@@ -321,6 +335,32 @@ handle("diagnose", async (w, h) => {
   return result;
 });
 handle("fullscreen", () => win.setFullScreen(!win.isFullScreen()));
+let screenWindow;
+handle("monitor", async () => {
+  if (screenWindow && !screenWindow.isDestroyed()) {
+    screenWindow.focus();
+    return;
+  }
+  const screen = require("electron").screen,
+    here = screen.getDisplayMatching(win.getBounds());
+  const other = screen.getAllDisplays().find((d) => d.id !== here.id);
+  const monitor = new BrowserWindow({
+    ...(other?.workArea || { width: 880, height: 540 }),
+    backgroundColor: "#121419",
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  screenWindow = monitor;
+  monitor.setMenu(null);
+  monitor.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  monitor.webContents.on("will-navigate", (e) => e.preventDefault());
+  await monitor.loadFile(path.join(root, "dist/monitor.html"));
+  if (other) monitor.setFullScreen(true);
+});
 handle("displays", () => {
   const screen = require("electron").screen,
     displays = screen.getAllDisplays(),
@@ -465,8 +505,10 @@ handle("finish", async (cancel) => {
   let j = job;
   if (!j) return;
   try {
-    if (cancel) j.proc.kill();
-    else j.proc.stdin.end();
+    if (cancel) {
+      j.proc.stdin.destroy();
+      j.proc.kill("SIGKILL");
+    } else j.proc.stdin.end();
     const code = await j.exit;
     if (!cancel) {
       if (code !== 0) throw Error(j.err || "Encoding failed");
@@ -593,7 +635,8 @@ app.whenReady().then(() => {
   win.on("closed", () => {
     if (job) {
       let j = job;
-      j.proc.kill();
+      j.proc.stdin.destroy();
+      j.proc.kill("SIGKILL");
       j.exit.then(() => clean(j));
     }
     app.quit();

@@ -1,11 +1,11 @@
 {
   "name": "inktrail",
-  "version": "6.0.0",
+  "version": "7.0.0",
   "main": "main.cjs",
   "author": "SB Luwang",
   "publisher": "Omega Offset Printers",
   "scripts": {
-    "build": "bash model.sh && node library.cjs && esbuild studio.tsx --loader:.svg=text --bundle --outfile=dist/app.js --minify --legal-comments=external && cp index.html style.css assets/markers.png assets/mark.svg dist/ && cp -r fonts dist/ && node speech-build.cjs",
+    "build": "bash model.sh && node library.cjs && esbuild studio.tsx --loader:.svg=text --bundle --outfile=dist/app.js --minify --legal-comments=external && cp index.html monitor.html monitor.cjs style.css assets/markers.png assets/mark.svg dist/ && cp -r fonts dist/ && node speech-build.cjs",
     "start": "electron .",
     "package": "bash package.sh"
   },

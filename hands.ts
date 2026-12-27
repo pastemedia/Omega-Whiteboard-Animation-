@@ -38,6 +38,11 @@ for (const [i, key] of ["Petite", "Relaxed", "Tall", "Firm"].entries()) {
     ];
 }
 export const grips = {
+  Hover: -0.52,
+  Brace: 0.33,
+  Relax: -0.24,
+  Anchor: 0.72,
+  Upright: 0.14,
   Balanced: 0,
   Loose: -0.65,
   Pinch: 0.95,
@@ -51,6 +56,13 @@ export const grips = {
 };
 export const pens = Object.fromEntries(
   [
+    "Plum",
+    "Copper",
+    "Coral",
+    "Teal",
+    "Clay",
+    "Lilac",
+    "Ochre",
     "Graphite",
     "Steel",
     "Indigo",
@@ -66,6 +78,13 @@ export const pens = Object.fromEntries(
       v + " " + style,
       [
         [
+          "#68395d",
+          "#bc7350",
+          "#ff7b66",
+          "#0b756c",
+          "#ac4c37",
+          "#ab97dc",
+          "#cb8918",
           "#727478",
           "#bac7d2",
           "#4554ad",
@@ -118,6 +137,16 @@ export const tones = [
   "#794333",
   "#58382f",
   "#462d22",
+  "#fae1cd",
+  "#eed9c6",
+  "#dfb38d",
+  "#d3a784",
+  "#be906d",
+  "#b27458",
+  "#9a654c",
+  "#784f3c",
+  "#50362a",
+  "#311f19",
   "#392620",
 ];
 export const cuffs = {
@@ -144,6 +173,26 @@ export const cuffs = {
   Pearl: "#dededa",
   Mint: "#8de4c9",
   Rust: "#bf5d35",
+  Ink: "#152039",
+  Cocoa: "#634033",
+  Grass: "#71b868",
+  Pine: "#1b6253",
+  Lapis: "#263692",
+  Violet: "#6f4eb7",
+  Grape: "#704b7b",
+  Wine: "#84304b",
+  Honey: "#dfa84c",
+  Citrus: "#ffa62d",
+  Dusk: "#6f778e",
+  Jade: "#118a71",
+  Fog: "#afccda",
+  Peach: "#ffa88e",
+  Blush: "#efb8be",
+  Turmeric: "#f1c719",
+  Aquamarine: "#76d5c4",
+  Coffee: "#8b6751",
+  Iris: "#736ec4",
+  Smoke: "#737985",
   Navy: "#354968",
   Teal: "#228882",
   Coral: "#d36e61",
@@ -272,9 +321,17 @@ export function drawHand(ctx, x, y, project, size) {
     skin,
   );
   mark("M62 32Q92 60 123 61L156 80L148 96L104 76Q65 59 62 32", shadow, 0);
+  ctx.save();
+  const curl = (project.grip || 0) * 0.055 - lift * 0.09;
+  ctx.translate(84, 31);
+  ctx.rotate(curl);
+  ctx.translate(-84, -31);
   mark("M89 49Q68 54 52 39Q45 31 52 26Q57 21 66 27L90 32", skin);
+  ctx.translate(0, curl * 14);
   mark("M84 37Q56 41 41 24Q36 12 49 10L76 13", skin);
+  ctx.translate(0, curl * 10);
   mark("M69 26Q44 29 32 15Q24 2 38 -3L73 -2", skin);
+  ctx.restore();
   ctx.save();
   const pressure = (project.grip || 0) + (grips[project.hold] || 0);
   ctx.rotate(-0.38 + pressure * 0.035 - lift * 0.06);
@@ -368,6 +425,23 @@ export function drawHand(ctx, x, y, project, size) {
     );
   ctx.save();
   if (round) ctx.translate(-12, -6);
+  if (accessory === "Beads")
+    for (let i = 0; i < 8; i++) {
+      ctx.save();
+      ctx.translate(145 - i * i * 0.6, 29 + 8 * i);
+      mark(
+        "M-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0",
+        i % 2 ? "#197c77" : "#eeb659",
+      );
+      ctx.restore();
+    }
+  if (accessory === "Bangles")
+    for (let i = 0; i < 3; i++) {
+      ctx.save();
+      ctx.translate(-i * 6, -i * 3);
+      mark("M144 29Q140 60 116 86", "", 4, i % 2 ? "#ad3853" : "#edab2c");
+      ctx.restore();
+    }
   if (accessory === "Band")
     mark("M134 23L148 30Q142 65 119 87L106 80Q127 56 134 23Z", "#ecb348");
   if (accessory === "Watch") {

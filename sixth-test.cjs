@@ -62,7 +62,7 @@ async function run() {
     await title("Text");
     await page.getByText("Stroke studio").click();
     const medium = page.getByLabel("Medium");
-    assert.equal(await medium.locator("option").count(), 12);
+    assert.equal(await medium.locator("option").count(), 18);
     for (const name of [
       "Crayon",
       "Pastel",

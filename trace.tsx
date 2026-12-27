@@ -38,6 +38,9 @@ export function travel(svg) {
       '" stroke-width="' +
       p.width +
       '"' +
+      ' data-speed="' +
+      p.speed +
+      '"' +
       (back ? ' data-reverse="1"' : "") +
       "/>";
   }
@@ -63,7 +66,7 @@ async function trace(file, settings) {
   ctx.drawImage(im, 0, 0, w, h);
   im.close();
   const rgba = ctx.getImageData(0, 0, w, h).data;
-  const lines = settings.mode === "Line art";
+  const lines = settings.mode !== "Colour poster";
   const options = {
     ...(lines
       ? {
@@ -77,6 +80,13 @@ async function trace(file, settings) {
     simplify: settings.smooth,
     optimize: 1,
   };
+  if (settings.mode === "Centreline")
+    Object.assign(options, {
+      centre: true,
+      threshold: settings.threshold,
+      dust: settings.dust,
+      smooth: settings.smooth,
+    });
   const raw = await api.trace({
     rgba: new Uint8Array(rgba.buffer),
     width: w,
@@ -114,6 +124,7 @@ async function trace(file, settings) {
   return {
     svg,
     id: uid(),
+    source: c.toDataURL("image/jpeg", 0.75),
     name: file.name.replace(/\.[^.]+$/, ""),
     style: "Personal",
     category: "Traced drawings",
@@ -280,12 +291,20 @@ export function TracePanel({ save, insert, preview, selected }) {
           onChange={(e) => set({ ...settings, mode: e.target.value })}
         >
           <option>Line art</option>
+          <option>Centreline</option>
           <option>Colour poster</option>
         </select>
-        {settings.mode === "Line art" ? (
+        {settings.mode !== "Colour poster" ? (
           <>
             {field("threshold", "Ink threshold", 1, 254)}
-            {check("adaptive", "Adaptive lighting")}
+            {settings.mode === "Line art" ? (
+              check("adaptive", "Adaptive lighting")
+            ) : (
+              <p>
+                Use dark strokes on white paper. Curves follow the centre of
+                each stroke. Check crossings and dots.
+              </p>
+            )}
             {field("weight", "Stroke weight", 0.25, 4, 0.25)}
             {check("order", "Minimize pen travel")}
           </>
@@ -322,7 +341,7 @@ export function TracePanel({ save, insert, preview, selected }) {
             className="wide active"
             disabled={saved}
             onClick={() => {
-              save(done);
+              save(done.map(({ source, ...asset }) => asset));
               mark(true);
             }}
           >
@@ -355,6 +374,10 @@ export function TracePanel({ save, insert, preview, selected }) {
       )}
       {done.map((a) => (
         <article key={a.id}>
+          <details>
+            <summary>Compare original</summary>
+            <img className="traced" src={a.source} />
+          </details>
           <img
             className="traced"
             src={"data:image/svg+xml," + encodeURIComponent(a.svg)}
@@ -364,7 +387,14 @@ export function TracePanel({ save, insert, preview, selected }) {
           </small>
           <div className="row">
             <button onClick={() => preview(a)}>Preview</button>
-            <button onClick={() => insert(a)}>Add drawing</button>
+            <button
+              onClick={() => {
+                const { source, ...asset } = a;
+                insert(asset);
+              }}
+            >
+              Add drawing
+            </button>
           </div>
         </article>
       ))}

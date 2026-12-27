@@ -1,3 +1,5 @@
+import { monitor, HoverArt, InlineType, trim } from "./workspace";
+import { checkpoints } from "./checkpoints";
 import { Queue, Desk, Mixer, Nodes } from "./professional";
 import { registerHand, grips, pens } from "./hands";
 import { smoothLine, ControlRoom, Storyboard, LetterPad } from "./workbench";
@@ -225,6 +227,9 @@ function pack(p) {
 }
 const LibraryPanel = React.memo(
   function LibraryPanel({ catalog, prefs, save, add, preview }) {
+    const [meaning, Meaning] = state(null),
+      [searching, Searching] = state(false);
+    const [hover, Hover] = state("");
     const [mono, setMono] = state(false),
       [q, Q] = state(""),
       [filter, F] = state("All"),
@@ -265,6 +270,17 @@ const LibraryPanel = React.memo(
       items.sort(
         (a, b) => prefs.recent.indexOf(a.id) - prefs.recent.indexOf(b.id),
       );
+    if (meaning?.query === q && collection === "All artwork") {
+      const ranks = new Map(meaning.ids.map((id, i) => [id, i]));
+      items = catalog
+        .filter(
+          (a) =>
+            ranks.has(a.id) &&
+            (filter === "All" || filter === a.style) &&
+            (cat === "All categories" || cat === a.category),
+        )
+        .sort((a, b) => ranks.get(a.id) - ranks.get(b.id));
+    }
     let visible = items.slice(0, limit),
       ids = visible.filter((o) => !o.svg && !loaded[o.id]).map((o) => o.id);
     effect(() => {
@@ -317,9 +333,39 @@ const LibraryPanel = React.memo(
           <input
             placeholder="Search illustrations"
             value={q}
-            onChange={(e) => Q(e.target.value)}
+            onChange={(e) => {
+              Meaning(null);
+              Q(e.target.value);
+            }}
           />
         </div>
+        {q.trim() && (
+          <button
+            disabled={searching}
+            onClick={async () => {
+              if (meaning?.query === q) {
+                Meaning(null);
+                return;
+              }
+              Searching(true);
+              try {
+                const [ids] = await api.offline("semantic", [q]);
+                K("All artwork");
+                C("All categories");
+                F("All");
+                Meaning({ ids, query: q });
+              } finally {
+                Searching(false);
+              }
+            }}
+          >
+            {searching
+              ? "Searching offline…"
+              : meaning?.query === q
+                ? "Return to keywords"
+                : "Find related artwork · local AI"}
+          </button>
+        )}
         <div className="row">
           <Select
             list={["All artwork", "Favourites", "Recent", "My library"]}
@@ -368,7 +414,7 @@ const LibraryPanel = React.memo(
           Black-and-white sketches
         </label>
         <div className="scroll">
-          <div className="tiles">
+          <div className="tiles" data-large={prefs.largeTiles}>
             {visible.map((v) => {
               let o = { ...v, svg: v.svg || loaded[v.id] },
                 fav = prefs.favs?.includes(o.id);
@@ -382,13 +428,23 @@ const LibraryPanel = React.memo(
                   key={o.id}
                   title={o.name}
                   className={o.category === "Scenes" ? "tile scenic" : "tile"}
+                  onPointerEnter={() => prefs.hoverPreview && Hover(o.id)}
+                  onPointerLeave={() => Hover("")}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    Meaning(null);
+                    Q(o.name.split(" ")[0]);
+                    C(o.category);
+                    K("All artwork");
+                  }}
                   draggable={!!o.svg}
                   onDragStart={(e) =>
                     e.dataTransfer.setData("application/ink", JSON.stringify(o))
                   }
                   onClick={() => o.svg && add(o)}
                 >
-                  {o.svg && thumb(o)}
+                  {o.svg &&
+                    (o.id === hover ? <HoverArt svg={o.svg} /> : thumb(o))}
                   <B
                     title="Favourite"
                     active={fav}
@@ -448,7 +504,8 @@ const LibraryPanel = React.memo(
     a.view === b.view,
 );
 function HandPanel({ p, change, prefs, savePrefs }) {
-  const canvas = ref(null);
+  const canvas = ref(null),
+    [name, Name] = state("My hand");
   effect(() => {
     const ctx = canvas.current.getContext("2d");
     ctx.reset();
@@ -501,6 +558,14 @@ function HandPanel({ p, change, prefs, savePrefs }) {
       )}
       <details>
         <summary>Grip and custom hand</summary>
+        <N
+          label="Wrist movement"
+          min={0}
+          max={2}
+          step={0.1}
+          value={p.flex ?? 1}
+          set={(flex) => change({ flex })}
+        />
         {field("hold", "Illustrated grip", Object.keys(grips), "Balanced")}
         {p.customHand && (
           <button
@@ -591,28 +656,48 @@ function HandPanel({ p, change, prefs, savePrefs }) {
             {field("sleeve", "Sleeve", Object.keys(cuffs), "Navy")}
             {field("nails", "Nails", Object.keys(polish), "Natural")}
           </div>
-          {field("accessory", "Wrist", ["None", "Band", "Watch"], "None")}
+          {field(
+            "accessory",
+            "Wrist",
+            ["None", "Band", "Watch", "Beads", "Bangles"],
+            "None",
+          )}
         </>
       ) : (
         <p>Choose another hand type to style the sleeve, nails and wrist.</p>
       )}
+      <label>
+        Preset name
+        <input
+          value={name}
+          onChange={(e) => Name(e.target.value)}
+          list="handBank"
+        />
+      </label>
+      <datalist id="handBank">
+        {Object.keys(prefs.handBank || {}).map((k) => (
+          <option key={k} value={k} />
+        ))}
+      </datalist>
       <button
-        onClick={() =>
-          savePrefs({
-            handStyle: Object.fromEntries(
-              "hand profile handSize skin sleeve nails accessory side hold gripAngle nibX nibY customHand"
-                .split(" ")
-                .map((k) => [k, p[k] ?? null]),
-            ),
-          })
-        }
+        disabled={!name.trim()}
+        onClick={() => {
+          const style = Object.fromEntries(
+            "hand profile handSize skin sleeve nails accessory side hold gripAngle nibX nibY customHand flex"
+              .split(" ")
+              .map((k) => [k, p[k] ?? null]),
+          );
+          savePrefs({ handBank: { ...prefs.handBank, [name]: style } });
+        }}
       >
         Save hand preset
       </button>
-      {prefs.handStyle && (
+      {(Object.hasOwn(prefs.handBank || {}, name) || prefs.handStyle) && (
         <button
           onClick={async () => {
-            const style = prefs.handStyle;
+            const style = Object.hasOwn(prefs.handBank || {}, name)
+              ? prefs.handBank[name]
+              : prefs.handStyle;
             if (style.customHand)
               registerHand(style.customHand, await loadImage(style.customHand));
             change(
@@ -623,6 +708,17 @@ function HandPanel({ p, change, prefs, savePrefs }) {
           }}
         >
           Load hand preset
+        </button>
+      )}
+      {Object.hasOwn(prefs.handBank || {}, name) && (
+        <button
+          onClick={() => {
+            const bank = { ...prefs.handBank };
+            delete bank[name];
+            savePrefs({ handBank: bank });
+          }}
+        >
+          Delete hand preset
         </button>
       )}
       <p>Applies to all drawings in this project.</p>
@@ -746,6 +842,10 @@ const cuts = {
 function App() {
   const [singleWord, SingleWord] = state(false);
   const [nodes, NodesOpen] = state(false);
+  const [inline, Inline] = state(""),
+    [floatPos, FloatPos] = state(null),
+    floatDrag = ref(null),
+    quality = ref(1);
   const [desk, DeskOpen] = state(false);
   const [room, Room] = state(false),
     [folder, Folder] = state(""),
@@ -910,6 +1010,7 @@ function App() {
     );
   }
   function choose(item, extend = false) {
+    Inline("");
     Multi(
       extend
         ? [...new Set([...multi, sel].filter((i) => i && i !== item.id))]
@@ -1002,12 +1103,14 @@ function App() {
       )
       .catch(() => {});
     const r = (stage.current = new Stage());
+    const stopMonitor = monitor(r);
     holder.current.append(r.canvas);
     let resize = new ResizeObserver(([e]) =>
       BSize([e.contentRect.width, e.contentRect.height]),
     );
     resize.observe(holder.current);
     return () => {
+      stopMonitor();
       resize.disconnect();
       r.canvas.remove();
     };
@@ -1160,7 +1263,14 @@ function App() {
   useLayoutEffect(() => {
     if (!stage.current || progress !== null) return;
     const [w, h] = size,
-      k = Math.min(play ? 1 : 2, 2400 / w);
+      k = Math.min(
+        play
+          ? { Quarter: 0.25, Half: 0.5, Full: 1 }[prefs.resolution] ||
+              quality.current
+          : 2,
+        2400 / w,
+      );
+    const renderStart = performance.now();
     let active = true;
     if (items.some((o) => o.video) && !play)
       syncVideos(items, time, true).then(() => {
@@ -1181,6 +1291,14 @@ function App() {
       Math.max(2, Math.round(w * k)),
       Math.max(2, Math.round(h * k)),
     );
+    if (play) {
+      const dt = performance.now() - renderStart;
+      quality.current = clamp(
+        quality.current + (dt > 34 ? -0.1 : dt < 14 ? 0.025 : 0),
+        0.4,
+        1,
+      );
+    } else quality.current = 1;
     if ((o && time == null) || box.length)
       Box(
         o && time == null
@@ -1264,6 +1382,21 @@ function App() {
         return;
       }
       if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+      if (e.altKey && /^[1-9]$/.test(e.key)) {
+        const mode = [
+          "Library",
+          "Cast",
+          "Audio",
+          "Studio",
+          "Trace",
+          "Camera",
+        ].find((k, i) => (prefs.keys?.[k] ?? i + 1) === +e.key);
+        if (mode) {
+          e.preventDefault();
+          mode === "Camera" ? A(mode) : M(mode);
+        }
+        return;
+      }
       if (e.ctrlKey && ["z", "y"].includes(e.key)) undo(e.key === "y");
       if (e.ctrlKey && e.key === "d" && o) {
         e.preventDefault();
@@ -1580,7 +1713,7 @@ function App() {
         let next = await loadBoard(
           new Uint8Array(await files[i].arrayBuffer()),
         );
-        if (!(await render(false, next, true))) {
+        if (!(await render(false, next, true, ack ? files[i].id : null))) {
           cancel.current = true;
           break;
         }
@@ -1620,7 +1753,12 @@ function App() {
           Math.max(...picks.map((s) => s.end)),
         ];
   }
-  async function render(omega = false, p = current.current, batching = false) {
+  async function render(
+    omega = false,
+    p = current.current,
+    batching = false,
+    jobID = null,
+  ) {
     const items = p.items,
       total = Math.max(
         0,
@@ -1663,6 +1801,9 @@ function App() {
         alpha && ["PNG", "WebM"].includes(type)
           ? { ...p, transparent: true }
           : p;
+      const cached = await checkpoints(jobID);
+      let reused = 0,
+        full = false;
       for (let i = 0; i < frames && !cancel.current; i++) {
         if (pauseRef.current) {
           const wait = performance.now();
@@ -1674,6 +1815,9 @@ function App() {
         if (i % 5 === 0)
           Eta(
             started +
+              (cached
+                ? " · " + reused + " reused" + (full ? " · cache full" : "")
+                : "") +
               " · " +
               Math.ceil(
                 ((performance.now() - start) / 1000 / Math.max(i, 1)) *
@@ -1681,6 +1825,13 @@ function App() {
               ) +
               "s remaining",
           );
+        const prior = await cached?.read(i);
+        if (prior) {
+          await api.frame(prior);
+          reused++;
+          J((i + 1) / frames);
+          continue;
+        }
         const t = from + i / p.fps;
         await syncVideos(items, t, true);
         let canvas = stage.current.render(
@@ -1691,7 +1842,9 @@ function App() {
           p.height,
         );
         let blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
-        await api.frame(new Uint8Array(await blob.arrayBuffer()));
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        if (cached && !full) full = !(await cached.write(i, bytes));
+        await api.frame(bytes);
         if (i % 5 === 0 || i + 1 === frames) J((i + 1) / frames);
       }
       await api.finish(cancel.current);
@@ -1755,6 +1908,7 @@ function App() {
     });
   return (
     <main
+      data-size={prefs.uiSize}
       data-theme={prefs.theme}
       data-layout={prefs.layout}
       style={{
@@ -1777,6 +1931,7 @@ function App() {
           {...{ prefs, savePrefs, fonts, p }}
           close={() => Room(false)}
           actions={{
+            "Program monitor": () => api.monitor(),
             "Production desk": () => DeskOpen(true),
             "Project home": () => Hub("start"),
             "Full screen": () => api.fullscreen(),
@@ -2521,10 +2676,10 @@ function App() {
               </label>
               <h3>Captions</h3>
               <label className="file">
-                Import SRT
+                Import SRT / VTT
                 <input
                   type="file"
-                  accept=".srt"
+                  accept=".srt,.vtt"
                   onChange={async (e) => {
                     let f = e.target.files[0];
                     if (f) change({ captions: parseSRT(await f.text()) });
@@ -2545,6 +2700,9 @@ function App() {
               </B>
               {!!p.captions?.length && (
                 <B onClick={() => saveSRT(p)}>Export SRT</B>
+              )}
+              {!!p.captions?.length && (
+                <B onClick={() => saveSRT(p, true)}>Export WebVTT</B>
               )}
               {p.captions?.map((s, i) => {
                 const set = (data) =>
@@ -2638,6 +2796,10 @@ function App() {
                       ? "crosshair"
                       : "default",
               }}
+              onDoubleClick={() => {
+                if (o?.text && !o.locked && tool === "Select" && time == null)
+                  Inline(o.id);
+              }}
               onPointerDown={down}
               onPointerMove={move}
               onPointerUp={up}
@@ -2658,6 +2820,29 @@ function App() {
                 });
               }}
             >
+              {inline && inline === o?.id && box.length === 4 && (
+                <InlineType
+                  key={inline}
+                  o={o}
+                  box={box}
+                  apply={(t) => patch(textData(t, o.font, o.h))}
+                  close={() => Inline("")}
+                />
+              )}
+              {prefs.rulers && time == null && (
+                <>
+                  <div className="ruler topRule">
+                    {Array.from({ length: 10 }, (_, i) => (
+                      <small key={i}>{Math.round((i * p.width) / 10)}</small>
+                    ))}
+                  </div>
+                  <div className="ruler sideRule">
+                    {Array.from({ length: 6 }, (_, i) => (
+                      <small key={i}>{Math.round((i * p.height) / 6)}</small>
+                    ))}
+                  </div>
+                </>
+              )}
               {grid && time == null && (
                 <div
                   className="grid"
@@ -2736,7 +2921,46 @@ function App() {
             <B icon={Maximize} title="Fit board" onClick={() => fit(items)} />
           </div>
         </div>
-        <aside className="right">
+        <aside
+          className={"right" + (prefs.floatInspector ? " floating" : "")}
+          style={
+            prefs.floatInspector && floatPos
+              ? { left: floatPos[0], top: floatPos[1], right: "auto" }
+              : {}
+          }
+        >
+          {prefs.floatInspector && (
+            <div
+              className="floatGrip"
+              onPointerDown={(e) => {
+                if (e.target.closest("button")) return;
+                const b = e.currentTarget.parentElement.getBoundingClientRect();
+                floatDrag.current = [e.clientX - b.x, e.clientY - b.y];
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId))
+                  FloatPos([
+                    clamp(
+                      e.clientX - floatDrag.current[0],
+                      0,
+                      innerWidth - 260,
+                    ),
+                    clamp(
+                      e.clientY - floatDrag.current[1],
+                      0,
+                      innerHeight - 160,
+                    ),
+                  ]);
+              }}
+            >
+              Inspector{" "}
+              <button onClick={() => savePrefs({ floatInspector: false })}>
+                Dock
+              </button>
+            </div>
+          )}
+
           <div className="row tabs">
             {["Object", "Camera", "Hand"].map((t) => (
               <B key={t} active={tab === t} onClick={() => A(t)}>
@@ -2821,6 +3045,12 @@ function App() {
                           "Charcoal",
                           "Crayon",
                           "Pastel",
+                          "Ballpoint",
+                          "Mechanical",
+                          "Brush pen",
+                          "Dry brush",
+                          "Roller",
+                          "Airbrush",
                           "Crosshatch",
                           "Watercolour",
                           "Chalk",
@@ -2865,17 +3095,26 @@ function App() {
                         />
                         Slow at corners
                       </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!o.dynamics}
+                          onChange={(e) =>
+                            patch({
+                              dynamics: e.target.checked,
+                              corner: true,
+                              natural: true,
+                            })
+                          }
+                        />
+                        Velocity and pressure response
+                      </label>
                       {!o.actor && (
                         <details
                           onToggle={(e) => NodesOpen(e.currentTarget.open)}
                         >
                           <summary>Vector nodes</summary>
-                          {nodes && (
-                            <Nodes
-                              key={o.id + o.svg.length}
-                              {...{ o, patch }}
-                            />
-                          )}
+                          {nodes && <Nodes key={o.id} {...{ o, patch }} />}
                         </details>
                       )}
                       <B onClick={() => patch({ svg: travel(o.svg) })}>
@@ -3640,28 +3879,57 @@ function App() {
                           onDoubleClick={() => V(a.cam)}
                           title={a.name}
                         >
+                          <span
+                            className="trimGrip"
+                            title="Drag to trim · Alt disables snapping"
+                            draggable={true}
+                            onDragStart={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }}
+                            onPointerDown={(e) =>
+                              trim(
+                                e,
+                                a,
+                                items,
+                                scale,
+                                change,
+                                plan,
+                                p.markers || [],
+                              )
+                            }
+                          />
                           <span className="laneNum">V{plan[i].lane + 1}</span>
                           <div className="mini">{thumb(a)}</div>
                           <div>
                             <b>{a.name}</b>
                             <small>{a.duration.toFixed(1)}s</small>
                           </div>
-                          {[...a.keys, ...(a.motion || [])].map((k, n) => (
-                            <Diamond
-                              key={n}
-                              className="diamond"
-                              size={9}
-                              style={{
-                                left:
-                                  ((plan[i].draw -
-                                    plan[i].start +
-                                    k.f * a.duration) /
-                                    (plan[i].end - plan[i].start)) *
-                                    100 +
-                                  "%",
-                              }}
-                            />
-                          ))}
+                          {[...a.keys, ...(a.motion || [])]
+                            .filter(
+                              (k) =>
+                                k.f >= (a.inPoint ?? 0) &&
+                                k.f <= (a.outPoint ?? 1),
+                            )
+                            .map((k, n) => (
+                              <Diamond
+                                key={n}
+                                className="diamond"
+                                size={9}
+                                style={{
+                                  left:
+                                    ((plan[i].draw -
+                                      plan[i].start +
+                                      ((k.f - (a.inPoint ?? 0)) /
+                                        ((a.outPoint ?? 1) -
+                                          (a.inPoint ?? 0))) *
+                                        a.duration) /
+                                      (plan[i].end - plan[i].start)) *
+                                      100 +
+                                    "%",
+                                }}
+                              />
+                            ))}
                         </div>
                       ),
                   )}
@@ -3727,7 +3995,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
-              <small>6.0 Professional</small>
+              <small>7.0 Professional</small>
               <button
                 className="leave"
                 title="Return to editor"

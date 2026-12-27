@@ -85,6 +85,28 @@ export function mix(ctx, project, from, only = null) {
       compressor.release.value = 0.18;
       tail = tail.connect(compressor);
     }
+    for (const [type, frequency, gain] of [
+      ["lowshelf", 180, t.bass],
+      ["peaking", t.midHz || 2300, t.midGain],
+      ["highshelf", 6500, t.treble],
+    ]) {
+      if (!gain) continue;
+      const band = ctx.createBiquadFilter();
+      band.type = type;
+      band.frequency.value = frequency;
+      band.Q.value = type === "peaking" ? t.bandQ || 1 : 0.7;
+      band.gain.value = gain;
+      tail = tail.connect(band);
+    }
+    if (t.limit) {
+      const limit = ctx.createDynamicsCompressor();
+      limit.threshold.value = -3;
+      limit.knee.value = 0;
+      limit.ratio.value = 20;
+      limit.attack.value = 0.001;
+      limit.release.value = 0.09;
+      tail = tail.connect(limit);
+    }
     const pan = ctx.createStereoPanner();
     pan.pan.value = t.pan || 0;
     tail.connect(gain).connect(pan).connect(ctx.destination);
@@ -93,10 +115,11 @@ export function mix(ctx, project, from, only = null) {
     function volume(s) {
       let v = Math.min(
         1,
-        s / Math.max(0.001, t.fade),
-        (t.length - s) / Math.max(0.001, t.fade),
+        s / Math.max(0.001, t.fadeIn ?? t.fade ?? 0),
+        (t.length - s) / Math.max(0.001, t.fadeOut ?? t.fade ?? 0),
       );
-      if (!t.fade) v = 1;
+      if (!(t.fadeIn ?? t.fade) && s === 0) v = 1;
+      if (!(t.fadeOut ?? t.fade) && s === t.length) v = 1;
       let duck = 1;
       if (t.role === "Music" && project.duck)
         for (const voice of voices) {
@@ -111,7 +134,13 @@ export function mix(ctx, project, from, only = null) {
         }
       return v * t.volume * duck;
     }
-    let points = [offset, t.length, t.fade, t.length - t.fade, t.length / 2];
+    let points = [
+      offset,
+      t.length,
+      t.fadeIn ?? t.fade,
+      t.length - (t.fadeOut ?? t.fade),
+      t.length / 2,
+    ];
     for (const voice of voices) {
       let delta = voice.start - t.start;
       points.push(

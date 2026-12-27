@@ -5,6 +5,7 @@ env.allowLocalModels = true;
 env.useFSCache = false;
 env.localModelPath = path.join(__dirname, "weights") + path.sep;
 const tasks = {
+  semantic: ["feature-extraction", "all-MiniLM-L6-v2"],
   portrait: ["background-removal", "modnet"],
   script: ["text2text-generation", "flan-t5-small"],
   writing: ["image-to-text", "trocr-small-handwritten"],
@@ -18,6 +19,48 @@ async function infer({ task, data, language }) {
     session_options: { intraOpNumThreads: 3, interOpNumThreads: 1 },
   });
   try {
+    if (task === "semantic") {
+      if (!Array.isArray(data) || !data.length || data.length > 120)
+        throw Error("Use 1–120 short queries");
+      const fs = require("node:fs");
+      const dir = path.join(__dirname, "..", "dist");
+      const names = JSON.parse(
+        fs.readFileSync(path.join(dir, "semantic.json"), "utf8"),
+      );
+      const bytes = fs.readFileSync(path.join(dir, "semantic.bin"));
+      if (bytes.length !== names.length * 384)
+        throw Error("Invalid library index");
+      const vectors = new Int8Array(
+        bytes.buffer,
+        bytes.byteOffset,
+        bytes.length,
+      );
+      const results = [];
+      for (let start = 0; start < data.length; start += 12) {
+        const queries = data
+          .slice(start, start + 12)
+          .map((s) => String(s).slice(0, 160));
+        const { data: keys } = await pipe(queries, {
+          pooling: "mean",
+          normalize: true,
+        });
+        for (let i = 0; i < queries.length; i++) {
+          const scored = names.map(([id, sketch], n) => {
+            let score = 0;
+            for (let j = 0; j < 384; j++)
+              score += vectors[n * 384 + j] * keys[i * 384 + j];
+            return { id, score: score / 330 + (sketch ? 0.046 : 0) };
+          });
+          results.push(
+            scored
+              .sort((a, b) => b.score - a.score)
+              .slice(0, 64)
+              .map((x) => x.id),
+          );
+        }
+      }
+      return results;
+    }
     if (task === "captions") {
       const opts = {
         chunk_length_s: 25,

@@ -4,41 +4,26 @@ import svgpath from "svgpath";
 import { pose } from "./motion";
 import { buffers } from "./audio";
 
-// Each entry is a self-contained board. Acknowledge a job only after FFmpeg closes.
-async function jobs(operation) {
-  const db = await new Promise((resolve, reject) => {
-    const r = indexedDB.open("inktrail-queue", 1);
-    r.onupgradeneeded = () =>
-      r.result.createObjectStore("jobs", {
-        autoIncrement: true,
-        keyPath: "id",
-      });
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction("jobs", "readwrite");
-      const request = operation(tx.objectStore("jobs"));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
+import { queue, enqueue, prioritize, discard, count } from "./checkpoints";
 export function Queue({ p, pack, batch, disabled }) {
   const [list, set] = useState([]),
     [busy, B] = useState(false);
   const refresh = async () =>
-    set((await jobs((s) => s.getAll())).map(({ id, name }) => ({ id, name })));
+    set(
+      await Promise.all(
+        (await queue()).map(async (job) => ({
+          ...job,
+          frames: await count(job.id),
+        })),
+      ),
+    );
   useEffect(() => {
     refresh();
   }, []);
   async function run() {
     B(true);
     try {
-      const entries = await jobs((s) => s.getAll());
+      const entries = await queue();
       await batch(
         entries.map((j) => ({
           ...j,
@@ -46,7 +31,7 @@ export function Queue({ p, pack, batch, disabled }) {
             j.bytes instanceof Blob ? j.bytes.arrayBuffer() : j.bytes,
         })),
         async (job) => {
-          await jobs((s) => s.delete(job.id));
+          await discard(job.id);
           await refresh();
         },
       );
@@ -58,27 +43,38 @@ export function Queue({ p, pack, batch, disabled }) {
     <details>
       <summary>Render queue · {list.length}</summary>
       <p>
-        Local snapshots · full MP4. Unfinished jobs restart from frame one.
-        Remove snapshots to free space.
+        Local snapshots · full MP4. Interrupted jobs reuse verified PNG frames.
+        Encoding restarts. Cached frames can use substantial disk space. Remove
+        snapshots to free space.
       </p>
       <button
         disabled={disabled || busy}
         onClick={async () => {
-          await jobs((s) =>
-            s.add({ name: p.name, bytes: new Blob([pack(p)]) }),
-          );
+          await enqueue(p.name, pack(p));
           await refresh();
         }}
       >
         Queue current board
       </button>
       {list.map((j) => (
-        <div className="row" key={j.id}>
-          {j.name}
+        <div className="jobRow" key={j.id}>
+          <span>
+            {j.name} · {j.frames} cached frames
+          </span>
+          <button
+            disabled={busy || list[0] === j}
+            onClick={async () => {
+              const { frames, ...job } = j;
+              await prioritize(job);
+              await refresh();
+            }}
+          >
+            Move first
+          </button>
           <button
             disabled={busy}
             onClick={async () => {
-              await jobs((s) => s.delete(j.id));
+              await discard(j.id);
               await refresh();
             }}
           >
@@ -134,6 +130,7 @@ export function Nodes({ o, patch }) {
         "stroke-width": q.width,
         opacity: q.opacity,
         "fill-rule": q.rule,
+        "data-speed": q.speed,
         "data-reverse": q.backwards ? "1" : "0",
       }))
         el.setAttribute(k, v);
@@ -158,6 +155,21 @@ export function Nodes({ o, patch }) {
             D(null);
           }}
         />
+      </label>
+      <label>
+        Stroke speed ×
+        <input
+          type="range"
+          min=".1"
+          max="4"
+          step=".1"
+          value={p.speed}
+          onChange={(e) => {
+            p.speed = +e.target.value;
+            apply();
+          }}
+        />
+        {p.speed.toFixed(1)}
       </label>
       <svg
         className="pad"
@@ -262,6 +274,39 @@ export function Mixer({ t, update }) {
         Trim quiet edges
       </button>
       <label>
+        <input
+          type="checkbox"
+          checked={!!t.limit}
+          onChange={(e) => update({ limit: e.target.checked })}
+        />
+        Peak limiter
+      </label>
+      {Object.entries({
+        bass: ["Bass dB", -12, 12, 1, 0],
+        midHz: ["Mid frequency Hz", 200, 8000, 50, 2300],
+        bandQ: ["Mid Q", 0.2, 5, 0.1, 1],
+        midGain: ["Mid gain dB", -12, 12, 1, 0],
+        treble: ["Treble dB", -12, 12, 1, 0],
+        fadeIn: ["Fade in", 0, t.length / 2, 0.01, t.fade],
+        fadeOut: ["Fade out", 0, t.length / 2, 0.01, t.fade],
+      }).map(([k, [name, min, max, step, fallback]]) => (
+        <label key={k}>
+          {name} · {t[k] ?? fallback}
+          <input
+            type="range"
+            aria-label={name}
+            min={min}
+            max={max}
+            step={step}
+            value={t[k] ?? fallback}
+            onChange={(e) => update({ [k]: +e.target.value })}
+          />
+        </label>
+      ))}
+      <button onClick={() => update({ fadeIn: undefined, fadeOut: undefined })}>
+        Link fades
+      </button>
+      <label>
         Compression ratio
         <input
           type="range"
@@ -350,6 +395,7 @@ export function Desk({
         ...o,
         id: uid(),
         splitGroup: o.splitGroup || o.id,
+        timeOffset: (o.timeOffset || 0) + cut,
         inPoint: m,
         transition: 0,
         duration: o.duration - cut,
@@ -482,22 +528,63 @@ export function Desk({
                 ))}
             </select>
           </label>
+          {!s.lane && (
+            <details>
+              <summary>Shot controls</summary>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!o.trackCamera}
+                  onChange={(e) => patch({ trackCamera: e.target.checked })}
+                />
+                Follow motion path
+              </label>
+              <label>
+                Camera shake
+                <input
+                  type="range"
+                  min="0"
+                  max="16"
+                  value={o.shake || 0}
+                  onChange={(e) => patch({ shake: +e.target.value })}
+                />
+              </label>
+              {o.keys.map((k, i) => (
+                <label key={i}>
+                  Camera key {i + 1}
+                  <input
+                    type="range"
+                    value={Math.round(k.f * 100)}
+                    min={i ? Math.round(o.keys[i - 1].f * 100) + 1 : 1}
+                    max={
+                      i === o.keys.length - 1
+                        ? 100
+                        : Math.round(o.keys[i + 1].f * 100) - 1
+                    }
+                    onChange={(e) =>
+                      patch({
+                        keys: o.keys.map((v, j) =>
+                          i === j ? { ...v, f: +e.target.value / 100 } : v,
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </details>
+          )}
           <button disabled={!inside} onClick={() => ripple(cut)}>
             Ripple trim to cursor
           </button>
           <button
             disabled={
-              !inside ||
-              o.video ||
-              o.actor ||
-              o.keys.length > 0 ||
-              o.motion?.length ||
-              o.fadeOut ||
-              o.cycles > 1
+              !inside || o.video || o.locked || o.fadeOut || o.cycles > 1
             }
             onClick={split}
           >
-            Split simple clip
+            {o.actor || o.keys.length || o.motion?.length
+              ? "Split animated clip"
+              : "Split simple clip"}
           </button>
           <button
             disabled={

@@ -342,6 +342,196 @@ const scenes = [
       b(437, 138, 54, 87, blue) +
       p("M449 153L470 153M449 165H470M449 177H462"),
   ],
+  [
+    "Colour proof station",
+    "printing press colour cmyk swatches",
+    b(78, 34, 312, 170, navy) +
+      b(90, 44, 288, 148, white) +
+      [blue, red, gold, navy]
+        .map(
+          (c, i) =>
+            b(102 + i * 68, 65, 54, 74, c) +
+            p("M" + (105 + i * 68) + " 152h46m-46 11h32"),
+        )
+        .join("") +
+      p("M209 205V229H177H302H257V205", navy) +
+      at(fig(40, "Pointing", 0, 0), 486, 114, 1, 0, true) +
+      at(counter, 35, 230, 1.05),
+  ],
+  [
+    "Registration marks",
+    "offset printing proof inspection loupe",
+    at(
+      p("M0 0H248V239H0Z", ivory) +
+        p(
+          "M-15 19H11M19-15V11M227-15V10M239 19H264M-14 221H8M19 229V254M229 229V255M240 221H265",
+        ) +
+        b(22, 23, 202, 87, blue) +
+        p("M25 108L90 46L131 86L171 61L224 108Z", leaf) +
+        d(191, 42, 12, gold) +
+        [0, 1, 2, 3, 4, 5]
+          .map((i) => p("M23 " + (130 + i * 14) + "h189"))
+          .join(""),
+      89,
+      48,
+      1,
+      -5,
+    ) +
+      p("M402 182L510 277Q539 308 558 274L434 153Z", navy) +
+      d(372, 124, 84, white) +
+      d(372, 124, 71, blue) +
+      d(372, 124, 38, white) +
+      p("M372 62V187M313 124H433", "none", 5) +
+      p("M331 85Q350 61 380 67", "none", 6),
+  ],
+  [
+    "Paper recycling",
+    "recycle waste paper sorted bins",
+    fig(45, "Carrying", 174, 126) +
+      [leaf, blue, gold]
+        .map((c, i) =>
+          at(
+            p("M0 0H100L88 111H12Z", c) +
+              b(-4, -10, 108, 17, navy) +
+              p("M25-12L37-44L76-26L70-11", ivory) +
+              p(
+                "M33 50L52 18L71 50M73 40L71 53L58 50M70 67H31L40 80M31 67L40 57",
+                "none",
+                4,
+              ),
+            224 + i * 119,
+            176,
+          ),
+        )
+        .join("") +
+      p("M38 300H567"),
+  ],
+  [
+    "Kitchen garden compost",
+    "compost food waste soil agriculture",
+    hills +
+      at(reeds, 63, 311) +
+      fig(6, "Gardening", 425, 118) +
+      p("M102 182Q200 55 324 182Z", "#ba8d64") +
+      [0, 1, 2, 3]
+        .map((i) => b(87, 181 + 31 * i, 255, 29, i % 2 ? gold : ivory))
+        .join("") +
+      p(
+        "M186 136Q115 69 175 89L202 114Q202 46 264 68Q259 108 210 124L214 154Z",
+        leaf,
+      ) +
+      p("M104 171V321M321 171V321", "none", 9),
+  ],
+  [
+    "Library bookmobile",
+    "van bus rural mobile library books",
+    hills +
+      b(44, 84, 330, 182, ivory) +
+      p("M374 120H448L498 190V266H374Z", red) +
+      p("M393 137H438L473 187H393Z", blue) +
+      b(66, 107, 279, 115, navy) +
+      [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        .map((i) =>
+          b(
+            73 + i * 29,
+            128 + (i % 3) * 8,
+            26,
+            89 - (i % 3) * 8,
+            [blue, gold, red, leaf][i % 4],
+          ),
+        )
+        .join("") +
+      [137, 414]
+        .map((x) => d(x, 265, 39, navy) + d(x, 265, 18, white))
+        .join("") +
+      fig(2, "Reading", 524, 156, 0.8),
+  ],
+  [
+    "Dawn fishing nets",
+    "lake canoe fisherman fishing manipur",
+    hills +
+      water +
+      fig(44, "Standing", 165, 93, 0.74) +
+      p("M67 217Q178 245 321 205L277 253H109Z", red) +
+      p("M184 125Q339 45 448 125L516 278Q394 319 268 266Z", "none") +
+      [0, 1, 2, 3, 4]
+        .map((i) =>
+          p(
+            "M" +
+              (210 + 56 * i) +
+              " " +
+              (107 - Math.sin(i * 0.785) * 20) +
+              "l70 163",
+          ),
+        )
+        .join("") +
+      p("M220 191Q349 221 476 179M242 228Q370 262 497 225") +
+      at(reeds, 53, 308),
+  ],
+  [
+    "Bamboo basket craft",
+    "artisan weaving handmade basket",
+    fig(41, "Working", 293, 70) +
+      at(counter, 66, 229, 1.16) +
+      [0, 1, 2]
+        .map((i) =>
+          at(
+            p("M0 0Q62-119 124 0", "none", 6) +
+              p("M0 0H124L104 77H20Z", gold) +
+              p(
+                "M10 23H114M15 45H109M22 64H102M31 1L39 77M59 0V77M88 0L82 77",
+              ) +
+              b(-3, -5, 130, 11, red),
+            97 + 147 * i,
+            155,
+            0.92,
+          ),
+        )
+        .join(""),
+  ],
+  [
+    "Pena recital",
+    "manipur music instrument performance culture",
+    fig(43, "Sitting", 182, 108, 1.1) +
+      at(
+        p("M0 0L-7-175H7L5 0Z", gold) +
+          p("M-16-158H23M-13-143H20M0-175V14") +
+          d(0, 11, 35, "#b37447") +
+          d(0, 11, 25, ivory) +
+          p("M-66-57Q12-119 88-57L-66-35", "none", 4),
+        238,
+        225,
+        0.97,
+        15,
+      ) +
+      fig(3, "Listening", 447, 146, 0.83) +
+      p("M48 301H547M64 313H500"),
+  ],
+  [
+    "Satellite uplink",
+    "internet wireless network village connectivity",
+    hills +
+      at(hut, 315, 139, 1.25) +
+      p("M136 180L82 302H234L181 180Z", navy) +
+      p("M52 146Q136 273 248 64Z", ivory) +
+      p("M150 113L100 57L180 155") +
+      d(99, 56, 11, gold) +
+      p("M119 44Q154 39 162 70M130 25Q175 22 184 61", "none", 5) +
+      at(reeds, 513, 305),
+  ],
+  [
+    "Rainwater collection",
+    "rain barrel tank roof water harvesting",
+    hills +
+      at(hut, 38, 91, 1.54) +
+      p("M210 150H319V199H397", "none", 10) +
+      b(340, 177, 173, 135, blue, 19) +
+      b(332, 172, 189, 20, navy) +
+      p("M342 216H512M342 265H512M513 279H548V298M521 271H545", "none", 4) +
+      [0, 1, 2, 3, 4, 5, 6]
+        .map((i) => p("M" + (77 + 38 * i) + " 38l-16 41m22-17l-13 29"))
+        .join(""),
+  ],
 ];
 module.exports = (add) => {
   scenes.forEach(([name, tags, body], i) =>

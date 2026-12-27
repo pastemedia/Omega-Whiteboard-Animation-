@@ -1,3 +1,4 @@
+import { Display } from "./workspace";
 import React, { useState } from "react";
 import { create, home, label, parse, ink } from "./engine";
 import { channels, wav } from "./audio";
@@ -87,6 +88,29 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
         value={name}
         onChange={(e) => N(e.target.value)}
       />
+      <details>
+        <summary>Meetei Mayek practice</summary>
+        <p>
+          Select a letter or digit. Draw it in your preferred order, then record
+          the sample.
+        </p>
+        <div className="practice">
+          {Array.from({ length: 50 }, (_, i) =>
+            String.fromCodePoint(i < 40 ? 0xabc0 + i : 0xabf0 + i - 40),
+          ).map((ch) => (
+            <button
+              key={ch}
+              className={bank[style]?.[ch] ? "active" : ""}
+              onClick={() => {
+                N(ch);
+                set([]);
+              }}
+            >
+              {ch}
+            </button>
+          ))}
+        </div>
+      </details>
       <svg
         className="pad"
         viewBox="0 0 256 128"
@@ -96,6 +120,18 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
         }}
         onPointerMove={(e) => draw(e)}
       >
+        {name && (
+          <text
+            x="125"
+            y="96"
+            fontSize="80"
+            textAnchor="middle"
+            fontFamily="Noto Sans Meetei Mayek"
+            fill="#ececf0"
+          >
+            {name}
+          </text>
+        )}
         <path d="M0 96H256" stroke="#ccc" />
         {lines.map((l, i) => (
           <path
@@ -407,6 +443,7 @@ export async function direct(
   return { name: lines[0].slice(0, 45), width, height, items };
 }
 export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
+  const [semantic, Semantic] = useState(false);
   const [palette, P] = useState("Lagoon"),
     [fit, F] = useState(true);
   const count = storyLines(draft).length;
@@ -414,9 +451,19 @@ export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
     <details className="director">
       <summary>Script to storyboard</summary>
       <p>
-        {count} shots · Local keyword matching, alternating camera positions and
-        editable titles. Append to this project.
+        {count} shots ·{" "}
+        {semantic ? "Offline semantic matching" : "Local keyword matching"},
+        alternating camera positions and editable titles. Append to this
+        project.
       </p>
+      <label>
+        <input
+          type="checkbox"
+          checked={semantic}
+          onChange={(e) => Semantic(e.target.checked)}
+        />
+        Match scenes by meaning · English
+      </label>
       <select
         value={palette}
         aria-label="Brand palette"
@@ -454,6 +501,16 @@ export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
             const origin = p.items.length
               ? Math.max(...p.items.map((o) => o.cam.x)) + 2300
               : view.x;
+            const used = new Set();
+            const picks = semantic
+              ? (await api.offline("semantic", storyLines(draft))).map(
+                  (ids) => {
+                    const id = ids.find((id) => !used.has(id));
+                    used.add(id);
+                    return id;
+                  },
+                )
+              : [];
             const next = await direct(
               draft,
               catalog,
@@ -465,6 +522,7 @@ export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
                   ? "Square"
                   : "Wide",
               origin,
+              picks,
             );
             change({ items: [...p.items, ...next.items] });
           })
@@ -476,6 +534,19 @@ export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
   );
 }
 const lessons = [
+  [
+    "Program monitor",
+    "In Workspace tools, open Program monitor for a separate preview. Double-click a selected text clip on the canvas to edit. Press Enter to finish or Escape to cancel.",
+  ],
+  [
+    "Trim and recover",
+    "Drag the edge of a timeline clip to adjust its duration. Hold Alt to bypass snapping. Export → Render queue keeps snapshots and verified frames until success or removal.",
+  ],
+  [
+    "Search by meaning",
+    "In Library, type an English phrase and choose Find related artwork. Studio can also use this local model to choose a drawing for each shot.",
+  ],
+
   [
     "Start a project",
     "Use Project home to open a storyboard. Choose a length and a frame shape first. Press Ctrl+S to save a copy.",
@@ -552,6 +623,7 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
         </div>
         {!q && (
           <>
+            <Display {...{ prefs, savePrefs }} />
             <h2>Layout and shortcuts</h2>
             <div className="row">
               <label>

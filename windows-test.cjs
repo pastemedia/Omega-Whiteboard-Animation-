@@ -16,8 +16,8 @@ async function run() {
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
     assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "6.0.0");
-    assert.equal(await page.locator(".storyGrid button").count(), 220);
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "7.0.0");
+    assert.equal(await page.locator(".storyGrid button").count(), 240);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);
     await page
@@ -52,6 +52,21 @@ async function run() {
         "Offline models installed",
       );
     }
+    const matches = await page.evaluate(() =>
+      window.ink.offline("semantic", [
+        "teacher explains a lesson to children",
+        "doctor in a clinic",
+      ]),
+    );
+    assert.ok(
+      matches.length === 2 &&
+        matches[0].length > 0 &&
+        matches[0][0] !== matches[1][0],
+    );
+    console.log(
+      "Offline semantic model passed",
+      matches.map((a) => a[0]),
+    );
     const generated = await page.evaluate(() =>
       window.ink.offline("script", "How trees grow"),
     );

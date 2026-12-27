@@ -1560,3 +1560,139 @@ main[data-layout="Audio"] .timeline {
 main[data-layout="Whiteboard"] aside.right {
   width: min(320px, 30vw);
 }
+.tiles[data-large="true"] {
+  grid-template-columns: repeat(auto-fill, minmax(109px, 1fr));
+}
+.hoverInk {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.jobRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.jobRow span {
+  flex-basis: 100%;
+}
+.inlineType {
+  position: absolute;
+  z-index: 4;
+  max-width: 100%;
+  color: #122744;
+  background: #fff;
+  outline: 3px solid #19958c;
+  resize: both;
+  user-select: text;
+}
+.ruler {
+  position: absolute;
+  pointer-events: none;
+  display: flex;
+  color: #97a7bf;
+  font-size: 11px;
+  z-index: 2;
+}
+.topRule {
+  left: 0;
+  top: -17px;
+  width: 100%;
+  border-bottom: 1px solid #63768c;
+}
+.sideRule {
+  top: 0;
+  left: -20px;
+  height: 100%;
+  flex-direction: column;
+  border-right: 1px solid #63768c;
+}
+.sideRule small {
+  writing-mode: vertical-rl;
+  border-top: 1px solid #667482;
+}
+.topRule small {
+  border-left: 1px solid #667482;
+  padding-left: 3px;
+}
+.ruler small {
+  flex: 1;
+}
+.trimGrip {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  cursor: ew-resize;
+  width: 9px;
+  background: #ffffff25;
+  z-index: 4;
+  touch-action: none;
+}
+.trimGrip:hover,
+.trimGrip[data-value] {
+  background: #58d8ba;
+}
+.trimGrip[data-value]:before {
+  content: attr(data-value);
+  position: absolute;
+  right: 8px;
+  top: 20%;
+  background: #123647;
+  color: #fff;
+  padding: 3px;
+}
+.right.floating {
+  position: fixed;
+  top: 80px;
+  right: 30px;
+  z-index: 6;
+  max-height: 74vh;
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 48px #0006;
+  resize: both;
+  overflow: auto;
+  border-radius: 11px;
+}
+.floatGrip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: move;
+  width: 100%;
+  touch-action: none;
+}
+main[data-size="Large"] aside {
+  font-size: 15px;
+}
+main[data-size="Compact"] aside {
+  font-size: 12px;
+  gap: 5px;
+}
+main[data-size="Large"] aside :is(button, input, textarea, select) {
+  font-size: 14px;
+}
+main[data-size="Compact"] aside :is(button, input, textarea, select) {
+  font-size: 11px;
+  padding: 5px;
+}
+.room details .row {
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+:focus-visible {
+  outline: 2px solid #2abbac;
+  outline-offset: 2px;
+}
+.practice {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+.practice button {
+  font-family: "Noto Sans Meetei Mayek";
+  font-size: 18px;
+  justify-content: center;
+}

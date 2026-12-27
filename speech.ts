@@ -76,25 +76,27 @@ export async function recognize(track, status, group = 8) {
 }
 const stamp = (t) =>
   new Date(Math.round(t * 1000)).toISOString().slice(11, 23).replace(".", ",");
-export function saveSRT(p) {
+export function saveSRT(p, vtt = false) {
+  const stampAt = (t) => (vtt ? stamp(t).replace(",", ".") : stamp(t));
   return window.ink.writeAsset(
     p.name,
-    "srt",
+    vtt ? "vtt" : "srt",
     strToU8(
-      p.captions
-        .map(
-          (s, i) =>
-            i +
-            1 +
-            "\n" +
-            stamp(s.start) +
-            " --> " +
-            stamp(s.end) +
-            "\n" +
-            s.text +
-            "\n",
-        )
-        .join("\n"),
+      (vtt ? "WEBVTT\n\n" : "") +
+        p.captions
+          .map(
+            (s, i) =>
+              i +
+              1 +
+              "\n" +
+              stampAt(s.start) +
+              " --> " +
+              stampAt(s.end) +
+              "\n" +
+              s.text +
+              "\n",
+          )
+          .join("\n"),
     ),
   );
 }
@@ -108,11 +110,17 @@ export function parseSRT(text) {
     .replace(/\r/g, "")
     .trim()
     .split(/\n\s*\n/)
+    .filter(
+      (b) =>
+        !/^WEBVTT(?:\s|$)|^NOTE(?:\s|$)|^STYLE(?:\s|$)|^REGION(?:\s|$)/.test(b),
+    )
     .map((block) => {
       let lines = block.split("\n"),
         i = lines.findIndex((l) => l.includes("-->"));
       if (i < 0) throw Error("Invalid SRT");
-      let [start, end] = lines[i].split(/\s*-->\s*/).map(seconds);
+      let [start, end] = lines[i]
+        .split(/\s*-->\s*/)
+        .map((t) => seconds(t.trim().split(/\s+/)[0]));
       if (!(start >= 0 && end > start && end < 86400))
         throw Error("Invalid subtitle time");
       return { start, end, text: lines.slice(i + 1).join(" ") };

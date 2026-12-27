@@ -194,6 +194,7 @@ export function parse(svg) {
             node,
             len,
             line: new Path2D(path),
+            speed: clamp(Number(el.getAttribute("data-speed")) || 1, 0.1, 10),
             backwards: el.getAttribute("data-reverse") === "1",
             stroke: p.stroke === "currentColor" ? ink : p.stroke,
             fill: p.fill === "currentColor" ? ink : p.fill,
@@ -365,7 +366,7 @@ function paint(c, o, geom, f) {
     return d;
   };
   let total = ordered.reduce(
-      (s, p, i) => s + p.len + (f < 1 ? gap(p, ordered[i + 1]) : 0),
+      (s, p, i) => s + p.len / p.speed + (f < 1 ? gap(p, ordered[i + 1]) : 0),
       0,
     ),
     left = total * (fillPass ? Math.min(1, f / 0.78) : f),
@@ -373,7 +374,7 @@ function paint(c, o, geom, f) {
   for (let i = 0; i < ordered.length; i++) {
     const p = ordered[i];
     if (left <= 0) break;
-    const u = Math.min(1, left / p.len),
+    const u = Math.min(1, (left * p.speed) / p.len),
       progress = o.natural ? u * u * (3 - 2 * u) : u,
       l =
         p.len *
@@ -383,13 +384,17 @@ function paint(c, o, geom, f) {
       done = l >= p.len - 0.00001;
     const rev = !!o.backwards !== !!p.backwards;
     const point = p.node.getPointAtLength(rev ? p.len - l : l);
+    const reach = Math.min(p.len * 0.08, Math.max(1, w * 0.012));
     const tangent = p.node.getPointAtLength(
-      rev ? Math.min(p.len, p.len - l + 1) : Math.max(0, l - 1),
+      rev ? Math.min(p.len, p.len - l + reach) : Math.max(0, l - reach),
+    );
+    const ahead = p.node.getPointAtLength(
+      rev ? Math.max(0, p.len - l - reach) : Math.min(p.len, l + reach),
     );
     tip = [
       point.x / w,
       point.y / h,
-      Math.atan2(point.y - tangent.y, point.x - tangent.x),
+      Math.atan2(ahead.y - tangent.y, ahead.x - tangent.x),
       0,
     ];
     ctx.globalAlpha = p.opacity;
@@ -435,8 +440,34 @@ function paint(c, o, geom, f) {
         ctx.lineWidth *= 3.8;
         ctx.lineCap = "square";
       }
+      if (o.medium === "Airbrush") {
+        ctx.lineWidth *= 2.2;
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = ctx.strokeStyle;
+        ctx.globalAlpha *= 0.42;
+      }
+      if (o.medium === "Roller") {
+        ctx.lineWidth *= 5;
+        ctx.lineCap = "square";
+        ctx.lineJoin = "bevel";
+      }
+      if (o.medium === "Ballpoint") {
+        ctx.lineWidth *= 0.55;
+        ctx.globalAlpha *= 0.9;
+      }
+      if (o.medium === "Mechanical") {
+        ctx.lineWidth *= 0.32;
+        ctx.globalAlpha *= 0.68;
+        ctx.lineCap = "butt";
+      }
+      if (o.medium === "Brush pen") ctx.lineWidth *= 1.5;
       if (o.medium === "Fineliner") ctx.lineWidth *= 0.45;
-      const grain = { Charcoal: 0.42, Crayon: 0.23, Pastel: 0.31 }[o.medium];
+      const grain = {
+        "Dry brush": 0.18,
+        Charcoal: 0.42,
+        Crayon: 0.23,
+        Pastel: 0.31,
+      }[o.medium];
       if (grain) {
         ctx.lineWidth *= 1.8;
         ctx.globalAlpha *= 0.7;
@@ -445,7 +476,9 @@ function paint(c, o, geom, f) {
       if (o.medium === "Pencil") ctx.globalAlpha *= 0.77;
       if (o.medium === "Chalk") ctx.globalAlpha *= 0.86;
       if (
-        (grain ||
+        (o.dynamics ||
+          o.medium === "Brush pen" ||
+          grain ||
           o.penData?.length ||
           o.medium === "Calligraphy" ||
           o.pressure ||
@@ -465,18 +498,51 @@ function paint(c, o, geom, f) {
         const pressure =
           (o.pressure || 0) / 100 + (o.medium === "Ink" ? 0.34 : 0);
         const sample = (t) => {
-          const pt = p.node.getPointAtLength((rev ? 1 - t : t) * p.len);
+          // Cache regular samples only. The moving tip uses the exact current distance.
+          const u = rev ? 1 - t : t,
+            idx = Math.round(u * count);
+          p.samples ??= [];
+          const pt =
+            Math.abs(idx - u * count) < 1e-7
+              ? (p.samples[idx] ??= p.node.getPointAtLength(
+                  (p.len * idx) / count,
+                ))
+              : p.node.getPointAtLength(u * p.len);
           return [
             pt.x + noise * width * 0.54 * Math.sin(t * count * 46),
             pt.y + noise * width * 0.54 * Math.cos(t * count * 73),
           ];
         };
-        let a = sample(0);
+        let a = sample(0),
+          lastAngle = null;
+        const alpha = ctx.globalAlpha;
         for (let j = 1; j <= Math.ceil((count * l) / p.len); j++) {
           const t = Math.min(j / count, l / p.len),
             b = sample(t);
+          const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+          const turn = lastAngle == null ? 0 : 1 - Math.cos(angle - lastAngle);
+          lastAngle = angle;
+          const force = o.penData?.length
+            ? o.penData[Math.round(t * (o.penData.length - 1))]
+            : 0.5;
+          const velocity =
+            (p.speed *
+              (o.natural ? Math.max(0.28, 1.5 * Math.sin(t * Math.PI)) : 1)) /
+            (1 + turn);
+          const response = o.dynamics
+            ? clamp((0.65 + force) / Math.sqrt(velocity), 0.38, 1.9)
+            : 1;
+          ctx.globalAlpha =
+            alpha *
+            (o.dynamics
+              ? clamp(0.38 + force * 0.65 + 0.12 * turn, 0.15, 1)
+              : 1);
           ctx.lineWidth =
             width *
+            response *
+            (o.medium === "Brush pen"
+              ? 0.17 + 1.3 * Math.sin(Math.PI * t)
+              : 1) *
             (o.medium === "Calligraphy"
               ? 0.25 +
                 1.65 *
@@ -495,7 +561,19 @@ function paint(c, o, geom, f) {
           ctx.beginPath();
           ctx.moveTo(...a);
           ctx.lineTo(...b);
-          ctx.stroke();
+          if (o.medium === "Dry brush") {
+            const base = ctx.lineWidth;
+            ctx.lineWidth = base * 0.13;
+            for (let r = -3; r <= 3; r++) {
+              if ((j + r) % 6 === 0) continue;
+              const dx = (Math.sin(angle) * base * r) / 6,
+                dy = (-Math.cos(angle) * base * r) / 6;
+              ctx.beginPath();
+              ctx.moveTo(a[0] + dx, a[1] + dy);
+              ctx.lineTo(b[0] + dx, b[1] + dy);
+              ctx.stroke();
+            }
+          } else ctx.stroke();
           if (grain) {
             ctx.fillStyle = ctx.strokeStyle;
             for (let k = 0; k < 6; k++) {
@@ -527,7 +605,7 @@ function paint(c, o, geom, f) {
         }
       }
     }
-    left -= p.len;
+    left -= p.len / p.speed;
     if (left > 0 && f < 1) {
       const next = ordered[i + 1],
         jump = gap(p, next);
@@ -541,7 +619,7 @@ function paint(c, o, geom, f) {
         tip = [
           (point.x + (dest.x - point.x) * q) / w,
           (point.y + (dest.y - point.y) * q) / h - 0.035 * lift,
-          0,
+          Math.atan2(dest.y - point.y, dest.x - point.x),
           lift,
         ];
       }
@@ -662,12 +740,12 @@ export class Stage {
         }
         sphere.center.set(o.x, -o.y, 0);
         sphere.radius =
-          Math.hypot(o.w, o.h) * (o.effect === "Move" ? 1.6 : 0.7);
+          Math.hypot(o.w, o.h) * (o.effect === "Move" ? 1.6 : 1.15);
         if (!frustum.intersectsSphere(sphere)) return;
         if (o.invisible) return;
         if (o.actor && time != null) {
           const a = o.actor,
-            sec = Math.max(0, time - s.draw);
+            sec = (o.timeOffset || 0) + Math.max(0, time - s.draw);
           let mouth = 0,
             viseme;
           if (a.sync)
@@ -705,22 +783,46 @@ export class Stage {
             }
           const phase = Math.sin(sec * 7 * (a.tempo || 1)),
             step = Math.round(phase * 5) / 5;
+          const acting = a.acting?.findLast((k) => k.at <= f);
+          const target = byID.get(a.target);
+          if (a.breathe) {
+            const rise = Math.sin(sec * 3.3) * 0.006 * a.breathe * o.h;
+            o = { ...o, h: o.h + rise, y: o.y - rise / 2 };
+          }
           const cfg = {
             ...a,
             blink:
               a.alive &&
               ((sec + 0.8) % 3.73 < 0.14 || (sec + 1.55) % 5.91 < 0.09),
             gaze:
-              (a.gaze || 0) + (a.alive ? Math.round(Math.sin(sec * 1.63)) : 0),
+              target != null
+                ? clamp(
+                    Math.round(
+                      ((animated(
+                        project.items[target],
+                        phase(project.items[target], target),
+                      ).x -
+                        o.x) *
+                        6) /
+                        o.w,
+                    ),
+                    -3,
+                    3,
+                  )
+                : (a.gaze || 0) +
+                  (a.alive ? Math.round(Math.sin(sec * 1.63)) : 0),
             bones: a.sway
               ? {
                   ...rig.pose(a, f),
                   Head: (rig.pose(a, f).Head || 0) + Math.sin(sec * 3) * a.sway,
                 }
               : rig.pose(a, f),
-            viseme,
-            mood:
-              f >= (a.emotionAt ?? 0.6) && a.endMood >= 0 ? a.endMood : a.mood,
+            viseme: acting?.viseme || viseme,
+            mood: acting
+              ? acting.mood
+              : f >= (a.emotionAt ?? 0.6) && a.endMood >= 0
+                ? a.endMood
+                : a.mood,
           };
           o = {
             ...o,
@@ -805,6 +907,7 @@ export class Stage {
           o.chalkboard,
           o.outlineFirst,
           o.lift,
+          o.dynamics,
           o.corner,
           o.mask,
           JSON.stringify(o.penData),
@@ -884,7 +987,9 @@ export class Stage {
           if (!(o.outlineFirst && draw > 0.78))
             tips.push([
               ...this.project(pt.x, -pt.y),
-              e.tip[2] || 0,
+              (e.tip[2] || 0) * (o.flipY ? -1 : 1) * (o.flip ? -1 : 1) +
+                (o.flip ? Math.PI : 0) +
+                (o.angle - cam.roll) * rad,
               e.tip[3] || 0,
               o.effect === "Erase",
             ]);
@@ -927,7 +1032,11 @@ export class Stage {
             (1 - point[3]) *
               (0.68 * Math.cos(point[2]) + 0.32 * Math.sin((time || 0) * 9)) -
             point[3],
-          wrist: 0.115 * Math.sin(point[2]) + 0.04 * Math.cos((time || 0) * 4),
+          wrist:
+            (project.flex ?? 1) *
+            (0.16 * Math.sin(point[2]) +
+              0.04 * Math.cos((time || 0) * 4) +
+              point[3] * 0.11),
           liftAmount: point[3],
           erasing: point[4],
         },

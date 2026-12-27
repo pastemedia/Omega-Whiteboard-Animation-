@@ -1,0 +1,243 @@
+import React, { useState, useRef, useEffect } from "react";
+import { parse, clamp } from "./engine";
+export function monitor(stage) {
+  const channel = new BroadcastChannel("inktrail-monitor");
+  let last = 0,
+    pending = false,
+    active = true;
+  channel.onmessage = (e) => {
+    if (e.data === "watch") last = Date.now();
+  };
+  const timer = setInterval(async () => {
+    const c = stage.canvas;
+    if (!last || pending || Date.now() - last > 2100 || !c.width || !c.height)
+      return;
+    pending = true;
+    try {
+      const bitmap = await createImageBitmap(c, {
+        resizeWidth: Math.min(c.width, 1280),
+      });
+      if (active) channel.postMessage(bitmap);
+      bitmap.close();
+    } finally {
+      pending = false;
+    }
+  }, 50);
+  return () => {
+    active = false;
+    clearInterval(timer);
+    channel.close();
+  };
+}
+export function HoverArt({ svg }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const { w, h, paths } = parse(svg),
+      c = ref.current,
+      x = c.getContext("2d");
+    const scale = Math.min(c.width / w, c.height / h);
+    x.translate((c.width - w * scale) / 2, (c.height - h * scale) / 2);
+    x.scale(scale, scale);
+    x.lineCap = x.lineJoin = "round";
+    let start = performance.now(),
+      id;
+    const total = paths.reduce((sum, a) => sum + a.len, 0);
+    function frame(now) {
+      let left = clamp((now - start) / 1950, 0, 1) * total;
+      x.clearRect(-w, -h, w * 3, h * 3);
+      for (const a of paths) {
+        if (left <= 0) break;
+        x.globalAlpha = a.opacity;
+        if (left >= a.len && a.fill !== "none") {
+          x.fillStyle = a.fill;
+          x.fill(a.line, a.rule);
+        }
+        if (a.stroke !== "none" || left < a.len) {
+          x.strokeStyle = a.stroke === "none" ? a.fill : a.stroke;
+          x.lineWidth = a.stroke === "none" ? w / 100 : a.width;
+          x.setLineDash(left >= a.len ? [] : [left, a.len + 1]);
+          x.stroke(a.line);
+        }
+        left -= a.len;
+      }
+      if (now - start < 1950) id = requestAnimationFrame(frame);
+    }
+    id = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(id);
+  }, [svg]);
+  return <canvas className="hoverInk" width="320" height="320" ref={ref} />;
+}
+export function InlineType({ o, box, apply, close }) {
+  const [value, V] = useState(o.text),
+    done = useRef(false);
+  function end(commit) {
+    if (done.current) return;
+    done.current = true;
+    if (commit && value.trim() && value !== o.text) apply(value);
+    close();
+  }
+  const x = Math.min(...box.map((p) => p[0])),
+    y = Math.min(...box.map((p) => p[1]));
+  return (
+    <textarea
+      className="inlineType"
+      aria-label="Edit on board"
+      autoFocus
+      value={value}
+      style={{
+        top: Math.max(0, y),
+        left: Math.max(0, x),
+        width: Math.max(150, Math.max(...box.map((p) => p[0])) - x),
+        fontSize: clamp(Math.abs(box[3][1] - box[0][1]) * 0.55, 16, 48),
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") end(false);
+        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          end(true);
+        }
+      }}
+      onBlur={() => end(true)}
+      onChange={(e) => V(e.target.value)}
+    />
+  );
+}
+export function trim(e, item, items, scale, change, plan, markers) {
+  e.stopPropagation();
+  e.preventDefault();
+  if (item.locked) return;
+  const start = e.clientX,
+    handle = e.currentTarget,
+    clip = handle.parentElement,
+    base = clip.getBoundingClientRect().width;
+  let duration = item.duration;
+  const at = plan[items.indexOf(item)].draw;
+  const points = [
+    ...markers.map((m) => m.at),
+    ...plan.flatMap((s) => [s.start, s.end]),
+  ];
+  const move = (event) => {
+    duration = Math.max(0.1, item.duration + (event.clientX - start) / scale);
+    if (!event.altKey)
+      for (const target of points)
+        if (
+          target - at >= 0.1 &&
+          Math.abs(target - at - duration) * scale < 6
+        ) {
+          duration = target - at;
+          break;
+        }
+    duration = Math.round(duration * 100) / 100;
+    clip.style.width =
+      Math.max(12, base + (duration - item.duration) * scale) + "px";
+    handle.dataset.value = duration + "s";
+  };
+  const finish = (event) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", finish);
+    window.removeEventListener("pointercancel", finish);
+    clip.style.width = old;
+    delete handle.dataset.value;
+    if (event.type === "pointerup" && duration !== item.duration)
+      change({
+        items: items.map((v) => (v === item ? { ...item, duration } : v)),
+      });
+  };
+  const old = clip.style.width;
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", finish);
+  window.addEventListener("pointercancel", finish);
+}
+export function Display({ prefs, savePrefs }) {
+  return (
+    <details>
+      <summary>Workspace tools</summary>
+      <div className="row">
+        <button onClick={() => window.ink.monitor()}>Program monitor</button>
+        <label>
+          Playback resolution
+          <select
+            value={prefs.resolution || "Auto"}
+            onChange={(e) => savePrefs({ resolution: e.target.value })}
+          >
+            {["Auto", "Full", "Half", "Quarter"].map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Panel size
+          <select
+            value={prefs.uiSize || "Standard"}
+            onChange={(e) => savePrefs({ uiSize: e.target.value })}
+          >
+            {["Compact", "Standard", "Large"].map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="row">
+        {["rulers", "hoverPreview", "largeTiles", "floatInspector"].map(
+          (key, i) => (
+            <label key={key}>
+              <input
+                type="checkbox"
+                checked={!!prefs[key]}
+                onChange={(e) => savePrefs({ [key]: e.target.checked })}
+              />
+              {
+                [
+                  "Rulers",
+                  "Preview on hover",
+                  "Large tiles",
+                  "Float inspector",
+                ][i]
+              }
+            </label>
+          ),
+        )}
+      </div>
+      <div className="row">
+        {["Library", "Cast", "Audio", "Studio", "Trace", "Camera"].map(
+          (k, i) => (
+            <label key={k}>
+              {k}
+              <select
+                aria-label={k + " shortcut"}
+                value={prefs.keys?.[k] ?? i + 1}
+                onChange={(e) => {
+                  const keys = Object.fromEntries(
+                    [
+                      "Library",
+                      "Cast",
+                      "Audio",
+                      "Studio",
+                      "Trace",
+                      "Camera",
+                    ].map((v, j) => [v, prefs.keys?.[v] ?? j + 1]),
+                  );
+                  const match = Object.keys(keys).find(
+                    (v) => keys[v] === +e.target.value,
+                  );
+                  if (match) keys[match] = keys[k];
+                  keys[k] = +e.target.value;
+                  savePrefs({ keys });
+                }}
+              >
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                  <option value={n} key={n}>
+                    Alt+{n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ),
+        )}
+      </div>
+    </details>
+  );
+}

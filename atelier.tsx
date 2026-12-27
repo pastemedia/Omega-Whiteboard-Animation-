@@ -59,6 +59,7 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
   return (
     <div className="scroll kit">
       <h2>Character studio</h2>
+      <Cutout {...{ cfg, set }} />
       <img className="portrait" src={url(svg)} />
       <label>
         Profile name
@@ -101,7 +102,9 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
                 cfg.name,
                 {
                   ...data,
-                  w: 48000 / view.zoom,
+                  w: cfg.cutout
+                    ? (52600 * cfg.cutout.w) / cfg.cutout.h / view.zoom
+                    : 48000 / view.zoom,
                   h: 52600 / view.zoom,
                   duration: 4,
                 },
@@ -287,6 +290,79 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
           </label>
         ))}
       </details>
+      {!cfg.cutout && (
+        <details>
+          <summary>Acting cues</summary>
+          <label>
+            Look at
+            <select
+              value={cfg.target || ""}
+              onChange={(e) => set({ ...cfg, target: e.target.value })}
+            >
+              <option value="">Manual gaze</option>
+              {project.items
+                .filter((v) => v !== o)
+                .map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Breathing
+            <input
+              type="range"
+              min="0"
+              max="2"
+              step=".1"
+              value={cfg.breathe || 0}
+              onChange={(e) => set({ ...cfg, breathe: +e.target.value })}
+            />
+          </label>
+          <p>
+            Choose a time in Skeleton. Set an expression and optional mouth
+            shape for this portion of the clip.
+          </p>
+          <select
+            aria-label="Mouth override"
+            value={cfg.override || ""}
+            onChange={(e) => set({ ...cfg, override: e.target.value })}
+          >
+            <option value="">Automatic lips</option>
+            {[..."XABCDEFGH"].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+          <button
+            onClick={() =>
+              set({
+                ...cfg,
+                acting: [
+                  ...(cfg.acting || []).filter((k) => k.at !== progress / 100),
+                  {
+                    at: progress / 100,
+                    mood: cfg.mood,
+                    viseme: cfg.override || "",
+                  },
+                ].sort((a, b) => a.at - b.at),
+              })
+            }
+          >
+            Key expression at {progress}%
+          </button>
+          {(cfg.acting || []).map((k) => (
+            <button
+              key={k.at}
+              onClick={() =>
+                set({ ...cfg, acting: cfg.acting.filter((x) => x !== k) })
+              }
+            >
+              Remove {k.at * 100}% · {rig.moods[k.mood]} {k.viseme}
+            </button>
+          ))}
+        </details>
+      )}
       <div className="fields">
         {field("action", "Activity", rig.actions)}
         {field("leftProp", "Hold in left hand", [
@@ -494,6 +570,7 @@ export function StrokeEditor({ o, patch, close }) {
           "fill-rule": r.rule,
           "stroke-width": r.width,
           opacity: r.opacity,
+          "data-speed": r.speed || 1,
           "data-reverse": +r.backwards,
         }))
           path.setAttribute(key, String(value));
@@ -799,12 +876,12 @@ export function Local({
         Import slide text or script
         <input
           type="file"
-          accept=".pptx,.txt,.md"
+          accept=".pptx,.docx,.txt,.md"
           onChange={async (e) => {
             const file = e.target.files[0];
             if (!file) return;
             e.target.value = "";
-            const script = /\.pptx$/i.test(file.name)
+            const script = /\.(pptx|docx)$/i.test(file.name)
               ? await presentationText(file)
               : await file.text();
             D([draft, script].filter(Boolean).join("\n"));
@@ -972,5 +1049,147 @@ export function Local({
         <p>Add a recording or import an audio track first.</p>
       )}
     </div>
+  );
+}
+
+function Cutout({ cfg, set }) {
+  const [joint, J] = useState("Head"),
+    [pivot, P] = useState(false),
+    [active, A] = useState(0);
+  const model = cfg.cutout;
+  const bones = [
+    "Fixed",
+    "Head",
+    "LeftShoulder",
+    "LeftElbow",
+    "RightShoulder",
+    "RightElbow",
+    "LeftHip",
+    "LeftKnee",
+    "RightHip",
+    "RightKnee",
+  ];
+  function update(values) {
+    set({ ...cfg, cutout: { ...model, ...values } });
+  }
+  return (
+    <details>
+      <summary>Rig a layered SVG</summary>
+      <label className="file">
+        Load character SVG
+        <input
+          type="file"
+          accept=".svg"
+          onChange={async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            e.target.value = "";
+            const { paths, w, h } = parse(await file.text());
+            if (paths.length > 600)
+              throw Error("Use up to 600 paths in a cutout");
+            set({
+              ...cfg,
+              name: file.name.replace(/\.svg$/i, ""),
+              sync: false,
+              action: "Standing",
+              cutout: {
+                w,
+                h,
+                parts: paths.map(
+                  ({ d, fill, stroke, width, rule, opacity }) => ({
+                    d,
+                    fill,
+                    stroke,
+                    width,
+                    rule,
+                    opacity,
+                    joint: "Fixed",
+                  }),
+                ),
+                pivots: {},
+              },
+            });
+            A(0);
+          }}
+        />
+      </label>
+      {model && (
+        <>
+          <p>
+            Choose a joint, click each matching path, then set the joint pivot.
+            Elbows follow shoulders and knees follow hips. Use Skeleton angle
+            sliders to animate. Face and clothing controls apply to the built-in
+            cast.
+          </p>
+          <select
+            aria-label="Cutout joint"
+            value={joint}
+            onChange={(e) => {
+              J(e.target.value);
+              P(false);
+            }}
+          >
+            {bones.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+          <button
+            className={pivot ? "active" : ""}
+            disabled={joint === "Fixed"}
+            onClick={() => P(!pivot)}
+          >
+            {pivot ? "Click to place pivot" : "Set joint pivot"}
+          </button>
+          <svg
+            className="pad"
+            viewBox={"0 0 " + model.w + " " + model.h}
+            onClick={(e) => {
+              if (!pivot) return;
+              const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+                e.currentTarget.getScreenCTM().inverse(),
+              );
+              update({ pivots: { ...model.pivots, [joint]: [pt.x, pt.y] } });
+              P(false);
+            }}
+          >
+            {model.parts.map((q, i) => (
+              <path
+                key={i}
+                d={q.d}
+                fill={q.fill}
+                stroke={q.joint === joint ? "#f06b42" : q.stroke}
+                strokeWidth={
+                  q.joint === joint ? Math.max(model.w / 120, q.width) : q.width
+                }
+                onClick={() => {
+                  if (pivot) return;
+                  A(i);
+                  update({
+                    parts: model.parts.map((p, k) =>
+                      k === i ? { ...p, joint } : p,
+                    ),
+                  });
+                }}
+              />
+            ))}
+            {model.pivots[joint] && (
+              <circle
+                cx={model.pivots[joint][0]}
+                cy={model.pivots[joint][1]}
+                r={model.w * 0.02}
+                fill="#14a38e"
+                stroke="#fff"
+              />
+            )}
+          </svg>
+          <small>
+            Path {active + 1} · {model.parts[active]?.joint}
+          </small>
+          <button onClick={() => set({ ...cfg, cutout: null })}>
+            Return to built-in cast
+          </button>
+        </>
+      )}
+    </details>
   );
 }

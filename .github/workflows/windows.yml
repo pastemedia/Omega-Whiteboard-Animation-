@@ -21,7 +21,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y nsis osslsigncode
       - run: npm ci --ignore-scripts
       - run: node projects-test.cjs && node updates-test.cjs && npm run package
-      - run: cd release && sha256sum -c SHA256SUMS-6.0.0.txt
+      - run: cd release && sha256sum -c SHA256SUMS-7.0.0.txt
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
@@ -46,7 +46,7 @@ jobs:
           name: windows-release
           path: release
       - run: npm ci --ignore-scripts
-      - name: Test compact models, full setup, local speech, exports and upgrade
+      - name: Test compact models, semantic search, repair, speech, exports and upgrade
         run: ./windows-test.ps1
         shell: pwsh
   attach:
@@ -63,6 +63,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cd release
-          sha256sum -c SHA256SUMS-6.0.0.txt
-          test "$(gh release view v6.0.0 --json isDraft -q .isDraft)" = true
-          gh release upload v6.0.0 InkTrail-6.0.0-* SHA256SUMS-6.0.0.txt
+          sha256sum -c SHA256SUMS-7.0.0.txt
+          test "$(gh release view v7.0.0 --json isDraft -q .isDraft)" = true
+          gh release upload v7.0.0 InkTrail-7.0.0-* SHA256SUMS-7.0.0.txt

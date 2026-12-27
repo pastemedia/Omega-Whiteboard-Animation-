@@ -1,7 +1,11 @@
 import { home, clamp } from "./engine";
+// Board edits replace the item array. Reuse timeline metadata for playback frames.
+const schedules = new WeakMap(),
+  cameraPlans = new WeakMap();
 export function schedule(items) {
+  if (schedules.has(items)) return schedules.get(items);
   const ends = new Map();
-  return items.map((o, i) => {
+  const plan = items.map((o, i) => {
     const lane = o.lane || 0,
       start = o.at ?? ends.get(lane) ?? 0;
     const draw =
@@ -10,6 +14,8 @@ export function schedule(items) {
     ends.set(lane, Math.max(end, ends.get(lane) || 0));
     return { start, draw, end, lane };
   });
+  schedules.set(items, plan);
+  return plan;
 }
 function cubic(a, b, t) {
   return 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t * t * b + t ** 3;
@@ -49,26 +55,51 @@ function between(a, b, f, o, bend = 0) {
 // The base lane owns camera motion. Overlays can start independently.
 export function cameraAt(items, time) {
   let prev = home;
-  let shots = schedule(items)
-    .map((s, i) => ({ ...s, o: items[i] }))
-    .filter((s) => !s.lane)
-    .sort((a, b) => a.start - b.start);
+  if (!cameraPlans.has(items))
+    cameraPlans.set(
+      items,
+      schedule(items)
+        .map((s, i) => ({ ...s, o: items[i] }))
+        .filter((s) => !s.lane)
+        .sort((a, b) => a.start - b.start),
+    );
+  const shots = cameraPlans.get(items);
   for (let i = 0; i < shots.length; i++) {
-    let { start, draw, o } = shots[i];
+    const { start, draw, o } = shots[i];
     if (time < start) return prev;
     if (time < draw)
       return between(prev, o.cam, (time - start) / (draw - start), o, o.bend);
-    let t = draw;
-    prev = o.cam;
     const limit = Math.min(time, shots[i + 1]?.start ?? Infinity);
-    for (let key of o.keys) {
-      let end = draw + key.f * o.duration;
-      if (limit < end) {
-        prev = between(prev, key.cam, (limit - t) / (end - t), o, o.bend);
+    const f =
+      (o.inPoint ?? 0) +
+      clamp((limit - draw) / o.duration, 0, 1) *
+        ((o.outPoint ?? 1) - (o.inPoint ?? 0));
+    let t = 0;
+    prev = o.cam;
+    for (const key of o.keys) {
+      if (f < key.f) {
+        prev = between(prev, key.cam, (f - t) / (key.f - t), o, o.bend);
         break;
       }
       prev = key.cam;
-      t = end;
+      t = key.f;
+    }
+    if (o.trackCamera && o.motion?.length) {
+      const pos = animated(o, f),
+        origin = o.origin || o;
+      prev = {
+        ...prev,
+        x: prev.x + pos.x - origin.x,
+        y: prev.y + pos.y - origin.y,
+      };
+    }
+    if (o.shake) {
+      const size = (o.shake * 100) / prev.zoom;
+      prev = {
+        ...prev,
+        x: prev.x + size * Math.sin(limit * 19),
+        y: prev.y + size * 0.7 * Math.sin(limit * 23),
+      };
     }
     if (i + 1 === shots.length || time < shots[i + 1].start) return prev;
   }

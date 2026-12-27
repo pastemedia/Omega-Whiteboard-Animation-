@@ -4,7 +4,7 @@ import topics from "./blueprints.cjs";
 import { create, home, label } from "./engine";
 const accents = ["#087b74", "#a54729", "#4853ac", "#8a3c75", "#206488"];
 export async function compose(
-  { name, icon, beats, category, layout, art },
+  { name, icon, beats, category, layout, art, tour },
   seconds = 0,
   frame = "Wide",
 ) {
@@ -24,6 +24,24 @@ export async function compose(
       0,
       icons,
     );
+    if (tour)
+      board.items.forEach((item, i) => {
+        if (i % 2 === 0) {
+          item.dynamics = true;
+          item.corner = true;
+          item.bend = (layout - 2) * 5;
+        } else
+          item.keys = [
+            {
+              f: 1,
+              cam: {
+                ...item.cam,
+                zoom: 103 + layout,
+                x: item.cam.x + (i % 4 === 1 ? -1 : 1) * 24,
+              },
+            },
+          ];
+      });
     return { ...board, name };
   }
 

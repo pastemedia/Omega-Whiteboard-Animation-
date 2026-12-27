@@ -928,6 +928,56 @@ function character(
   open = 0,
   portrait = false,
 ) {
+  if (c.cutout) {
+    const { w, h, parts, pivots } = c.cutout;
+    const encode = (v) =>
+      String(v)
+        .replaceAll("&", "&amp;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("<", "&lt;");
+    const transform = (k) => {
+      const [x, y] = pivots[k] || [w / 2, h / 2];
+      return (
+        "rotate(" +
+        (Number(c.bones?.[k]) || 0) +
+        " " +
+        Number(x) +
+        " " +
+        Number(y) +
+        ")"
+      );
+    };
+    return art(
+      parts
+        .map((q) => {
+          const base = q.joint
+            .replace("Elbow", "Shoulder")
+            .replace("Knee", "Hip");
+          const t =
+            (base === q.joint ? "" : transform(base) + " ") +
+            transform(q.joint);
+          return (
+            '<path transform="' +
+            t +
+            '" d="' +
+            encode(q.d) +
+            '" stroke="' +
+            encode(q.stroke) +
+            '" fill="' +
+            encode(q.fill) +
+            '" stroke-width="' +
+            Number(q.width) +
+            '" opacity="' +
+            Number(q.opacity) +
+            '" fill-rule="' +
+            (q.rule === "evenodd" ? "evenodd" : "nonzero") +
+            '"/>'
+          );
+        })
+        .join(""),
+      "0 0 " + Number(w) + " " + Number(h),
+    );
+  }
   const i = c.base,
     cfg = {
       ...c,
