@@ -64,7 +64,11 @@ export function Queue({ p, pack, batch, disabled }) {
             await enqueue(p.name, pack(p));
             await refresh();
           } catch (e) {
-            alert(e?.message || String(e));
+            window.dispatchEvent(
+              new CustomEvent("inktrail-notice", {
+                detail: e?.message || String(e),
+              }),
+            );
           } finally {
             if (alive.current) B(false);
           }
@@ -115,23 +119,26 @@ export function Nodes({ o, patch }) {
   useEffect(() => {
     D(null);
   }, [o.svg]);
-  const i = Math.min(index, paths.length - 1),
+  const i = Math.min(index, Math.max(0, paths.length - 1)),
     p = paths[i];
   const baseSegs = useMemo(
     () =>
-      svgpath(p.d)
-        .abs()
-        .unshort()
-        .iterate((s, _idx, x, y) =>
-          s[0] === "H"
-            ? [["L", s[1], y]]
-            : s[0] === "V"
-              ? [["L", x, s[1]]]
-              : undefined,
-        ).segments,
-    [p.d],
+      p
+        ? svgpath(p.d)
+            .abs()
+            .unshort()
+            .iterate((s, _idx, x, y) =>
+              s[0] === "H"
+                ? [["L", s[1], y]]
+                : s[0] === "V"
+                  ? [["L", x, s[1]]]
+                  : undefined,
+            ).segments
+        : [],
+    [p?.d],
   );
   const bgPath = useMemo(() => paths.map((q) => q.d).join(" "), [paths]);
+  if (!paths.length) return <p>No editable vector paths in this drawing.</p>;
   const segs = draft || baseSegs;
   const d = segs.map(([k, ...values]) => k + values.join(" ")).join(" ");
   const pts = [];
@@ -140,7 +147,7 @@ export function Nodes({ o, patch }) {
       for (let j = 1; j < seg.length; j += 2)
         pts.push({ n, j, x: seg[j], y: seg[j + 1] });
   });
-  function apply(remove = false, speedOverride = null) {
+  function apply(remove = false, speedOverride = null, groupKey = "") {
     const doc = document.implementation.createDocument(
       "http://www.w3.org/2000/svg",
       "svg",
@@ -165,7 +172,7 @@ export function Nodes({ o, patch }) {
     });
     const svg = new XMLSerializer().serializeToString(doc);
     parse(svg);
-    patch({ svg });
+    patch({ svg }, true, groupKey);
     D(null);
   }
   return (
@@ -183,6 +190,11 @@ export function Nodes({ o, patch }) {
           }}
         />
       </label>
+      {draft && (
+        <small role="status">
+          Unsaved node edits — click Apply nodes before switching paths.
+        </small>
+      )}
       <label>
         Stroke speed ×
         <input
@@ -191,7 +203,9 @@ export function Nodes({ o, patch }) {
           max="4"
           step=".1"
           value={p.speed}
-          onChange={(e) => apply(false, +e.target.value)}
+          onChange={(e) =>
+            apply(false, +e.target.value, "node-speed:" + o.id + ":" + i)
+          }
         />
         {p.speed.toFixed(1)}
       </label>
@@ -233,6 +247,11 @@ export function Nodes({ o, patch }) {
           />
         ))}
       </svg>
+      {pts.length > 600 && (
+        <small role="status">
+          Showing first 600 of {pts.length} editable nodes.
+        </small>
+      )}
       <button onClick={() => apply()}>Apply nodes</button>
       <button disabled={paths.length < 2} onClick={() => apply(true)}>
         Delete path
@@ -327,7 +346,9 @@ export function Mixer({ t, update }) {
             max={max}
             step={step}
             value={t[k] ?? fallback}
-            onChange={(e) => update({ [k]: +e.target.value })}
+            onChange={(e) =>
+              update({ [k]: +e.target.value }, "mixer:" + t.id + ":" + k)
+            }
           />
         </label>
       ))}
@@ -341,12 +362,28 @@ export function Mixer({ t, update }) {
           min="1"
           max="12"
           value={t.ratio || 1}
-          onChange={(e) => update({ ratio: +e.target.value })}
+          onChange={(e) =>
+            update({ ratio: +e.target.value }, "mixer:" + t.id + ":ratio")
+          }
         />
         {t.ratio || 1} ∶ 1
       </label>
     </details>
   );
+}
+
+export function createsParentCycle(items, childId, candidateParentId) {
+  if (!candidateParentId) return false;
+  if (candidateParentId === childId) return true;
+  const byId = new Map(items.map((it) => [it.id, it]));
+  const seen = new Set([childId]);
+  let cur = candidateParentId;
+  while (cur) {
+    if (seen.has(cur)) return true;
+    seen.add(cur);
+    cur = byId.get(cur)?.parent || "";
+  }
+  return false;
 }
 
 export function Desk({
@@ -368,6 +405,15 @@ export function Desk({
     drag = useRef(null),
     mirror = useRef(null);
   const [name, N] = useState("");
+  useEffect(() => {
+    const onResize = () =>
+      move(([x, y]) => [
+        clamp(x, 0, Math.max(0, innerWidth - 310)),
+        clamp(y, 0, Math.max(0, innerHeight - 120)),
+      ]);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const items = p.items,
     s = plan[index],
     markers = p.markers || [];
@@ -441,7 +487,12 @@ export function Desk({
   }
   const next = items[index + 1];
   return (
-    <section className="proDesk" style={{ left: xy[0], top: xy[1] }}>
+    <section
+      className="proDesk"
+      role="region"
+      aria-label="Production desk"
+      style={{ left: xy[0], top: xy[1] }}
+    >
       <div
         className="row"
         onPointerDown={(e) => {
@@ -452,8 +503,8 @@ export function Desk({
         onPointerMove={(e) => {
           if (e.currentTarget.hasPointerCapture(e.pointerId))
             move([
-              clamp(e.clientX - drag.current[0], 0, innerWidth - 310),
-              clamp(e.clientY - drag.current[1], 0, innerHeight - 120),
+              clamp(e.clientX - drag.current[0], 0, Math.max(0, innerWidth - 310)),
+              clamp(e.clientY - drag.current[1], 0, Math.max(0, innerHeight - 120)),
             ]);
         }}
       >
@@ -531,9 +582,11 @@ export function Desk({
               min="1"
               max="100"
               value={o.cycles || 1}
-              onChange={(e) =>
-                patch({ cycles: clamp(Math.round(+e.target.value), 1, 100) })
-              }
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                if (Number.isFinite(n) && n >= 1)
+                  patch({ cycles: clamp(Math.round(n), 1, 100) });
+              }}
             />
           </label>
           <label>
@@ -555,7 +608,7 @@ export function Desk({
             >
               <option value="">Independent</option>
               {items
-                .filter((x) => x !== o)
+                .filter((x) => !createsParentCycle(items, o.id, x.id))
                 .map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name}
@@ -581,7 +634,13 @@ export function Desk({
                   min="0"
                   max="16"
                   value={o.shake || 0}
-                  onChange={(e) => patch({ shake: +e.target.value })}
+                  onChange={(e) =>
+                    patch(
+                      { shake: +e.target.value },
+                      true,
+                      "desk-shake:" + o.id,
+                    )
+                  }
                 />
               </label>
               {o.keys.map((k, i) => (
@@ -597,11 +656,15 @@ export function Desk({
                         : Math.round(o.keys[i + 1].f * 100) - 1
                     }
                     onChange={(e) =>
-                      patch({
-                        keys: o.keys.map((v, j) =>
-                          i === j ? { ...v, f: +e.target.value / 100 } : v,
-                        ),
-                      })
+                      patch(
+                        {
+                          keys: o.keys.map((v, j) =>
+                            i === j ? { ...v, f: +e.target.value / 100 } : v,
+                          ),
+                        },
+                        true,
+                        "desk-camkey:" + o.id + ":" + i,
+                      )
                     }
                   />
                 </label>
@@ -617,7 +680,11 @@ export function Desk({
               try {
                 change(linkedTrim(p, plan, index, cut));
               } catch (e) {
-                alert(e.message);
+                window.dispatchEvent(
+                  new CustomEvent("inktrail-notice", {
+                    detail: e?.message || String(e),
+                  }),
+                );
               }
             }}
           >

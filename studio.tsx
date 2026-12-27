@@ -139,8 +139,36 @@ const timecode = (t) =>
   [Math.floor(t / 60), Math.floor(t % 60), Math.floor(t * 100) % 100]
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
-const describe = (e) => alert(e.message || String(e));
-window.addEventListener("unhandledrejection", (e) => describe(e.reason));
+function notify(message) {
+  const text =
+    typeof message === "string"
+      ? message
+      : message?.message || String(message || "Unexpected error");
+  window.dispatchEvent(new CustomEvent("inktrail-notice", { detail: text }));
+}
+const isTextEntry = (el) => {
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag !== "INPUT") return false;
+  const type = (el.type || "text").toLowerCase();
+  return ![
+    "range",
+    "checkbox",
+    "radio",
+    "button",
+    "submit",
+    "reset",
+    "color",
+    "file",
+  ].includes(type);
+};
+const describe = (e) => notify(e);
+window.addEventListener("unhandledrejection", (e) => {
+  e.preventDefault();
+  describe(e.reason);
+});
 function B({
   icon: Icon,
   title,
@@ -426,7 +454,7 @@ const LibraryPanel = React.memo(
       F("All");
       Q("");
       e.target.value = "";
-      if (bad.length) alert("Skipped unsupported files " + bad.join(", "));
+      if (bad.length) notify("Skipped unsupported files " + bad.join(", "));
     }
     return (
       <>
@@ -459,6 +487,8 @@ const LibraryPanel = React.memo(
                 C("All categories");
                 F("All");
                 Meaning({ ids, query: q });
+              } catch (err) {
+                describe(err);
               } finally {
                 Searching(false);
               }
@@ -636,6 +666,9 @@ const LibraryPanel = React.memo(
               return (
                 <div
                   key={o.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={o.source ? o.name + " · " + o.source : o.name}
                   title={o.source ? o.name + " · " + o.source : o.name}
                   className={o.category === "Scenes" ? "tile scenic" : "tile"}
                   onPointerEnter={() => prefs.hoverPreview && Hover(o.id)}
@@ -651,6 +684,21 @@ const LibraryPanel = React.memo(
                   onDragStart={(e) =>
                     e.dataTransfer.setData("application/ink", JSON.stringify(o))
                   }
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      if (active && e.shiftKey) {
+                        assign(o.id);
+                        return;
+                      }
+                      if (!o.svg) return;
+                      if (target && replace === target.id) {
+                        swap(o);
+                        Replace("");
+                      } else add(o);
+                    }
+                  }}
                   onClick={(e) => {
                     if (active && e.shiftKey) {
                       assign(o.id);
@@ -668,6 +716,19 @@ const LibraryPanel = React.memo(
                   )}
                   {o.svg &&
                     (o.id === hover ? <HoverArt svg={o.svg} /> : thumb(o))}
+                  {o.style === "Personal" && (
+                    <B
+                      cls="delMine"
+                      title="Remove imported artwork"
+                      icon={Trash2}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        save({
+                          mine: (prefs.mine || []).filter((x) => x.id !== o.id),
+                        });
+                      }}
+                    />
+                  )}
                   <B
                     title="Favourite"
                     active={fav}
@@ -1096,10 +1157,10 @@ function Preview({ asset, close, add, project }) {
   }, [asset, project]);
   return (
     <div className="modal">
-      <div className="dialog">
+      <div className="dialog" role="dialog" aria-modal="true" aria-label={asset.name}>
         <h2>
           {asset.name}
-          <B icon={X} onClick={close} />
+          <B icon={X} title="Close" onClick={close} />
         </h2>
         <div ref={box} />
         <B
@@ -1177,7 +1238,24 @@ const cuts = {
   "Quick push": { transition: 0.4, bend: 0, easing: "Ease out" },
 };
 function App() {
-  const [singleWord, SingleWord] = state(false);
+  const [singleWordByTrack, setSingleWordByTrack] = state({});
+  const [notice, setNotice] = state("");
+  const [opening, setOpening] = state(false);
+  const prevFocusRef = ref(null);
+  const lastHistoryGroup = ref({ key: "", at: 0 });
+  effect(() => {
+    let timer;
+    const onNotice = (e) => {
+      setNotice(String(e.detail || ""));
+      clearTimeout(timer);
+      timer = setTimeout(() => setNotice(""), 6000);
+    };
+    window.addEventListener("inktrail-notice", onNotice);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("inktrail-notice", onNotice);
+    };
+  }, []);
   const [nodes, NodesOpen] = state(false);
   const [inline, Inline] = state(""),
     [floatPos, FloatPos] = state(null),
@@ -1351,15 +1429,29 @@ function App() {
       ),
     });
   }
-  function history(old = p) {
+  function history(old = p, groupKey = "") {
+    const now = performance.now();
+    if (
+      groupKey &&
+      lastHistoryGroup.current.key === groupKey &&
+      now - lastHistoryGroup.current.at < 1200 &&
+      past.current.length > 0
+    ) {
+      lastHistoryGroup.current.at = now;
+      future.current = [];
+      return;
+    }
     past.current = [...past.current.slice(-59), old];
     future.current = [];
+    lastHistoryGroup.current = groupKey
+      ? { key: groupKey, at: now }
+      : { key: "", at: 0 };
   }
   effect(() => {
     void loadGrip(p.profile).catch(() => {});
   }, [p.profile]);
-  function change(patch, remember = true) {
-    if (remember) history();
+  function change(patch, remember = true, groupKey = "") {
+    if (remember) history(p, groupKey);
     P({ ...p, ...patch });
   }
   function undo(reverse = false) {
@@ -1368,6 +1460,7 @@ function App() {
     if (a.current.length) {
       b.current.push(p);
       P(a.current.pop());
+      lastHistoryGroup.current = { key: "", at: 0 };
       edit();
     }
   }
@@ -1375,12 +1468,13 @@ function App() {
     Y(false);
     U(null);
   }
-  function patch(data, remember = true) {
+  function patch(data, remember = true, groupKey = "") {
     if (!o) return;
     edit();
     change(
       { items: items.map((v) => (v === o ? { ...v, ...data } : v)) },
       remember,
+      groupKey,
     );
   }
   const selRef = ref(sel);
@@ -1395,6 +1489,22 @@ function App() {
   const prevBoxRef = ref([]);
   function choose(item, extend = false) {
     Inline("");
+    if (
+      extend &&
+      (item.id === selRef.current || multiRef.current.includes(item.id))
+    ) {
+      const others = [...new Set([selRef.current, ...multiRef.current])].filter(
+        (id) => id && id !== item.id,
+      );
+      if (others.length) {
+        S(others[0]);
+        Multi(others.slice(1));
+        edit();
+        A("Object");
+        T("Select");
+        return;
+      }
+    }
     Multi(
       extend
         ? [
@@ -1410,6 +1520,18 @@ function App() {
     S(item.id);
     A("Object");
     T("Select");
+  }
+  function staggerPos(baseX, baseY, list, zoom) {
+    let x = baseX,
+      y = baseY;
+    const step = 2800 / Math.max(1, zoom);
+    const tol = 1500 / Math.max(1, zoom);
+    for (let i = 0; i < 8; i++) {
+      if (!list.some((v) => Math.hypot(v.x - x, v.y - y) < tol)) break;
+      x += step;
+      y += step;
+    }
+    return [x, y];
   }
   function add(item, baseBoard = null) {
     const board = baseBoard || current.current;
@@ -1438,7 +1560,10 @@ function App() {
     F(next);
     api.prefs(next);
   }
-  function insert(asset, xy = [view.x, view.y]) {
+  function insert(asset, xy = null) {
+    const [ix, iy] = xy
+      ? xy
+      : staggerPos(view.x, view.y, current.current.items, view.zoom);
     let { w, h } = parse(asset.svg),
       k =
         (["Scenes", "Traced drawings"].includes(asset.category)
@@ -1460,8 +1585,8 @@ function App() {
               : asset.style === "Sketch"
                 ? 2.5
                 : 2,
-          x: xy[0],
-          y: xy[1],
+          x: ix,
+          y: iy,
           w: w * k,
           h: h * k,
         },
@@ -1540,7 +1665,7 @@ function App() {
     if (current.current === board) lastCopy.current = board;
   }
   effect(() => {
-    if (p === baseline.current) return;
+    if (p === baseline.current || p === lastCopy.current) return;
     Saved("Editing…");
     const timer = setTimeout(async () => {
       try {
@@ -1571,12 +1696,12 @@ function App() {
       return false;
     baseline.current = p;
     if (current.current === p) Saved("Project saved");
-    if (lesson >= 0) Lesson(4);
+    if (lesson === 3) Lesson(4);
     return true;
   }
   async function allow() {
     if (recording || pendingAudio.current || progress !== null || speech) {
-      alert("Finish recording, captioning or exporting first.");
+      notify("Finish recording, captioning or exporting first.");
       return false;
     }
     if (p === baseline.current) return true;
@@ -1600,7 +1725,12 @@ function App() {
   effect(() => {
     api.editorReady();
   }, []);
-  function replace(next, tour = false, unsaved = false) {
+  function replace(
+    next,
+    tour = false,
+    unsaved = false,
+    alreadySavedCopy = false,
+  ) {
     const activeAudio = new Set();
     for (const ch of channels(next)) if (ch?.src) activeAudio.add(ch.src);
     pruneAudio(activeAudio);
@@ -1621,7 +1751,8 @@ function App() {
     Folder("");
     Range("Entire board");
     sessionKey.current = crypto.randomUUID();
-    lastCopy.current = null;
+    lastCopy.current = alreadySavedCopy ? next : null;
+    lastHistoryGroup.current = { key: "", at: 0 };
     Multi([]);
     Paths(false);
     Guides([]);
@@ -1646,10 +1777,16 @@ function App() {
   }
   function open(kind = "", id = "", omega = false) {
     return guard(async () => {
-      let data = await api.open(kind, id);
-      if (!data) return;
-      const next = await loadBoard(data, omega);
-      if (current.current === p) replace(next, false, kind === "copy" || omega);
+      setOpening(true);
+      try {
+        let data = await api.open(kind, id);
+        if (!data) return;
+        const next = await loadBoard(data, omega);
+        if (current.current === p)
+          replace(next, false, kind === "copy" || omega, kind === "copy");
+      } finally {
+        setOpening(false);
+      }
     });
   }
   useLayoutEffect(() => {
@@ -1720,7 +1857,15 @@ function App() {
     }
     if (!total) return;
     audio.resume();
-    U(time == null || time >= total ? 0 : time);
+    U(
+      time == null
+        ? cursor < total
+          ? cursor
+          : 0
+        : time >= total
+          ? 0
+          : time,
+    );
     Y(true);
   }
   effect(() => {
@@ -1744,8 +1889,62 @@ function App() {
     Y(false);
     U(clamp(t, 0, total));
   }
+  const hasModal = !!(hub || about || paths || room || modal || preview);
+  effect(() => {
+    if (hasModal) {
+      prevFocusRef.current = document.activeElement;
+      const timer = requestAnimationFrame(() => {
+        const dialog = document.querySelector(".modal [role='dialog']");
+        if (dialog && !dialog.contains(document.activeElement)) {
+          const first = dialog.querySelector(
+            "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
+          );
+          (first || dialog).focus?.();
+        }
+      });
+      return () => cancelAnimationFrame(timer);
+    } else if (prevFocusRef.current?.isConnected) {
+      prevFocusRef.current.focus?.();
+      prevFocusRef.current = null;
+    }
+  }, [hasModal]);
+  effect(() => {
+    const onResize = () =>
+      FloatPos((pos) =>
+        pos
+          ? [
+              clamp(pos[0], 0, Math.max(0, innerWidth - 260)),
+              clamp(pos[1], 0, Math.max(0, innerHeight - 160)),
+            ]
+          : pos,
+      );
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   effect(() => {
     function key(e) {
+      if (e.key === "Tab" && hasModal) {
+        const dialog = document.querySelector(".modal [role='dialog']");
+        if (dialog) {
+          const focusables = [
+            ...dialog.querySelectorAll(
+              "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])",
+            ),
+          ].filter((el) => el.offsetParent !== null);
+          if (focusables.length) {
+            const first = focusables[0],
+              last = focusables[focusables.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+        }
+        return;
+      }
       if (hub) {
         if (e.key === "Escape") Hub("");
         return;
@@ -1762,6 +1961,14 @@ function App() {
         if (e.key === "Escape") Room(false);
         return;
       }
+      if (preview) {
+        if (e.key === "Escape") H(null);
+        return;
+      }
+      if (modal) {
+        if (e.key === "Escape" && progress === null) Z(false);
+        return;
+      }
       if (e.key === "Escape" && prefs.layout === "Canvas only")
         savePrefs({ layout: "Studio" });
       if (e.key === "F11") {
@@ -1769,9 +1976,10 @@ function App() {
         api.fullscreen();
         return;
       }
+      const k = e.key.toLowerCase();
       if (
         e.ctrlKey &&
-        e.key === (prefs.command || "k") &&
+        k === (prefs.command || "k").toLowerCase() &&
         !modal &&
         (progress === null || background)
       ) {
@@ -1779,37 +1987,71 @@ function App() {
         Room(true);
         return;
       }
-      if ((progress !== null && !background) || modal || preview) return;
-      if (e.ctrlKey && e.key === "s") {
+      if (progress !== null && !background) return;
+      if (e.ctrlKey && k === "s") {
         e.preventDefault();
         save();
         return;
       }
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+      if (isTextEntry(e.target)) return;
       if (e.altKey && /^[1-9]$/.test(e.key)) {
-        const mode = [
+        const panel = [
           "Library",
           "Cast",
           "Audio",
           "Studio",
           "Trace",
           "Camera",
-        ].find((k, i) => (prefs.keys?.[k] ?? i + 1) === +e.key);
-        if (mode) {
+        ].find((name, i) => (prefs.keys?.[name] ?? i + 1) === +e.key);
+        if (
+          panel &&
+          !(
+            prefs.mode === "Simple" &&
+            ["Trace", "Cast", "Studio", "Pencil"].includes(panel)
+          )
+        ) {
           e.preventDefault();
-          mode === "Camera" ? A(mode) : M(mode);
+          panel === "Camera" ? A(panel) : M(panel);
         }
         return;
       }
-      if (e.ctrlKey && ["z", "y"].includes(e.key)) undo(e.key === "y");
-      if (e.ctrlKey && e.key === "d" && o) {
+      if (e.ctrlKey && (k === "z" || k === "y")) {
+        e.preventDefault();
+        undo(k === "y" || (k === "z" && e.shiftKey));
+        return;
+      }
+      if (e.ctrlKey && k === "d" && o) {
         e.preventDefault();
         duplicate();
+        return;
       }
-      if (e.key === "Delete") remove();
+      if (e.ctrlKey && k === "g") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (o?.group) {
+            applySelection({ group: null });
+            Multi([]);
+          }
+        } else if (selected.length >= 2) {
+          applySelection({ group: uid() });
+        }
+        return;
+      }
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        remove();
+        return;
+      }
       if (e.code === "Space") {
+        if (
+          e.target?.closest?.(
+            "button, summary, a, [role='button'], input, select, textarea",
+          )
+        )
+          return;
         e.preventDefault();
         toggle();
+        return;
       }
       if (e.key === "Escape") {
         edit();
@@ -1824,10 +2066,33 @@ function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   async function duplicate() {
-    if (!o) return;
-    let copy = { ...structuredClone(o), id: uid(), x: o.x + 45, y: o.y + 45 };
-    if (copy.video) await loadVideo(copy);
-    add(copy, current.current);
+    if (!selected.length) return;
+    const base = current.current;
+    const groupMap = new Map();
+    const copies = selected.map((item) => {
+      let group = item.group || null;
+      if (group) {
+        if (!groupMap.has(group)) groupMap.set(group, uid());
+        group = groupMap.get(group);
+      }
+      return {
+        ...structuredClone(item),
+        id: uid(),
+        group,
+        x: item.x + 45,
+        y: item.y + 45,
+      };
+    });
+    for (const copy of copies) {
+      if (copy.video) await loadVideo(copy);
+    }
+    history(base);
+    P({ ...base, items: [...base.items, ...copies] });
+    S(copies[0].id);
+    Multi(copies.slice(1).map((c) => c.id));
+    edit();
+    A("Object");
+    T("Select");
   }
   function updateCam(data) {
     edit();
@@ -2065,7 +2330,7 @@ function App() {
     );
     T("Pencil");
   }
-  async function importAudio(blob, slot, start = 0) {
+  async function importAudio(blob, slot, start = 0, roleOverride = "") {
     let src = await read(blob),
       data = await decode(src);
     history(current.current);
@@ -2073,7 +2338,9 @@ function App() {
     let t = {
       src,
       id: uid(),
-      role: slot === "voice" ? "Voice" : slot === "music" ? "Music" : "Effects",
+      role:
+        roleOverride ||
+        (slot === "voice" ? "Voice" : slot === "music" ? "Music" : "Effects"),
       name: blob.name || "Recording",
       trim: 0,
       start,
@@ -2084,14 +2351,19 @@ function App() {
     if (slot !== "extra" && !old[slot]) P({ ...old, [slot]: t });
     else P({ ...old, sounds: [...(old.sounds || []), t] });
   }
-  function updateTrack(slot, value) {
-    if (["voice", "music"].includes(slot)) change({ [slot]: value });
+  function updateTrack(slot, value, groupKey = "") {
+    if (["voice", "music"].includes(slot))
+      change({ [slot]: value }, true, groupKey);
     else
-      change({
-        sounds: p.sounds
-          .map((x) => (x.id === slot ? value : x))
-          .filter(Boolean),
-      });
+      change(
+        {
+          sounds: p.sounds
+            .map((x) => (x.id === slot ? value : x))
+            .filter(Boolean),
+        },
+        true,
+        groupKey,
+      );
   }
   effect(() => {
     const devices = navigator.mediaDevices;
@@ -2359,7 +2631,7 @@ function App() {
         Z(false);
       }
     } catch (e) {
-      alert(e.message);
+      notify(e);
     } finally {
       J(null);
     }
@@ -2575,7 +2847,7 @@ function App() {
           }}
         />
       )}
-      <header inert={!!hub}>
+      <header inert={hasModal}>
         <button
           className="brand"
           title="About InkTrail and updates"
@@ -2632,16 +2904,17 @@ function App() {
         <input
           className="project"
           value={p.name}
-          onChange={(e) => change({ name: e.target.value })}
+          onChange={(e) =>
+            change({ name: e.target.value }, true, "project-name")
+          }
         />
-        {background ? (
+        {background && (
           <button className="runningExport" onClick={() => Z(true)} title={eta}>
             {finishing ? "Finishing" : paused ? "Paused" : "Rendering"} ·{" "}
             {Math.round(progress * 100)}%
           </button>
-        ) : (
-          <small>{saved}</small>
         )}
+        {(!background || saved) && <small>{saved}</small>}
         <B
           icon={Play}
           title="Preview from start"
@@ -2670,7 +2943,7 @@ function App() {
           Export
         </B>
       </header>
-      <section inert={!!hub}>
+      <section inert={hasModal}>
         <nav>
           <select
             className="studioMode"
@@ -2681,7 +2954,10 @@ function App() {
               const mode = e.target.value;
               savePrefs({
                 mode,
-                layout: "Studio",
+                layout:
+                  prefs.layout === "Canvas only"
+                    ? "Studio"
+                    : prefs.layout || "Studio",
                 uiSize: mode === "Professional" ? "Compact" : "Standard",
                 floatInspector: false,
               });
@@ -2740,14 +3016,25 @@ function App() {
                     ].includes(name)
                   )
                     M(name);
-                  if (name === "Text")
+                  if (name === "Text") {
+                    const [tx, ty] = staggerPos(
+                      view.x,
+                      view.y,
+                      current.current.items,
+                      view.zoom,
+                    );
                     add(
                       create(
                         "Text",
-                        textData("Your text", "Pen Sans", 15000 / view.zoom),
+                        {
+                          ...textData("Your text", "Pen Sans", 15000 / view.zoom),
+                          x: tx,
+                          y: ty,
+                        },
                         view,
                       ),
                     );
+                  }
                   if (name === "Image")
                     document.getElementById("photo").click();
                   if (name === "Camera") A("Camera");
@@ -3072,6 +3359,8 @@ function App() {
                   svg: asset.svg,
                   name: asset.name,
                   credit: asset.source,
+                  pathSource: undefined,
+                  route: [],
                   w: w * fit,
                   h: h * fit,
                 });
@@ -3131,82 +3420,18 @@ function App() {
           )}
           {mode === "Audio" && (
             <div className="scroll">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!p.masterMix}
-                  onChange={(e) => change({ masterMix: e.target.checked })}
-                />{" "}
-                Normalize exported mix
-              </label>
-              {p.masterMix && (
-                <label>
-                  Export loudness
-                  <select
-                    aria-label="Export loudness"
-                    value={p.loudness || 0}
-                    onChange={(e) =>
-                      change({ loudness: Number(e.target.value) })
-                    }
-                  >
-                    <option value="0">Legacy · −18 dB RMS</option>
-                    {[-14, -16, -23].map((v) => (
-                      <option key={v} value={v}>
-                        {v} LUFS
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <small>
-                Estimated peak headroom and a 12 dB gain limit can lower the
-                result. Preview keeps original levels.
-              </small>
-              <label>
-                Microphone input
-                <select
-                  value={mic}
-                  disabled={!!waiting || recording}
-                  onChange={(e) => SelectMic(e.target.value)}
-                >
-                  <option value="">System microphone</option>
-                  {inputs.map((v, i) => (
-                    <option value={v.deviceId} key={v.deviceId}>
-                      {v.label || "Input " + (i + 1)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Capture processing
-                <select
-                  value={filterMic}
-                  disabled={!!waiting || recording}
-                  onChange={(e) => FilterMic(e.target.value)}
-                >
-                  {["System default", "Speech", "Unprocessed"].map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-              </label>
-              <small>
-                Speech requests echo and noise reduction. Unprocessed requests
-                raw input. Hardware support varies.
-              </small>
-              <label>
-                Recording countdown
-                <select
-                  disabled={!!waiting || recording}
-                  value={countIn}
-                  onChange={(e) => CountIn(+e.target.value)}
-                >
-                  {[0, 3, 5, 10].map((n) => (
-                    <option value={n} key={n}>
-                      {n ? n + " seconds" : "Off"}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <h2>Audio</h2>
+              <B
+                cls="primary wide"
+                icon={recording ? Square : Mic}
+                onClick={record}
+              >
+                {waiting
+                  ? waiting + " · Cancel"
+                  : recording
+                    ? "Stop recording"
+                    : "Record narration"}
+              </B>
               {(waiting || recording) && (
                 <div className="meter11">
                   <meter
@@ -3222,18 +3447,6 @@ function App() {
                   </small>
                 </div>
               )}
-              <h2>Audio</h2>
-              <B
-                cls="primary wide"
-                icon={recording ? Square : Mic}
-                onClick={record}
-              >
-                {waiting
-                  ? waiting + " · Cancel"
-                  : recording
-                    ? "Stop recording"
-                    : "Record narration"}
-              </B>
               <label className="file">
                 Add audio tracks
                 <input
@@ -3248,10 +3461,91 @@ function App() {
                   }}
                 />
               </label>
+              <details>
+                <summary>Recording &amp; mix settings</summary>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!p.masterMix}
+                    onChange={(e) => change({ masterMix: e.target.checked })}
+                  />{" "}
+                  Normalize exported mix
+                </label>
+                {p.masterMix && (
+                  <label>
+                    Export loudness
+                    <select
+                      aria-label="Export loudness"
+                      value={p.loudness || 0}
+                      onChange={(e) =>
+                        change({ loudness: Number(e.target.value) })
+                      }
+                    >
+                      <option value="0">Legacy · −18 dB RMS</option>
+                      {[-14, -16, -23].map((v) => (
+                        <option key={v} value={v}>
+                          {v} LUFS
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <small>
+                  Estimated peak headroom and a 12 dB gain limit can lower the
+                  result. Preview keeps original levels.
+                </small>
+                <label>
+                  Microphone input
+                  <select
+                    value={mic}
+                    disabled={!!waiting || recording}
+                    onChange={(e) => SelectMic(e.target.value)}
+                  >
+                    <option value="">System microphone</option>
+                    {inputs.map((v, i) => (
+                      <option value={v.deviceId} key={v.deviceId}>
+                        {v.label || "Input " + (i + 1)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Capture processing
+                  <select
+                    value={filterMic}
+                    disabled={!!waiting || recording}
+                    onChange={(e) => FilterMic(e.target.value)}
+                  >
+                    {["System default", "Speech", "Unprocessed"].map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+                <small>
+                  Speech requests echo and noise reduction. Unprocessed requests
+                  raw input. Hardware support varies.
+                </small>
+                <label>
+                  Recording countdown
+                  <select
+                    disabled={!!waiting || recording}
+                    value={countIn}
+                    onChange={(e) => CountIn(+e.target.value)}
+                  >
+                    {[0, 3, 5, 10].map((n) => (
+                      <option value={n} key={n}>
+                        {n ? n + " seconds" : "Off"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </details>
               {["voice", "music", ...(p.sounds || []).map((x) => x.id)].map(
                 (slot) => {
                   let t = channels(p).find((x) => x.id === slot),
-                    update = (data) => updateTrack(slot, { ...t, ...data });
+                    update = (data, gk = "") =>
+                      updateTrack(slot, { ...t, ...data }, gk);
+                  const singleWord = !!singleWordByTrack[slot];
                   return (
                     <article key={slot} id={"sound-" + slot}>
                       <h3>
@@ -3272,6 +3566,12 @@ function App() {
                               importAudio(
                                 e.target.files[0],
                                 t ? "extra" : slot,
+                                0,
+                                slot === "voice"
+                                  ? "Voice"
+                                  : slot === "music"
+                                    ? "Music"
+                                    : t?.role || "Effects",
                               );
                             e.target.value = "";
                           }}
@@ -3361,7 +3661,12 @@ function App() {
                               max={1}
                               step={0.05}
                               value={t.pan || 0}
-                              onChange={(e) => update({ pan: +e.target.value })}
+                              onChange={(e) =>
+                                update(
+                                  { pan: +e.target.value },
+                                  "track-pan:" + slot,
+                                )
+                              }
                             />
                           </label>
                           <label>
@@ -3384,7 +3689,7 @@ function App() {
                                 const range = voiceEdges(srcBuf, t);
                                 if (range) update(range);
                                 else
-                                  alert(
+                                  notify(
                                     "No speech above the silence threshold.",
                                   );
                               }}
@@ -3435,7 +3740,12 @@ function App() {
                             <input
                               type="checkbox"
                               checked={singleWord}
-                              onChange={(e) => SingleWord(e.target.checked)}
+                              onChange={(e) =>
+                                setSingleWordByTrack((prev) => ({
+                                  ...prev,
+                                  [slot]: e.target.checked,
+                                }))
+                              }
                             />
                             One word per English caption
                           </label>
@@ -3513,7 +3823,10 @@ function App() {
                               step=".01"
                               value={t.volume}
                               onChange={(e) =>
-                                update({ volume: +e.target.value })
+                                update(
+                                  { volume: +e.target.value },
+                                  "track-vol:" + slot,
+                                )
                               }
                             />
                           </label>
@@ -3569,17 +3882,23 @@ function App() {
                 <B onClick={() => saveSRT(p, true)}>Export WebVTT</B>
               )}
               {p.captions?.map((s, i) => {
-                const set = (data) =>
-                  change({
-                    captions: p.captions.map((k, j) =>
-                      i === j ? { ...k, ...data } : k,
-                    ),
-                  });
+                const set = (data, gk = "") =>
+                  change(
+                    {
+                      captions: p.captions.map((k, j) =>
+                        i === j ? { ...k, ...data } : k,
+                      ),
+                    },
+                    true,
+                    gk,
+                  );
                 return (
                   <article key={i}>
                     <textarea
                       value={s.text}
-                      onChange={(e) => set({ text: e.target.value })}
+                      onChange={(e) =>
+                        set({ text: e.target.value }, "caption-text:" + i)
+                      }
                     />
                     <div className="fields">
                       <N
@@ -3661,8 +3980,13 @@ function App() {
                       : "default",
               }}
               onDoubleClick={() => {
-                if (o?.text && !o.locked && tool === "Select" && time == null)
+                if (o?.text && !o.locked && tool === "Select" && time == null) {
+                  if (o.customInk) {
+                    notify("Edit traced handwriting in the Object inspector");
+                    return;
+                  }
                   Inline(o.id);
+                }
               }}
               onPointerDown={down}
               onPointerMove={move}
@@ -3734,18 +4058,22 @@ function App() {
                   </div>
                 </>
               )}
-              {grid && time == null && (
-                <div
-                  className="grid"
-                  style={{
-                    backgroundSize:
-                      (((40 * size[1]) / 1080) * cam.zoom) / 100 +
-                      "px " +
-                      (((40 * size[1]) / 1080) * cam.zoom) / 100 +
-                      "px",
-                  }}
-                />
-              )}
+              {grid && time == null && (() => {
+                const step = (((40 * size[1]) / 1080) * cam.zoom) / 100;
+                const [ox, oy] = stage.current
+                  ? stage.current.project(0, 0)
+                  : [0.5, 0.5];
+                return (
+                  <div
+                    className="grid"
+                    style={{
+                      backgroundSize: step + "px " + step + "px",
+                      backgroundPosition:
+                        ox * size[0] + "px " + oy * size[1] + "px",
+                    }}
+                  />
+                );
+              })()}
               {time == null && (
                 <svg className="selection guides">
                   {guides.map((l, i) => (
@@ -3769,21 +4097,55 @@ function App() {
                     ))}
                 </svg>
               )}
-              {box.length > 0 && tool === "Select" && (
-                <svg className="selection">
-                  <polygon points={box.join(" ")} />
-                  {box.map(([x, y], i) => (
-                    <circle data-action="size" key={i} cx={x} cy={y} r="4" />
-                  ))}
-                  <circle
-                    className="rotation"
-                    data-action="rotate"
-                    cx={(box[0][0] + box[1][0]) / 2}
-                    cy={(box[0][1] + box[1][1]) / 2 - 18}
-                    r={5}
-                  />
-                </svg>
-              )}
+              {box.length > 0 &&
+                tool === "Select" &&
+                o &&
+                !o.locked &&
+                !o.invisible &&
+                (() => {
+                  const mx = (box[0][0] + box[1][0]) / 2,
+                    my = (box[0][1] + box[1][1]) / 2,
+                    cx = (box[0][0] + box[2][0]) / 2,
+                    cy = (box[0][1] + box[2][1]) / 2;
+                  const len = Math.hypot(mx - cx, my - cy) || 1;
+                  const rx = mx + ((mx - cx) / len) * 22,
+                    ry = my + ((my - cy) / len) * 22;
+                  const cursors = [
+                    "nwse-resize",
+                    "ns-resize",
+                    "nesw-resize",
+                    "ew-resize",
+                  ];
+                  return (
+                    <svg className="selection">
+                      <polygon points={box.join(" ")} />
+                      {box.map(([x, y], i) => {
+                        const deg =
+                          (((o.angle || 0) + [0, 90, 180, 270][i]) % 360 +
+                            360) %
+                          360;
+                        const sector = Math.round(deg / 45) % 4;
+                        return (
+                          <circle
+                            data-action="size"
+                            key={i}
+                            cx={x}
+                            cy={y}
+                            r="6"
+                            style={{ cursor: cursors[sector] }}
+                          />
+                        );
+                      })}
+                      <circle
+                        className="rotation"
+                        data-action="rotate"
+                        cx={rx}
+                        cy={ry}
+                        r={7}
+                      />
+                    </svg>
+                  );
+                })()}
             </div>
           </div>
           <div className="zoomer">
@@ -3816,7 +4178,11 @@ function App() {
           className={"right" + (prefs.floatInspector ? " floating" : "")}
           style={
             prefs.floatInspector && floatPos
-              ? { left: floatPos[0], top: floatPos[1], right: "auto" }
+              ? {
+                  left: clamp(floatPos[0], 0, Math.max(0, innerWidth - 260)),
+                  top: clamp(floatPos[1], 0, Math.max(0, innerHeight - 160)),
+                  right: "auto",
+                }
               : {}
           }
         >
@@ -3835,12 +4201,12 @@ function App() {
                     clamp(
                       e.clientX - floatDrag.current[0],
                       0,
-                      innerWidth - 260,
+                      Math.max(0, innerWidth - 260),
                     ),
                     clamp(
                       e.clientY - floatDrag.current[1],
                       0,
-                      innerHeight - 160,
+                      Math.max(0, innerHeight - 160),
                     ),
                   ]);
               }}
@@ -3868,6 +4234,27 @@ function App() {
                     <B title="Duplicate" icon={Copy} onClick={duplicate} />
                     <B icon={Trash2} title="Delete" onClick={remove} />
                   </h2>
+                  {selected.length > 1 && (
+                    <div className="multiNotice" role="status">
+                      <span>
+                        {selected.length} selected · inspector edits {o.name}
+                      </span>
+                      <div className="row">
+                        <button onClick={() => applySelection({ group: uid() })}>
+                          Group
+                        </button>
+                        <button
+                          disabled={!o.group}
+                          onClick={() => {
+                            applySelection({ group: null });
+                            Multi([]);
+                          }}
+                        >
+                          Ungroup
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {(o.svg || o.image) && !o.actor && (
                     <B cls="active" onClick={() => Paths(true)}>
                       Edit drawing paths
@@ -3882,7 +4269,11 @@ function App() {
                         dir="auto"
                         value={o.text}
                         onChange={(e) =>
-                          patch(textData(e.target.value, o.font, o.h))
+                          patch(
+                            textData(e.target.value, o.font, o.h),
+                            true,
+                            "item-text:" + o.id,
+                          )
                         }
                       />
                       {!o.svg && (
@@ -3919,6 +4310,7 @@ function App() {
                             )
                               patch({
                                 svg: data.svg,
+                                customInk: true,
                                 w: o.h * data.ratio,
                                 effect: "Draw",
                               });
@@ -4436,7 +4828,8 @@ function App() {
                         icon={Scissors}
                         onClick={() => {
                           let parts = split(o);
-                          if (parts.length < 2) return alert("Only one path");
+                          if (parts.length < 2)
+                            return notify("Only one path");
                           change({
                             items: [
                               ...items.slice(0, index),
@@ -4674,7 +5067,7 @@ function App() {
           </div>
         </aside>
       </section>
-      <footer inert={!!hub}>
+      <footer inert={hasModal}>
         {lesson >= 0 && (
           <div className="lesson">
             <GraduationCap size={20} />
@@ -4682,9 +5075,9 @@ function App() {
             <span>
               {
                 [
-                  "Choose Text on the left. Replace ‘Your text’ in the right panel with your title.",
-                  "Open Library, search for ‘teacher’ and click a drawing. Drag it below your title.",
-                  "Choose Camera, change Pitch and click Set camera. Choose Preview above to watch.",
+                  "Choose Text in the tool bar. Replace ‘Your text’ in the Object inspector with your title.",
+                  "Open Library, search for ‘teacher’ and add a drawing. Drag it below your title.",
+                  "Open Camera, change Pitch and click Set camera. Choose Preview above to watch.",
                   "Press Ctrl+S to save your project. You can reopen it from Project home.",
                   "Choose Export and Save MP4 to share your animation.",
                 ][lesson]
@@ -4706,11 +5099,11 @@ function App() {
         <div className="transport">
           <B
             title="Move selected clip to a new track"
-            disabled={!o}
+            disabled={!o || o.locked}
             onClick={() =>
               patch({
                 lane: Math.max(0, ...plan.map((v) => v.lane)) + 1,
-                at: time ?? 0,
+                at: cursor,
               })
             }
           >
@@ -4722,7 +5115,7 @@ function App() {
             active={desk}
             onClick={() => DeskOpen(!desk)}
           >
-            Timeline
+            Desk
           </B>
           <B icon={SkipBack} onClick={() => seek(0)} title="First frame" />
           <B
@@ -4779,28 +5172,52 @@ function App() {
               max={total || 1}
               value={cursor}
               step=".01"
+              style={{
+                backgroundImage:
+                  "repeating-linear-gradient(90deg, #5a616f 0 1px, transparent 1px " +
+                  Math.max(10, Math.round(scale / 4)) +
+                  "px)",
+              }}
               onChange={(e) => seek(+e.target.value)}
             />
             <div className="camLane">
-              {plan.map((v, i) =>
-                v.lane ? null : (
-                  <button
-                    key={items[i].id}
-                    title={"Camera · " + items[i].name}
-                    style={{
-                      left: (100 * v.draw) / Math.max(1e-6, total) + "%",
-                      width: (100 * items[i].duration) / Math.max(1e-6, total) + "%",
-                    }}
-                    onClick={() => {
-                      choose(items[i]);
-                      A("Camera");
-                      seek(v.draw);
-                    }}
-                  >
-                    ◈ {items[i].keys.length || ""}
-                  </button>
-                ),
-              )}
+              {p.independentCamera && p.cameraCues?.length
+                ? p.cameraCues.map((c, idx) => (
+                    <button
+                      key={idx}
+                      title={"Camera cue · " + c.time.toFixed(2) + "s"}
+                      style={{
+                        left: (100 * c.time) / Math.max(1e-6, total) + "%",
+                      }}
+                      onClick={() => {
+                        seek(c.time);
+                        A("Camera");
+                      }}
+                    >
+                      ◈
+                    </button>
+                  ))
+                : plan.map((v, i) =>
+                    v.lane ? null : (
+                      <button
+                        key={items[i].id}
+                        title={"Camera · " + items[i].name}
+                        style={{
+                          left: (100 * v.draw) / Math.max(1e-6, total) + "%",
+                          width:
+                            (100 * items[i].duration) / Math.max(1e-6, total) +
+                            "%",
+                        }}
+                        onClick={() => {
+                          choose(items[i]);
+                          A("Camera");
+                          seek(v.draw);
+                        }}
+                      >
+                        ◈ {items[i].keys.length || ""}
+                      </button>
+                    ),
+                  )}
               {(p.markers || []).map((m) => (
                 <button
                   key={m.id}
@@ -4825,6 +5242,8 @@ function App() {
                     e.preventDefault();
                     let id = e.dataTransfer.getData("text/plain"),
                       r = e.currentTarget.getBoundingClientRect();
+                    const dragged = items.find((v) => v.id === id);
+                    if (!dragged || dragged.locked) return;
                     change({
                       items: items.map((v) =>
                         v.id === id
@@ -4876,7 +5295,7 @@ function App() {
                           }
                           onBlur={() => Hint("")}
                           onKeyDown={(e) => {
-                            if (["Enter", " "].includes(e.key)) {
+                            if (e.key === "Enter") {
                               e.preventDefault();
                               e.stopPropagation();
                               choose(a);
@@ -4913,7 +5332,7 @@ function App() {
                               (v) =>
                                 v.id === e.dataTransfer.getData("text/plain"),
                             );
-                            if (j < 0) return;
+                            if (j < 0 || items[j].locked) return;
                             if (plan[j].lane !== lane || items[j].at != null) {
                               change({
                                 items: items.map((v, k) =>
@@ -4949,6 +5368,7 @@ function App() {
                                 change,
                                 plan,
                                 p.markers || [],
+                                total,
                               )
                             }
                           />
@@ -5050,7 +5470,12 @@ function App() {
       )}
       {hub && (
         <div className="modal">
-          <div className="hub" role="dialog" aria-label="Project home">
+          <div
+            className="hub"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Project home"
+          >
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
@@ -5058,6 +5483,7 @@ function App() {
               <button
                 className="leave"
                 title="Return to editor"
+                aria-label="Return to editor"
                 onClick={() => Hub("")}
               >
                 <X size={18} />
@@ -5085,6 +5511,7 @@ function App() {
                   </B>
                 </div>
                 <h2>Templates</h2>
+                {opening && <p role="status">Opening project…</p>}
                 <div className="samples">
                   {[
                     [Lightbulb, "Big-Ideas", "Big ideas", "Handwritten titles"],
@@ -5096,7 +5523,11 @@ function App() {
                     ],
                     [Rocket, "Lift-off", "Lift-off", "Motion and camera paths"],
                   ].map(([Icon, id, name, desc]) => (
-                    <button key={id} onClick={() => open("template", id)}>
+                    <button
+                      key={id}
+                      disabled={opening}
+                      onClick={() => open("template", id)}
+                    >
                       <Icon size={27} />
                       <strong>{name}</strong>
                       <small>{desc}</small>
@@ -5106,9 +5537,14 @@ function App() {
                 <Templates
                   choose={(make) =>
                     guard(async () => {
-                      const next = await make();
-                      if (current.current === p)
-                        replace({ ...blank(), ...next }, false, true);
+                      setOpening(true);
+                      try {
+                        const next = await make();
+                        if (current.current === p)
+                          replace({ ...blank(), ...next }, false, true);
+                      } finally {
+                        setOpening(false);
+                      }
                     })
                   }
                 />
@@ -5123,6 +5559,7 @@ function App() {
                     className="entry"
                     key={r.file}
                     title={r.file}
+                    disabled={opening}
                     onClick={() => open("recent", r.file)}
                   >
                     {r.thumbnail && (
@@ -5149,6 +5586,7 @@ function App() {
                   <button
                     className="entry"
                     key={c.id}
+                    disabled={opening}
                     onClick={() => open("copy", c.id)}
                   >
                     {c.name}
@@ -5160,66 +5598,87 @@ function App() {
           </div>
         </div>
       )}
-      {about && info && (
+      {about && (
         <div className="modal">
           <section
             className="dialog about"
             role="dialog"
+            aria-modal="true"
             aria-label="About InkTrail Studio"
           >
-            <div className="row">
-              <img src="./mark.svg" width="60" alt="" />
-              <div>
-                <strong>InkTrail Studio Professional</strong>
-                <br />
-                Version {info.version} · Windows x64
-              </div>
-            </div>
-            <div>
-              Author &nbsp; {info.author}
-              <br />
-              Publisher &nbsp; {info.publisher}
-            </div>
-            <label>
-              <input
-                type="checkbox"
-                disabled={info.locked}
-                checked={info.automatic}
-                onChange={async (e) => {
-                  await api.autoUpdates(e.target.checked);
-                  setInfo(await api.about());
-                }}
-              />{" "}
-              Automatically download updates
-            </label>
-            <div>
-              Check GitHub at startup and daily. Installation requires your
-              approval. Leave off to work offline.
-            </div>
-            <div role="status">{info.message}</div>
-            <div className="row">
-              <button
-                className="primary"
-                disabled={info.locked || info.busy || (info.ready && recording)}
-                onClick={() =>
-                  info.ready
-                    ? guard(() => api.installUpdate())
-                    : api.checkUpdates()
-                }
-              >
-                {info.ready ? "Run Windows Setup" : "Check for updates"}
-              </button>
-              <button onClick={() => setAbout(false)}>Close</button>
-            </div>
+            {info ? (
+              <>
+                <div className="row">
+                  <img src="./mark.svg" width="60" alt="" />
+                  <div>
+                    <strong>InkTrail Studio Professional</strong>
+                    <br />
+                    Version {info.version} · Windows x64
+                  </div>
+                </div>
+                <div>
+                  Author &nbsp; {info.author}
+                  <br />
+                  Publisher &nbsp; {info.publisher}
+                </div>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={info.locked}
+                    checked={info.automatic}
+                    onChange={async (e) => {
+                      await api.autoUpdates(e.target.checked);
+                      setInfo(await api.about());
+                    }}
+                  />{" "}
+                  Automatically download updates
+                </label>
+                <div>
+                  Check GitHub at startup and daily. Installation requires your
+                  approval. Leave off to work offline.
+                </div>
+                <div role="status">{info.message}</div>
+                <div className="row">
+                  <button
+                    className="primary"
+                    disabled={
+                      info.locked || info.busy || (info.ready && recording)
+                    }
+                    onClick={() =>
+                      info.ready
+                        ? guard(() => api.installUpdate())
+                        : api.checkUpdates()
+                    }
+                  >
+                    {info.ready ? "Run Windows Setup" : "Check for updates"}
+                  </button>
+                  <button onClick={() => setAbout(false)}>Close</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p role="status">Loading InkTrail details…</p>
+                <div className="row">
+                  <button onClick={() => setAbout(false)}>Close</button>
+                </div>
+              </>
+            )}
           </section>
         </div>
       )}
       {modal && (
         <div className="modal">
-          <div className="dialog">
+          <div
+            className="dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Export video"
+          >
             <h2>
               Export video{" "}
-              {progress === null && <B icon={X} onClick={() => Z(false)} />}
+              {progress === null && (
+                <B icon={X} title="Close" onClick={() => Z(false)} />
+              )}
             </h2>
             {progress === null ? (
               <>
@@ -5374,16 +5833,30 @@ function App() {
                   </button>
                 )}
 
+                {range === "Selected clips" && !selected.length && (
+                  <p role="alert">
+                    Select at least one clip before exporting Selected clips.
+                  </p>
+                )}
+
                 <B
                   cls="primary"
                   icon={Download}
-                  disabled={!total || recording}
+                  disabled={
+                    !total ||
+                    recording ||
+                    (range === "Selected clips" && !selected.length)
+                  }
                   onClick={() => render()}
                 >
                   Save {format}
                 </B>
                 <button
-                  disabled={!total || recording}
+                  disabled={
+                    !total ||
+                    recording ||
+                    (range === "Selected clips" && !selected.length)
+                  }
                   onClick={() => render(false, p, false, null, true)}
                 >
                   Render {format} in background
@@ -5507,6 +5980,17 @@ function App() {
               </>
             )}
           </div>
+        </div>
+      )}
+      {notice && (
+        <div className="toast" role="alert">
+          <span>{notice}</span>
+          <button
+            aria-label="Dismiss notification"
+            onClick={() => setNotice("")}
+          >
+            ×
+          </button>
         </div>
       )}
     </main>

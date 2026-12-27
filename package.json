@@ -7,7 +7,8 @@
   "scripts": {
     "build": "bash model.sh && node library.cjs && esbuild studio.tsx --loader:.svg=text --bundle --outfile=dist/app.js --minify --legal-comments=external && cp index.html monitor.html monitor.cjs style.css assets/markers.png assets/studio-grips.png assets/grip*.jpeg assets/mark.svg dist/ && cp -r fonts dist/ && node speech-build.cjs && cp node_modules/pptxgenjs/dist/pptxgen.bundle.js dist/slides.js",
     "start": "electron .",
-    "package": "bash package.sh"
+    "package": "bash package.sh",
+    "test": "node characters-test.cjs && node planning-test.cjs && node mastering-test.cjs && node precision-test.cjs && node pace-test.cjs && node projects-test.cjs && node updates-test.cjs && node audit-regression-test.cjs"
   },
   "private": true,
   "devDependencies": {

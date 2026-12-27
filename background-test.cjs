@@ -11,7 +11,7 @@ async function run() {
     strFromU8(unzipSync(fs.readFileSync("Big-Ideas.inktrail"))["board.json"]),
   );
   board.items = [
-    { ...board.items[0], duration: 0.75, transition: 0, pause: 0 },
+    { ...board.items[0], duration: 2.0, transition: 0, pause: 0 },
   ];
   Object.assign(board, {
     width: 320,
@@ -131,6 +131,9 @@ async function run() {
         BrowserWindow.getAllWindows().forEach((w) => w.destroy()),
       )
       .catch(() => {});
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {}
   }
 }
 run().catch((e) => {

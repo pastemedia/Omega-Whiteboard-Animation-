@@ -144,7 +144,11 @@ function ShotPreview({ topic, cover }) {
         );
         if (!live || !rows.length || rows.some((s) => !s)) return;
         Art(rows);
-        timer = setInterval(() => Step((n) => (n + 1) % rows.length), 2500);
+        const reduced = window.matchMedia?.(
+          "(prefers-reduced-motion: reduce)",
+        )?.matches;
+        if (!reduced)
+          timer = setInterval(() => Step((n) => (n + 1) % rows.length), 2500);
       } catch {
         /* Keep the cover visible if this local preview cannot load. */
       }

@@ -81,7 +81,17 @@ export function InlineType({ o, box, apply, close }) {
   function end(commit) {
     if (done.current) return;
     done.current = true;
-    if (commit && value.trim() && value !== o.text) apply(value);
+    if (commit) {
+      if (!value.trim()) {
+        window.dispatchEvent(
+          new CustomEvent("inktrail-notice", {
+            detail: "Text cannot be empty — restored previous text",
+          }),
+        );
+      } else if (value !== o.text) {
+        apply(value);
+      }
+    }
     close();
   }
   const x = Math.min(...box.map((p) => p[0])),
@@ -96,10 +106,15 @@ export function InlineType({ o, box, apply, close }) {
         top: Math.max(0, y),
         left: Math.max(0, x),
         width: Math.max(150, Math.max(...box.map((p) => p[0])) - x),
-        fontSize: clamp(Math.abs(box[3][1] - box[0][1]) * 0.55, 16, 48),
+        fontSize: clamp(
+          Math.hypot(box[3][0] - box[0][0], box[3][1] - box[0][1]) * 0.55,
+          16,
+          48,
+        ),
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Escape") end(false);
@@ -113,7 +128,27 @@ export function InlineType({ o, box, apply, close }) {
     />
   );
 }
-export function trim(e, item, items, scale, change, plan, markers) {
+export function computeTrimDuration(
+  baseDuration,
+  deltaPx,
+  pxPerSec,
+  at,
+  points = [],
+  bypassSnap = false,
+) {
+  const rate = pxPerSec > 0 ? pxPerSec : 1;
+  let duration = Math.max(0.1, baseDuration + deltaPx / rate);
+  if (!bypassSnap) {
+    for (const target of points) {
+      if (target - at >= 0.1 && Math.abs(target - at - duration) * rate < 6) {
+        duration = target - at;
+        break;
+      }
+    }
+  }
+  return Math.round(duration * 100) / 100;
+}
+export function trim(e, item, items, scale, change, plan, markers, total = 0) {
   e.stopPropagation();
   e.preventDefault();
   if (item.locked) return;
@@ -121,6 +156,8 @@ export function trim(e, item, items, scale, change, plan, markers) {
     handle = e.currentTarget,
     clip = handle.parentElement,
     base = clip.getBoundingClientRect().width;
+  const laneWidth = clip.parentElement?.getBoundingClientRect().width || 0;
+  const pxPerSec = total > 0 && laneWidth > 0 ? laneWidth / total : scale;
   let duration = item.duration;
   const at = plan[items.indexOf(item)].draw;
   const points = [
@@ -129,8 +166,10 @@ export function trim(e, item, items, scale, change, plan, markers) {
   ];
   const ac = new AbortController();
   const old = clip.style.width;
+  clip.classList.add("trimming");
   const finish = (event) => {
     ac.abort();
+    clip.classList.remove("trimming");
     clip.style.width = old;
     delete handle.dataset.value;
     if (
@@ -147,19 +186,16 @@ export function trim(e, item, items, scale, change, plan, markers) {
       finish(null);
       return;
     }
-    duration = Math.max(0.1, item.duration + (event.clientX - start) / scale);
-    if (!event.altKey)
-      for (const target of points)
-        if (
-          target - at >= 0.1 &&
-          Math.abs(target - at - duration) * scale < 6
-        ) {
-          duration = target - at;
-          break;
-        }
-    duration = Math.round(duration * 100) / 100;
+    duration = computeTrimDuration(
+      item.duration,
+      event.clientX - start,
+      pxPerSec,
+      at,
+      points,
+      event.altKey,
+    );
     clip.style.width =
-      Math.max(12, base + (duration - item.duration) * scale) + "px";
+      Math.max(12, base + (duration - item.duration) * pxPerSec) + "px";
     handle.dataset.value = duration + "s";
   };
   window.addEventListener("pointermove", move, { signal: ac.signal });

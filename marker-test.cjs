@@ -23,6 +23,12 @@ async function test() {
   });
   try {
     const page = await app.firstWindow({ timeout: 120000 });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+    page.on("dialog", async (d) => {
+      errors.push("dialog: " + d.message());
+      await d.dismiss();
+    });
     await page.context().setOffline(true);
     const src = require("esbuild").buildSync({
       stdin: {
@@ -71,12 +77,16 @@ async function test() {
     console.log(dir, r.tests);
     assert.equal(r.tests.length, 12);
     assert.ok(r.tests.every(([, count]) => count > 0));
+    assert.deepEqual(errors, []);
   } finally {
     await app
       .evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows().forEach((w) => w.destroy()),
       )
       .catch(() => {});
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {}
   }
 }
 test().catch((e) => {

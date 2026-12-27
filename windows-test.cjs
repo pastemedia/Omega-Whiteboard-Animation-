@@ -1,17 +1,25 @@
 const { _electron } = require("playwright-core");
 const assert = require("node:assert/strict");
 const path = require("node:path"),
-  fs = require("node:fs");
+  fs = require("node:fs"),
+  os = require("node:os");
 async function run() {
+  const userDataDir = fs.mkdtempSync(
+    path.join(process.env.RUNNER_TEMP || os.tmpdir(), "InkTrailTest-"),
+  );
+  const errors = [];
   const app = await _electron.launch({
     executablePath: process.env.INK_EXE,
-    args: [
-      "--user-data-dir=" + path.join(process.env.RUNNER_TEMP, "InkTrailTest"),
-    ],
+    args: ["--user-data-dir=" + userDataDir],
     timeout: 90000,
   });
   try {
     const page = await app.firstWindow({ timeout: 60000 });
+    page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+    page.on("dialog", async (d) => {
+      errors.push("dialog: " + d.message());
+      await d.dismiss();
+    });
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
     assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
@@ -55,7 +63,6 @@ async function run() {
       .getByLabel("Typeface")
       .selectOption({ label: "Noto Sans Meetei Mayek" });
     await page.getByText("Trace handwriting", { exact: true }).click();
-    await page.getByText("Trace handwriting", { exact: true }).waitFor();
     await page.getByText("Edit drawing paths", { exact: true }).waitFor();
     await page.getByText("Edit drawing paths", { exact: true }).click();
     await page.getByLabel("Keep this stroke in place during planning").check();
@@ -179,15 +186,19 @@ async function run() {
         .readdirSync(path.join(dir, "recovery"))
         .some((f) => f.endsWith(".inktrail")),
     );
+    assert.deepEqual(errors, []);
     console.log(
       "Installed Windows app opened offline, loaded artwork, edited text and wrote recovery data",
     );
   } finally {
     await app
       .evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()[0].destroy(),
+        BrowserWindow.getAllWindows().forEach((w) => w.destroy()),
       )
       .catch(() => {});
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true });
+    } catch {}
   }
 }
 run().catch((e) => {

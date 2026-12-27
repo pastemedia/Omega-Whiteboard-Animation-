@@ -79,6 +79,7 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
     if (body)
       patch({
         effect: "Draw",
+        customInk: true,
         w: (o.h * x) / 128,
         svg:
           '<svg viewBox="0 0 ' +
@@ -293,13 +294,31 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
               });
               S(key);
             } catch (err) {
-              alert(err?.message || "Invalid handwriting style");
+              window.dispatchEvent(
+                new CustomEvent("inktrail-notice", {
+                  detail: err?.message || "Invalid handwriting style",
+                }),
+              );
             }
           }}
         />
       </label>
       <small>{Object.keys(bank[style] || {}).join(" · ")}</small>
-      <button onClick={async () => write(o.text)}>Apply handwriting</button>
+      <button
+        onClick={() => {
+          try {
+            write(o.text);
+          } catch (err) {
+            window.dispatchEvent(
+              new CustomEvent("inktrail-notice", {
+                detail: err?.message || String(err),
+              }),
+            );
+          }
+        }}
+      >
+        Apply handwriting
+      </button>
     </details>
   );
 }
@@ -590,13 +609,16 @@ export function Storyboard({
         <input
           type="checkbox"
           checked={sync}
+          disabled={p.items.length > 0}
           onChange={(e) => Sync(e.target.checked)}
         />{" "}
         Follow script with timed camera
       </label>
-      {sync && (
+      {(sync || p.items.length > 0) && (
         <small>
-          Replaces the independent camera track. Use on an empty board.
+          {p.items.length > 0
+            ? "Clear the board to use timed script camera."
+            : "Replaces the independent camera track. Use on an empty board."}
         </small>
       )}
 
@@ -724,11 +746,16 @@ export function Storyboard({
         />{" "}
         Add timed script captions
       </label>
+      {count > 120 && (
+        <small role="alert">Shorten script to 120 shots or fewer.</small>
+      )}
       <button
         className="primary"
-        disabled={busy || !count}
+        disabled={busy || !count || count > 120}
         onClick={() =>
           work("Matching artwork", async () => {
+            if (sync && p.items.length)
+              throw Error("Use timed script camera on an empty board.");
             const voice = channels(p).find((t) => t.role === "Voice");
             const duration =
               fit && voice && !p.items.length
@@ -781,8 +808,6 @@ export function Storyboard({
             const timeline = schedule(appended);
             const cameraCues = [],
               presenters = [];
-            if (sync && p.items.length)
-              throw Error("Use timed script camera on an empty board.");
             for (let i = 0; i < lines.length; i++) {
               const item = next.items[2 * i],
                 s = timeline[p.items.length + 2 * i],
@@ -939,6 +964,9 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
     "rowHeight",
     "timelineHeight",
     "command",
+    "keys",
+    "safeZones",
+    "flight",
   ];
   const missing = [
     ...new Set(
@@ -947,6 +975,9 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
         .map((a) => a.font),
     ),
   ];
+  const matchingActions = Object.entries(actions).filter(([name]) =>
+    name.toLowerCase().includes(q.toLowerCase()),
+  );
   return (
     <div
       className="modal room"
@@ -954,7 +985,12 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
         if (e.currentTarget === e.target) close();
       }}
     >
-      <div className="hub" role="dialog" aria-label="Workspace settings">
+      <div
+        className="hub"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Workspace settings"
+      >
         <div className="row">
           <b>Workspace</b>
           <button className="leave" onClick={close}>
@@ -966,22 +1002,30 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
           placeholder="Search commands and help"
           value={q}
           onChange={(e) => Q(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && matchingActions.length > 0) {
+              e.preventDefault();
+              close();
+              matchingActions[0][1]();
+            }
+          }}
         />
         <div className="commands">
-          {Object.entries(actions)
-            .filter(([name]) => name.toLowerCase().includes(q.toLowerCase()))
-            .map(([name, fn]) => (
-              <button
-                key={name}
-                onClick={() => {
-                  close();
-                  fn();
-                }}
-              >
-                {name}
-              </button>
-            ))}
+          {matchingActions.map(([name, fn]) => (
+            <button
+              key={name}
+              onClick={() => {
+                close();
+                fn();
+              }}
+            >
+              {name}
+            </button>
+          ))}
         </div>
+        {q && (
+          <button onClick={() => Q("")}>Clear search to show settings</button>
+        )}
         {!q && (
           <>
             <Display {...{ prefs, savePrefs }} />

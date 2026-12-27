@@ -33,12 +33,31 @@ tone[10] = 1;
 assert.ok(mixGain(data, -14) <= 0.89);
 const { Worker } = require("node:worker_threads");
 const worker = new Worker(require.resolve("./trace-worker.cjs"));
-worker.once("message", (r) => {
-  assert.ok(r.svg, r.error);
-  assert.equal(r.svg.match(/<path /g).length, 1);
-  console.log(
-    "Integrated loudness, silence, peak guard and shadowed line scan passed",
-  );
+let done = false;
+worker.once("error", (err) => {
+  console.error(err);
+  process.exit(1);
+});
+worker.once("exit", (code) => {
+  if (!done) {
+    console.error("trace-worker exited unexpectedly", code);
+    process.exit(1);
+  }
+});
+worker.once("message", async (r) => {
+  done = true;
+  try {
+    assert.ok(r.svg, r.error);
+    assert.equal(r.svg.match(/<path /g).length, 1);
+    console.log(
+      "Integrated loudness, silence, peak guard and shadowed line scan passed",
+    );
+  } catch (err) {
+    console.error(err);
+    process.exitCode = 1;
+  } finally {
+    await worker.terminate();
+  }
 });
 const rgba = Uint8Array.from({ length: 64 * 64 * 4 }, (_, i) =>
   Math.floor(i / 256) === 32 ? 12 : 130,

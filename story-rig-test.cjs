@@ -23,6 +23,12 @@ async function test() {
   });
   try {
     const page = await app.firstWindow({ timeout: 120000 });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+    page.on("dialog", async (d) => {
+      errors.push("dialog: " + d.message());
+      await d.dismiss();
+    });
     const blocked = await app.evaluate(async ({ net }) => {
       try {
         await net.fetch("https://offline-check.invalid/");
@@ -117,6 +123,7 @@ async function test() {
       .getByRole("button", { name: "Add character", exact: true })
       .click();
     await page.locator(".clip").first().waitFor();
+    assert.deepEqual(errors, []);
     console.log("Offline skeleton drag, key and insert passed");
   } finally {
     await app
@@ -124,6 +131,9 @@ async function test() {
         BrowserWindow.getAllWindows().forEach((w) => w.destroy()),
       )
       .catch(() => {});
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {}
   }
 }
 test().catch((e) => {

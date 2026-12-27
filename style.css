@@ -187,7 +187,6 @@ aside {
   width: 275px;
   min-width: 220px;
   max-width: 400px;
-  resize: horizontal;
   overflow: hidden;
 }
 .right {
@@ -285,7 +284,8 @@ h3 {
   position: relative;
   overflow: hidden;
 }
-.tile:hover {
+.tile:hover,
+.tile:focus-visible {
   box-shadow: inset 0 0 0 3px var(--mint);
 }
 .tile button {
@@ -296,12 +296,18 @@ h3 {
   display: none;
   background: #232635ef;
 }
+.tile button.delMine {
+  left: 3px;
+  right: auto;
+  top: 3px;
+}
 .tile button:last-child {
   top: auto;
   bottom: 3px;
 }
 .tile button.active,
-.tile:hover button {
+.tile:hover button,
+.tile:focus-within button {
   display: flex;
 }
 .tile svg {
@@ -314,16 +320,29 @@ img {
   object-fit: contain;
 }
 .file input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 .file svg {
   width: 15px;
   height: 15px;
 }
 label.file {
+  position: relative;
   border: 1px solid #414754;
   flex: auto;
   font-size: 12px;
+}
+label.file:focus-within {
+  outline: 2px solid #2abbac;
+  outline-offset: 2px;
 }
 .workspace {
   flex: 1;
@@ -373,7 +392,6 @@ label.file {
   background-image:
     linear-gradient(#12112222 1px, transparent 1px),
     linear-gradient(90deg, #12112222 1px, transparent 1px);
-  background-position: center;
 }
 .selection polygon {
   fill: none;
@@ -384,7 +402,6 @@ label.file {
   stroke: #009f89;
   stroke-width: 1.5;
   fill: #fff;
-  cursor: nwse-resize;
   pointer-events: all;
 }
 .selection .rotation {
@@ -535,6 +552,10 @@ code {
 .clip.selected {
   background: #263e42;
   border-color: #65d4bf;
+}
+.clip.trimming {
+  overflow: visible;
+  z-index: 10;
 }
 .clip b {
   font-size: 12px;
@@ -1456,6 +1477,23 @@ main[data-theme="Daylight"] .workspace .zoomer {
 main[data-theme="Daylight"] .storyGrid small {
   color: #006b5e;
 }
+main[data-theme="Daylight"] .lesson {
+  background: #d9f2ec;
+  color: #103833;
+  border-color: #79c4b5;
+}
+main[data-theme="Daylight"] .wave span {
+  background: #edf3f8e6;
+  color: #152f46;
+}
+main[data-theme="Daylight"] .route10 {
+  background: #e4eef7;
+  color: #152f46;
+}
+main[data-theme="Daylight"] .runningExport {
+  background: #c4eae2;
+  color: #0b3c34;
+}
 @media (max-width: 1200px) {
   header {
     padding: 0 6px;
@@ -1643,7 +1681,11 @@ main[data-layout="Whiteboard"] aside.right {
   top: 20%;
   background: #123647;
   color: #fff;
-  padding: 3px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  white-space: nowrap;
+  z-index: 11;
 }
 .right.floating {
   position: fixed;
@@ -1908,9 +1950,53 @@ main[data-theme="High contrast"] :is(aside,footer,header,.transport,.tabs,.hub,.
 main[data-theme="High contrast"] :is(small,label,summary,p,h2) {color:#f2f7ff;font-size:max(13px,1em)}
 main[data-theme="High contrast"] :is(input,select,textarea,button,.clip) {background:#101929;color:white;border:1px solid #adbbcd}
 main[data-theme="High contrast"] :is(button.active,button.primary,button:hover,.clip.selected) {background:#99ffdf;color:#061325}
+main[data-theme="High contrast"] :is(button.active,button.primary,button:hover,.clip.selected) :is(small,span,b,strong,svg) {color:#061325}
 main[data-theme="High contrast"] .clip.selected :is(b,small){color:#061325}
 main[data-theme="High contrast"] :focus-visible {outline:3px solid #ffdd60}
+main[data-theme="High contrast"] label.file:focus-within {outline:3px solid #ffdd60}
 .storyGrid button canvas.hoverInk {width:40%;max-width:100px;flex:none;height:auto}
 .storyGrid button div:has(canvas) {padding:6px 10px;gap:6px;font-size:14px}
 .storyGrid button div:has(canvas) strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 .runningExport {font-variant-numeric:tabular-nums;color:var(--mint);background:#183636}
+.toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 30;
+  max-width: min(440px, 90vw);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #3b1721;
+  color: #fff;
+  border: 1px solid #f07b8f;
+  box-shadow: 0 10px 30px #0006;
+  font-size: 13px;
+}
+.toast button {
+  padding: 2px 7px;
+  min-width: 24px;
+  flex: none;
+}
+main[data-theme="Daylight"] .toast {
+  background: #fff0f2;
+  color: #5c1020;
+  border-color: #d6556e;
+}
+main[data-theme="High contrast"] .toast {
+  background: #101929;
+  color: #fff;
+  border: 2px solid #ffdd60;
+}
+.multiNotice {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: #20bca318;
+  border: 1px solid #58d8ba66;
+  font-size: 12px;
+}

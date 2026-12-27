@@ -81,7 +81,8 @@ export async function scanBoard(p, total, rate, signal, tick) {
   }
 }
 export function GapReview({ p, total, plan, change, jump }) {
-  const current = useRef(null);
+  const current = useRef(null),
+    skipClearRef = useRef(false);
   const [progress, setProgress] = useState(null),
     [ranges, setRanges] = useState(null),
     [quick, setQuick] = useState(total > 60),
@@ -92,6 +93,10 @@ export function GapReview({ p, total, plan, change, jump }) {
     setProgress(null);
   };
   useEffect(() => {
+    if (skipClearRef.current) {
+      skipClearRef.current = false;
+      return;
+    }
     cancel();
     setRanges(null);
     setMessage("");
@@ -144,6 +149,12 @@ export function GapReview({ p, total, plan, change, jump }) {
             />{" "}
             Quick scan · 4 samples per second
           </label>
+          {quick && (
+            <small>
+              Quick scan previews 4 fps. Uncheck for frame-accurate ‘Hold then
+              cut’ fixes.
+            </small>
+          )}
           {progress == null ? (
             <button onClick={run}>
               Scan {quick ? "preview" : "every frame"}
@@ -171,9 +182,13 @@ export function GapReview({ p, total, plan, change, jump }) {
                     </button>
                     {index > 0 && (
                       <button
-                        onClick={() =>
-                          change({ items: holdThenCut(p.items, index) })
-                        }
+                        onClick={() => {
+                          skipClearRef.current = true;
+                          setRanges((prev) =>
+                            prev ? prev.filter((item) => item !== r) : prev,
+                          );
+                          change({ items: holdThenCut(p.items, index) });
+                        }}
                       >
                         Hold then cut
                       </button>

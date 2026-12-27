@@ -195,11 +195,16 @@ export const TracePanel = React.memo(function TracePanel({
     );
   }
   function load(list) {
-    setFiles(
-      [...list].filter((f) => /\.(jpg|jpeg|png|webp|bmp|gif)$/i.test(f.name)),
-    );
+    const all = [...list];
+    const ok = all.filter((f) => /\.(jpg|jpeg|png|webp|bmp|gif)$/i.test(f.name));
+    const skipped = all.length - ok.length;
+    setFiles(ok);
     setDone([]);
-    report([]);
+    report(
+      skipped
+        ? [skipped + " unsupported file" + (skipped === 1 ? "" : "s") + " skipped."]
+        : [],
+    );
     mark(false);
   }
   async function run() {
@@ -315,7 +320,12 @@ export const TracePanel = React.memo(function TracePanel({
         {settings.mode !== "Colour poster" ? (
           <>
             {field("threshold", "Ink threshold", 1, 254)}
-            {check("adaptive", "Adaptive lighting")}
+            {check(
+              "adaptive",
+              settings.mode === "Centreline"
+                ? "Adaptive lighting (uneven paper)"
+                : "Adaptive lighting",
+            )}
             {settings.mode === "Centreline" && (
               <p>
                 Use dark strokes on white paper. Curves follow the centre of
@@ -335,6 +345,16 @@ export const TracePanel = React.memo(function TracePanel({
         {field("detail", "Long edge (px)", 256, 2048, 128)}
         {field("smooth", "Smoothing", 0, 4, 0.25)}
         {field("dust", "Dust filter", 0, 16)}
+        {!!files.length && (
+          <small role="status">
+            Queued:{" "}
+            {files
+              .slice(0, 6)
+              .map((f) => f.name)
+              .join(", ")}
+            {files.length > 6 ? " … and " + (files.length - 6) + " more" : ""}
+          </small>
+        )}
         <button className="primary wide" disabled={!files.length} onClick={run}>
           Trace {files.length || ""} images
         </button>

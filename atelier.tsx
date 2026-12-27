@@ -61,11 +61,14 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
     });
 
   const actors = prefs.actors || [];
+  const dirtyActor =
+    !!o?.actor && JSON.stringify(cfg) !== JSON.stringify(o.actor);
+  const matchedProfile = actors.find((a) => a.name === cfg.name);
   const field = (key, label, list, index = false) => (
     <label>
       {label}
       <select
-        value={cfg[key]}
+        value={key === "eyewear" ? cfg[key] || "None" : cfg[key]}
         onChange={(e) =>
           set({ ...cfg, [key]: index ? +e.target.value : e.target.value })
         }
@@ -140,6 +143,18 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
             </option>
           ))}
         </select>
+        {matchedProfile && (
+          <button
+            title="Delete saved profile"
+            onClick={() =>
+              save({
+                actors: actors.filter((a) => a.name !== cfg.name),
+              })
+            }
+          >
+            Delete profile
+          </button>
+        )}
       </div>
       <div className="row">
         <button
@@ -165,6 +180,11 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
         </button>
         {o?.actor && <button onClick={() => patch(makeData())}>Apply</button>}
       </div>
+      {dirtyActor && (
+        <small role="status">
+          Unsaved character edits — click Apply to update board
+        </small>
+      )}
       <details>
         <summary>Motion presets</summary>
         <p>
@@ -538,180 +558,193 @@ export function Cast({ catalog=[], o, patch, prefs, save, view, add, project }) 
           ))}
         </details>
       )}
-      <div className="fields">
-        <label>
-          <input
-            type="checkbox"
-            checked={!!cfg.gait}
-            onChange={(e) => set({ ...cfg, gait: e.target.checked })}
-          />{" "}
-          Level stance for Walking
-        </label>
-        {field("action", "Activity", rig.actions)}
-        {field("leftProp", "Hold in left hand", [
-          "None",
-          "Pen",
-          "Flag",
-          "Phone",
-          "Book",
-          "Microphone",
-        ])}
-        {Object.entries({
-          tempo: ["Motion speed", 0.25, 3, 1],
-          sway: ["Head sway", 0, 12, 0],
-          emotionAt: ["Expression change", 0, 1, 0.6],
-        }).map(([key, [title, min, max, def]]) => (
-          <label key={key}>
-            {title} <output>{cfg[key] ?? def}</output>
-            <input
-              type="range"
-              min={min}
-              max={max}
-              step={0.05}
-              value={cfg[key] ?? def}
-              onChange={(e) => set({ ...cfg, [key]: +e.target.value })}
-            />
-          </label>
-        ))}
-        {field("prop", "Hold in right hand", [
-          "None",
-          "Pen",
-          "Flag",
-          "Phone",
-          "Book",
-          "Microphone",
-        ])}
-        {field("gesture", "Gesture", ["Auto", "Point", "Open"])}
-        <label>
-          Speaker
-          <select
-            value={cfg.speaker || ""}
-            onChange={(e) => set({ ...cfg, speaker: e.target.value })}
-          >
-            <option value="">Any voice</option>
-            {channels(project)
-              .filter((t) => t.role === "Voice")
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
+      {cfg.cutout ? (
+        <p>
+          Articulated SVG &amp; Story cast figures use Skeleton and Motion
+          presets above.
+        </p>
+      ) : (
+        <>
+          <div className="fields">
+            <label>
+              <input
+                type="checkbox"
+                checked={!!cfg.gait}
+                onChange={(e) => set({ ...cfg, gait: e.target.checked })}
+              />{" "}
+              Level stance for Walking
+            </label>
+            {field("action", "Activity", rig.actions)}
+            {field("leftProp", "Hold in left hand", [
+              "None",
+              "Pen",
+              "Flag",
+              "Phone",
+              "Book",
+              "Microphone",
+            ])}
+            {Object.entries({
+              tempo: ["Motion speed", 0.25, 3, 1],
+              sway: ["Head sway", 0, 12, 0],
+              emotionAt: ["Expression change", 0, 1, 0.6],
+            }).map(([key, [title, min, max, def]]) => (
+              <label key={key}>
+                {title} <output>{cfg[key] ?? def}</output>
+                <input
+                  type="range"
+                  min={min}
+                  max={max}
+                  step={0.05}
+                  value={cfg[key] ?? def}
+                  onChange={(e) => set({ ...cfg, [key]: +e.target.value })}
+                />
+              </label>
+            ))}
+            {field("prop", "Hold in right hand", [
+              "None",
+              "Pen",
+              "Flag",
+              "Phone",
+              "Book",
+              "Microphone",
+            ])}
+            {field("gesture", "Gesture", ["Auto", "Point", "Open"])}
+            <label>
+              Speaker
+              <select
+                value={cfg.speaker || ""}
+                onChange={(e) => set({ ...cfg, speaker: e.target.value })}
+              >
+                <option value="">Any voice</option>
+                {channels(project)
+                  .filter((t) => t.role === "Voice")
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!cfg.alive}
+                onChange={(e) => set({ ...cfg, alive: e.target.checked })}
+              />
+              Blink and glance
+            </label>
+            <label>
+              Gaze
+              <input
+                type="range"
+                min="-3"
+                max="3"
+                value={cfg.gaze || 0}
+                onChange={(e) => set({ ...cfg, gaze: +e.target.value })}
+              />
+            </label>
+            <label>
+              Head size
+              <input
+                type="range"
+                min=".8"
+                max="1.16"
+                step=".02"
+                value={cfg.headScale || 1}
+                onChange={(e) => set({ ...cfg, headScale: +e.target.value })}
+              />
+            </label>
+            {field("age", "Age", ["Child", "Adult", "Senior"])}
+            {field(
+              "base",
+              "Face",
+              rig.cast.map((a) => a[0]),
+              true,
+            )}
+            {field(
+              "haircut",
+              "Hair",
+              [
+                "Bun",
+                "Curls",
+                "Braids",
+                "Cap",
+                "Headscarf",
+                "Short",
+                "Silver bun",
+                "Turban",
+              ],
+              true,
+            )}
+            {field(
+              "outfit",
+              "Clothing",
+              [
+                "Collar",
+                "Stripes",
+                "Overalls",
+                "Star",
+                "Border",
+                "Pocket",
+                "Buttons",
+                "Tie",
+              ],
+              true,
+            )}
+            {field("eyewear", "Eyewear", ["None", "Round", "Square"])}
+            {field("details", "Face details", [
+              "None",
+              "Freckles",
+              "Moustache",
+            ])}
+            {field("uniform", "Workwear", ["None", "Clinic", "Studio", "Site"])}
+            {field("shoes", "Shoes", ["White", "Ink", "Gold", "Coral", "Mint"])}
+            {field("mood", "Expression", rig.moods, true)}
+          </div>
+          <label>
+            Expression at {Math.round((cfg.emotionAt ?? 0.6) * 100)}%
+            <select
+              value={cfg.endMood}
+              onChange={(e) => set({ ...cfg, endMood: +e.target.value })}
+            >
+              <option value="-1">Keep expression</option>
+              {rig.moods.map((s, i) => (
+                <option key={s} value={i}>
+                  {s}
                 </option>
               ))}
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={!!cfg.alive}
-            onChange={(e) => set({ ...cfg, alive: e.target.checked })}
-          />
-          Blink and glance
-        </label>
-        <label>
-          Gaze
-          <input
-            type="range"
-            min="-3"
-            max="3"
-            value={cfg.gaze || 0}
-            onChange={(e) => set({ ...cfg, gaze: +e.target.value })}
-          />
-        </label>
-        <label>
-          Head size
-          <input
-            type="range"
-            min=".8"
-            max="1.16"
-            step=".02"
-            value={cfg.headScale || 1}
-            onChange={(e) => set({ ...cfg, headScale: +e.target.value })}
-          />
-        </label>
-        {field("age", "Age", ["Child", "Adult", "Senior"])}
-        {field(
-          "base",
-          "Face",
-          rig.cast.map((a) => a[0]),
-          true,
-        )}
-        {field(
-          "haircut",
-          "Hair",
-          [
-            "Bun",
-            "Curls",
-            "Braids",
-            "Cap",
-            "Headscarf",
-            "Short",
-            "Silver bun",
-            "Turban",
-          ],
-          true,
-        )}
-        {field(
-          "outfit",
-          "Clothing",
-          [
-            "Collar",
-            "Stripes",
-            "Overalls",
-            "Star",
-            "Border",
-            "Pocket",
-            "Buttons",
-            "Tie",
-          ],
-          true,
-        )}
-        {field("eyewear", "Eyewear", ["", "None", "Round", "Square"])}
-        {field("details", "Face details", ["None", "Freckles", "Moustache"])}
-        {field("uniform", "Workwear", ["None", "Clinic", "Studio", "Site"])}
-        {field("shoes", "Shoes", ["White", "Ink", "Gold", "Coral", "Mint"])}
-        {field("mood", "Expression", rig.moods, true)}
-      </div>
-      <label>
-        Expression at 60%
-        <select
-          value={cfg.endMood}
-          onChange={(e) => set({ ...cfg, endMood: +e.target.value })}
-        >
-          <option value="-1">Keep expression</option>
-          {rig.moods.map((s, i) => (
-            <option key={s} value={i}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="row">
-        {["skin", "shirt", "hair"].map((k) => (
-          <label key={k}>
-            {k}
-            <input
-              type="color"
-              value={cfg[k]}
-              onChange={(e) => set({ ...cfg, [k]: e.target.value })}
-            />
+            </select>
           </label>
-        ))}
-      </div>
-      <label>
-        <input
-          type="checkbox"
-          checked={!!cfg.traditional}
-          onChange={() => set({ ...cfg, traditional: !cfg.traditional })}
-        />{" "}
-        Woven sash and wrap
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          checked={cfg.sync}
-          onChange={() => set({ ...cfg, sync: !cfg.sync })}
-        />{" "}
-        Sync mouth to Voice cues or volume
-      </label>
+          <div className="row">
+            {["skin", "shirt", "hair"].map((k) => (
+              <label key={k}>
+                {k}
+                <input
+                  type="color"
+                  value={cfg[k]}
+                  onChange={(e) => set({ ...cfg, [k]: e.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!cfg.traditional}
+              onChange={() => set({ ...cfg, traditional: !cfg.traditional })}
+            />{" "}
+            Woven sash and wrap
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={cfg.sync}
+              onChange={() => set({ ...cfg, sync: !cfg.sync })}
+            />{" "}
+            Sync mouth to Voice cues or volume
+          </label>
+        </>
+      )}
       <p>
         Walking and Talking animate during playback. Add a movement preset to
         travel across the board.
@@ -726,11 +759,17 @@ export function StrokeEditor({ o, patch, close }) {
     () => (o.svg ? url(o.svg) : o.image),
     [o.svg, o.image],
   );
-  const [rows, setRows] = useState(geom?.paths || []),
+  const [rows, setRowsRaw] = useState(geom?.paths || []),
     [sel, S] = useState(0),
     [route, R] = useState(o.route || []),
+    [strokes, setStrokes] = useState(o.route?.length ? [o.route.length] : []),
+    [orderDirty, setOrderDirty] = useState(false),
     [brush, B] = useState(o.brush || 0.18),
     [mode, M] = useState(geom ? "Order" : "Reveal");
+  const setRows = (next) => {
+    setOrderDirty(true);
+    setRowsRaw(next);
+  };
   const [clean, Clean] = useState(false),
     [scan, Scan] = useState(false);
   const [showLifts, Lifts] = useState(false),
@@ -812,7 +851,7 @@ export function StrokeEditor({ o, patch, close }) {
     patch({
       svg,
       pathSource: geom ? o.pathSource || o.svg : undefined,
-      route: mode === "Reveal" ? route : [],
+      route: mode === "Reveal" ? route : orderDirty ? [] : o.route || [],
       brush,
       effect: "Draw",
     });
@@ -820,7 +859,7 @@ export function StrokeEditor({ o, patch, close }) {
   }
   return (
     <div className="modal">
-      <div className="hub">
+      <div className="hub" role="dialog" aria-modal="true" aria-label="Drawing paths">
         <div className="row">
           <h2>Drawing paths</h2>
           {geom && (
@@ -851,13 +890,19 @@ export function StrokeEditor({ o, patch, close }) {
                 if (mode === "Reveal") {
                   drawing.current = true;
                   e.currentTarget.setPointerCapture(e.pointerId);
-                  R([...route, point(e)]);
+                  R((prev) => [...prev, point(e)]);
+                  setStrokes((prev) => [...prev, 1]);
                 }
               }}
               onPointerMove={(e) => {
                 if (drawing.current) {
                   const pt = point(e);
                   R((prev) => [...prev, pt]);
+                  setStrokes((prev) =>
+                    prev.length
+                      ? [...prev.slice(0, -1), prev.at(-1) + 1]
+                      : [1],
+                  );
                 }
               }}
               onPointerUp={() => (drawing.current = false)}
@@ -1093,7 +1138,26 @@ export function StrokeEditor({ o, patch, close }) {
                     onChange={(e) => B(+e.target.value)}
                   />
                 </label>
-                <button onClick={() => R([])}>Clear route</button>
+                <div className="row">
+                  <button
+                    disabled={!strokes.length}
+                    onClick={() => {
+                      const drop = strokes.at(-1) || 0;
+                      setStrokes((prev) => prev.slice(0, -1));
+                      R((prev) => prev.slice(0, Math.max(0, prev.length - drop)));
+                    }}
+                  >
+                    Undo stroke
+                  </button>
+                  <button
+                    onClick={() => {
+                      R([]);
+                      setStrokes([]);
+                    }}
+                  >
+                    Clear route
+                  </button>
+                </div>
                 <small>{route.length} points</small>
               </>
             )}
@@ -1199,6 +1263,12 @@ export const Local = React.memo(function Local({
     status(name + "…");
     try {
       await fn();
+    } catch (err) {
+      window.dispatchEvent(
+        new CustomEvent("inktrail-notice", {
+          detail: err?.message || String(err),
+        }),
+      );
     } finally {
       status("");
     }
@@ -1484,77 +1554,85 @@ function Cutout({ cfg, set }) {
             const file = e.target.files[0];
             if (!file) return;
             e.target.value = "";
-            const { paths, w, h } = parse(await file.text());
-            if (paths.length > 600)
-              throw Error("Use up to 600 paths in a cutout");
-            const joints = paths.map((q) => {
-              const known = bones.find((k) => k.toLowerCase() === q.jointName);
-              if (known || !suggest) return known || "Fixed";
-              let xs = [],
-                ys = [];
-              for (let n = 0; n <= 16; n++) {
-                const pt = q.node.getPointAtLength((q.len * n) / 16);
-                xs.push(pt.x / w);
-                ys.push(pt.y / h);
-              }
-              if (
-                Math.max(...ys) - Math.min(...ys) > 0.46 ||
-                Math.max(...xs) - Math.min(...xs) > 0.62
-              )
+            try {
+              const { paths, w, h } = parse(await file.text());
+              if (paths.length > 600)
+                throw Error("Use up to 600 paths in a cutout");
+              const joints = paths.map((q) => {
+                const known = bones.find(
+                  (k) => k.toLowerCase() === q.jointName,
+                );
+                if (known || !suggest) return known || "Fixed";
+                let xs = [],
+                  ys = [];
+                for (let n = 0; n <= 16; n++) {
+                  const pt = q.node.getPointAtLength((q.len * n) / 16);
+                  xs.push(pt.x / w);
+                  ys.push(pt.y / h);
+                }
+                if (
+                  Math.max(...ys) - Math.min(...ys) > 0.46 ||
+                  Math.max(...xs) - Math.min(...xs) > 0.62
+                )
+                  return "Fixed";
+                const x = (Math.max(...xs) + Math.min(...xs)) / 2,
+                  y = (Math.min(...ys) + Math.max(...ys)) / 2;
+                const side = x < 0.5 ? "Left" : "Right";
+                if (y < 0.28 && Math.abs(x - 0.5) < 0.26) return "Head";
+                if (Math.abs(x - 0.5) > 0.2 && y < 0.69)
+                  return side + (y < 0.44 ? "Shoulder" : "Elbow");
+                if (y > 0.59) return side + (y < 0.77 ? "Hip" : "Knee");
                 return "Fixed";
-              const x = (Math.max(...xs) + Math.min(...xs)) / 2,
-                y = (Math.min(...ys) + Math.max(...ys)) / 2;
-              const side = x < 0.5 ? "Left" : "Right";
-              if (y < 0.28 && Math.abs(x - 0.5) < 0.26) return "Head";
-              if (Math.abs(x - 0.5) > 0.2 && y < 0.69)
-                return side + (y < 0.44 ? "Shoulder" : "Elbow");
-              if (y > 0.59) return side + (y < 0.77 ? "Hip" : "Knee");
-              return "Fixed";
-            });
-            const pivots = {};
-            for (const joint of new Set(joints)) {
-              if (joint === "Fixed") continue;
-              const points = [];
-              paths.forEach((q, i) => {
-                if (joints[i] === joint)
-                  for (let n = 0; n <= 24; n++)
-                    points.push(q.node.getPointAtLength((q.len * n) / 24));
               });
-              const ys = points.map((pt) => pt.y);
-              const y = joint === "Head" ? Math.max(...ys) : Math.min(...ys);
-              const band = points.filter(
-                (pt) => Math.abs(pt.y - y) <= h * 0.035,
+              const pivots = {};
+              for (const joint of new Set(joints)) {
+                if (joint === "Fixed") continue;
+                const points = [];
+                paths.forEach((q, i) => {
+                  if (joints[i] === joint)
+                    for (let n = 0; n <= 24; n++)
+                      points.push(q.node.getPointAtLength((q.len * n) / 24));
+                });
+                const ys = points.map((pt) => pt.y);
+                const y = joint === "Head" ? Math.max(...ys) : Math.min(...ys);
+                const band = points.filter(
+                  (pt) => Math.abs(pt.y - y) <= h * 0.035,
+                );
+                pivots[joint] = [
+                  band.reduce((a, pt) => a + pt.x, 0) / band.length,
+                  y,
+                ];
+              }
+              set({
+                ...cfg,
+                name: file.name.replace(/\.svg$/i, ""),
+                sync: false,
+                action: "Standing",
+                cutout: {
+                  w,
+                  h,
+                  parts: paths.map(
+                    ({ d, fill, stroke, width, rule, opacity }, i) => ({
+                      d,
+                      fill,
+                      stroke,
+                      width,
+                      rule,
+                      opacity,
+                      joint: joints[i],
+                    }),
+                  ),
+                  pivots,
+                },
+              });
+              A(0);
+            } catch (err) {
+              window.dispatchEvent(
+                new CustomEvent("inktrail-notice", {
+                  detail: err?.message || String(err),
+                }),
               );
-              pivots[joint] = [
-                band.reduce((a, pt) => a + pt.x, 0) / band.length,
-                y,
-              ];
             }
-            if (paths.length > 600)
-              throw Error("Use up to 600 paths in a cutout");
-            set({
-              ...cfg,
-              name: file.name.replace(/\.svg$/i, ""),
-              sync: false,
-              action: "Standing",
-              cutout: {
-                w,
-                h,
-                parts: paths.map(
-                  ({ d, fill, stroke, width, rule, opacity }, i) => ({
-                    d,
-                    fill,
-                    stroke,
-                    width,
-                    rule,
-                    opacity,
-                    joint: joints[i],
-                  }),
-                ),
-                pivots,
-              },
-            });
-            A(0);
           }}
         />
       </label>
