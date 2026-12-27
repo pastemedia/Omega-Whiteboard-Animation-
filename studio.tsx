@@ -707,6 +707,16 @@ function HandPanel({ p, change, prefs, savePrefs }) {
   }
   return (
     <div className="handPanel">
+      {(photos.includes(p.profile) || variants.includes(p.profile)) && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!p.bareWrist}
+            onChange={(e) => change({ bareWrist: e.target.checked })}
+          />
+          Bare wrist
+        </label>
+      )}
       <MarkerShelf {...{ p, change }} />
       <HandShelf {...{ p, change }} />
       {field(
@@ -942,7 +952,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
         disabled={!name.trim()}
         onClick={() => {
           const style = Object.fromEntries(
-            "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle arrival wristMode liftHeight nibX nibY customHand flex autoSide"
+            "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle arrival wristMode bareWrist liftHeight nibX nibY customHand flex autoSide"
               .split(" ")
               .map((k) => [k, p[k] ?? null]),
           );
@@ -4429,7 +4439,7 @@ function App() {
                       disabled={o.locked}
                       onClick={() => {
                         const style = Object.fromEntries(
-                          "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle arrival wristMode liftHeight nibX nibY flex autoSide"
+                          "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle arrival wristMode bareWrist liftHeight nibX nibY flex autoSide"
                             .split(" ")
                             .map((k) => [k, p[k] ?? null]),
                         );

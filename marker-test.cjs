@@ -50,7 +50,12 @@ async function test() {
           y = Math.floor(i / 3) * 285 + 155;
         ctx.fillStyle = "#ffdb7c";
         ctx.fillRect(x - 17, y - 1, 17, 3);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x - 19, y - 155, 360, 285);
+        ctx.clip();
         drawHand(ctx, x, y, { profile: name, hand: "Marker" }, 0.87);
+        ctx.restore();
         const a = ctx.getImageData(x - 1, y - 2, 6, 6).data;
         tests.push([
           name,

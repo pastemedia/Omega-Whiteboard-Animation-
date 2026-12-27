@@ -46,7 +46,7 @@ jobs:
           name: windows-release
           path: release
       - run: npm ci --ignore-scripts
-      - name: Test compact models, semantic search, repair, speech, exports and upgrade
+      - name: Test marker alignment, background rendering, compact models, repair, speech, exports and upgrade
         run: ./windows-test.ps1
         shell: pwsh
   attach:

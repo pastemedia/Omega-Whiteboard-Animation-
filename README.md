@@ -14,7 +14,7 @@ Back up active projects and finish render queues before upgrading. Setup uses a 
 
 ### Version 12.0.1
 
-Under Hand, expand **Photographic markers**. The first six options use the supplied JPEGs with runtime clipping masks and calibrated marker tips. The last six are separately labelled AI adaptations. For left-handed drawing, use the unlettered cutouts to avoid reversed barrel lettering. Choose Hand for this drawing to pin a grip. The older Photo 1 through Photo 4 remain available.
+Under Hand, expand **Photographic markers**. The first six options use the supplied JPEGs with runtime clipping masks and calibrated marker tips. The last six are separately labelled AI adaptations. Select a sleeve colour to extend the wrist to the frame edge, or check Bare wrist for the cropped photo. For left-handed drawing, use the unlettered cutouts to avoid reversed barrel lettering. Choose Hand for this drawing to pin a grip. The older Photo 1 through Photo 4 remain available.
 
 
 Select **Render in background** in Export for the current format. Choose a destination and wait for the percentage to appear. The editor prepares the audio and copies the project before releasing the board. Changes you make afterward will appear in your next export. Click the percentage to pause, resume or cancel. The renderer shares CPU, GPU and RAM with the editor. Keep the current project and application open while it works. The foreground option uses less memory.

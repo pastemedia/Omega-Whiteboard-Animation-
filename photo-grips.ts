@@ -98,14 +98,99 @@ export function loadGrip(name) {
     );
   return loads.get(name);
 }
-export function paintGrip(ctx, name, lift) {
+// Position each cuff in its own forearm coordinates. The far end stays outside the frame.
+const wrists = [
+  [0.72, 227, -123, 48],
+  [0.62, 240, -76, 50],
+  [0.61, 233, -72, 44],
+  [0.69, 230, -81, 41],
+  [0.58, 233, -59, 39],
+  [0.74, 228, -82, 40],
+  [0.63, 167, -98, 68],
+  [0.62, 175, -81, 61],
+  [0.61, 179, -84, 56],
+  [0.62, 165, -99, 67],
+  [0.5, 176, -77, 65],
+  [0.77, 145, -117, 63],
+];
+function sleeve(ctx, color, r) {
+  const shape = new Path2D(
+    "M11 -42Q36 -52 82 -51Q176 -71 360 -77L12000 -110V125L358 81Q240 78 161 63Q82 60 55 48L10 39Z",
+  );
+  function textile(path, light) {
+    ctx.fillStyle = color;
+    ctx.fill(path);
+    ctx.save();
+    ctx.shadowColor = "transparent";
+    const gradient = ctx.createLinearGradient(0, -58, 0, 62);
+    for (const [at, opacity] of [
+      [0, -0.3],
+      [0.19, 0.09],
+      [0.32, light],
+      [0.66, -0.05],
+      [0.89, -0.42],
+      [1, -0.56],
+    ])
+      gradient.addColorStop(
+        at,
+        opacity > 0
+          ? "rgba(255,255,255," + opacity + ")"
+          : "rgba(0,0,0," + -opacity + ")",
+      );
+    ctx.fillStyle = gradient;
+    ctx.fill(path);
+    ctx.restore();
+  }
+  ctx.scale(r / 50, r / 50);
+  textile(shape, 0.14);
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = "#0003";
+  ctx.fill(
+    new Path2D(
+      "M36 -45Q58 -21 122 -24Q66 -20 36 -36M40 45Q78 11 153 25Q96 20 63 51",
+    ),
+  );
+  ctx.shadowColor = "#0b101850";
+  ctx.shadowOffsetX = 2;
+  ctx.shadowOffsetY = 2;
+  ctx.shadowBlur = 3;
+  textile(
+    new Path2D("M0 -49Q14 -55 37 -48Q46 -9 38 48Q27 54 0 49Q-9 6 0 -49Z"),
+    0.2,
+  );
+  ctx.shadowColor = "transparent";
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = "#ffffff4d";
+  ctx.setLineDash([2, 2]);
+  ctx.stroke(new Path2D("M4 -45Q-4 10 4 46M33 -46Q41 -8 34 47"));
+}
+export function paintGrip(ctx, name, lift, color) {
   const photo = images.get(name);
   if (!photo) return false;
   const { c, x, y, k } = photo;
   ctx.shadowColor = "#21161c33";
   ctx.shadowBlur = 3 + lift * 9;
   ctx.shadowOffsetY = 3 + lift * 8;
+  const [angle, u, v, r] =
+    wrists[
+      photos.includes(name) ? photos.indexOf(name) : 6 + variants.indexOf(name)
+    ];
+  ctx.save();
+  if (color) {
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.rect(-2000, -2000, 2000 + u + 29, 4000);
+    ctx.clip();
+    ctx.rotate(-angle);
+  }
   ctx.drawImage(c, -x * k, -y * k, c.width * k, c.height * k);
+  ctx.restore();
+  if (color) {
+    ctx.rotate(angle);
+    ctx.translate(u, v);
+    sleeve(ctx, color, r);
+  }
+
   return true;
 }
 export async function prepareGrips(board) {

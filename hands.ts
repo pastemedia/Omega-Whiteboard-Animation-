@@ -254,7 +254,14 @@ export function drawHand(ctx, x, y, project, size) {
     ctx.fillRect(-28, -16, 78, 28);
     ctx.translate(12, 0);
   }
-  if (paintGrip(ctx, profile, lift)) {
+  if (
+    paintGrip(
+      ctx,
+      profile,
+      lift,
+      project.bareWrist ? null : cuffs[sleeve] || cuffs.Navy,
+    )
+  ) {
     ctx.restore();
     return;
   }
