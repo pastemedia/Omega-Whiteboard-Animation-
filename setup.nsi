@@ -3,20 +3,20 @@ Unicode True
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\InkTrail"
 Name "InkTrail Studio Professional"
 !ifdef COMPACT
-OutFile "release/InkTrail-12.0.2-Compact-x64.exe"
+OutFile "release/InkTrail-12.0.3-Compact-x64.exe"
 !else
-OutFile "release/InkTrail-12.0.2-Setup-x64.exe"
+OutFile "release/InkTrail-12.0.3-Setup-x64.exe"
 !endif
 InstallDir "$LOCALAPPDATA\Programs\InkTrail"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor zlib
-VIProductVersion "12.0.2.0"
+VIProductVersion "12.0.3.0"
 VIAddVersionKey /LANG=1033 "CompanyName" "Omega Offset Printers"
 VIAddVersionKey /LANG=1033 "FileDescription" "InkTrail Studio Professional Setup"
 VIAddVersionKey /LANG=1033 "ProductName" "InkTrail Studio Professional"
-VIAddVersionKey /LANG=1033 "FileVersion" "12.0.2"
-VIAddVersionKey /LANG=1033 "ProductVersion" "12.0.2"
+VIAddVersionKey /LANG=1033 "FileVersion" "12.0.3"
+VIAddVersionKey /LANG=1033 "ProductVersion" "12.0.3"
 VIAddVersionKey /LANG=1033 "Author" "SB Luwang"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright Omega Offset Printers"
 !define MUI_ICON "build\InkTrail.ico"
@@ -35,7 +35,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright Omega Offset Printers"
 !insertmacro MUI_LANGUAGE "English"
 Function .onInit
  ReadRegStr $0 HKCU "${KEY}" "DisplayVersion"
- StrCmp $0 "12.0.2" 0 done
+ StrCmp $0 "12.0.3" 0 done
  IfSilent done
  MessageBox MB_OKCANCEL|MB_ICONQUESTION "Repair InkTrail 12.0 Professional? Setup will reinstall the application files for this edition. Your saved projects and preferences are preserved." IDOK done
  Abort
@@ -55,7 +55,7 @@ Section "InkTrail Studio and offline library" Studio
  CreateShortCut "$SMPROGRAMS\InkTrail Safe Mode.lnk" "$INSTDIR\InkTrail.exe" "--safe-mode"
  CreateShortCut "$SMPROGRAMS\InkTrail with updates.lnk" "$INSTDIR\InkTrail.exe" "--allow-updates"
  WriteRegStr HKCU "${KEY}" "DisplayName" "InkTrail Studio Professional"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "12.0.2"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "12.0.3"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\InkTrail.exe"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "Publisher" "Omega Offset Printers"

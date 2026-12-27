@@ -1057,6 +1057,7 @@ export class Stage {
       if (
         draw < 1 &&
         o.effect !== "Wipe" &&
+        !o.hideHand &&
         project.hand !== "Hidden" &&
         o.penStyle?.hand !== "Hidden" &&
         handVisible(o, raw)

@@ -2,7 +2,15 @@
 
 Windows 10/11 x64 · SB Luwang · Omega Offset Printers
 
-For offline use, install **InkTrail-12.0.2-Setup-x64.exe**. It includes all five local model packs. Portable includes the packs too. Compact accepts a local import of the extracted Models ZIP. Default launches lock updates. The optional online shortcut is separate.
+For offline use, install **InkTrail-12.0.3-Setup-x64.exe**. It includes all five local model packs. Portable includes the packs too. Compact accepts a local import of the extracted Models ZIP. Default launches lock updates. The optional online shortcut is separate.
+
+### 12.0.3 · Check the board before export
+
+- In **Export → Check for blank frames**, scan four samples per second or check every output frame at preview size. The scan ignores hands and captions and compares the artwork with the empty board. Select an interval to inspect it. The initial pen contact, light strokes, fades and deliberate pauses may be flagged. For boards with video clips, review playback manually.
+- When a full scan finds a gap inside a simple camera transition, **Hold then cut** adds the travel time to the previous pause and switches views at the next drawing. Drawing start times stay fixed. Scan again to verify. Close Export and undo to reverse a change. Independent camera tracks, locked pairs and projects with overlays or explicit start times require manual timing adjustments.
+- **Hand for this drawing → Hide hand on this drawing** retains the pinned style while hiding it for the selected clip. Global Hidden still suppresses every hand.
+- Under **Audio**, try **De-ess** at 3 to 6 dB for bright narration. The value sets a maximum reduction on the high-frequency band. Set zero to bypass. Preview and export use the same processing. Original audio stays intact. Low sample rates below 16 kHz bypass this effect.
+- Open Cast-in-motion.inktrail from the source archive to inspect an editable three-character 4K camera project.
 
 ### 12.0.2 · Pose a Story cast character
 

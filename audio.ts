@@ -1,3 +1,4 @@
+import { soften } from "./deess";
 import { mixGain } from "./fidelity";
 export const audio = new AudioContext(),
   buffers = new Map();
@@ -47,6 +48,7 @@ export function audible(p) {
   let a = channels(p);
   return a.filter((t) => !t.mute && (!a.some((x) => x.solo) || t.solo));
 }
+const softCache = new WeakMap();
 const cleanCache = new WeakMap();
 export function mix(ctx, project, from, only = null) {
   let playing = [];
@@ -57,12 +59,21 @@ export function mix(ctx, project, from, only = null) {
     if (!t || from >= t.start + t.length) continue;
     let source = ctx.createBufferSource(),
       gain = ctx.createGain();
-    source.buffer = buffers.get(t.src);
+    let inputBuffer = buffers.get(t.src);
+    if (!inputBuffer) throw Error("Audio source has not loaded");
     if (t.gate) {
-      const src = source.buffer;
+      const src = inputBuffer;
       if (!cleanCache.has(src)) cleanCache.set(src, gateVoice(src));
-      source.buffer = cleanCache.get(src);
+      inputBuffer = cleanCache.get(src);
     }
+    if (t.deEss > 0 && inputBuffer && inputBuffer.sampleRate >= 16000) {
+      const src = inputBuffer;
+      const amount = Math.min(12, Number(t.deEss));
+      if (softCache.get(src)?.amount !== amount)
+        softCache.set(src, { amount, buffer: soften(src, ctx.createBuffer(src.numberOfChannels,src.length,src.sampleRate),amount) });
+      inputBuffer = softCache.get(src).buffer;
+    }
+    source.buffer = inputBuffer;
     let tail = source;
     if (t.enhance) {
       const hp = ctx.createBiquadFilter();

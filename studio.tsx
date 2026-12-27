@@ -1,3 +1,4 @@
+import { GapReview } from "./gap-review";
 import { slides, vectors, webBook, editorial } from "./delivery";
 import { prepareGrips, loadGrip, photos, variants } from "./photo-grips";
 import { HandShelf, MarkerShelf } from "./figures";
@@ -3209,6 +3210,7 @@ function App() {
                               Trim quiet ends
                             </button>
                           )}
+                          <N label="De-ess · max dB" min={0} max={12} value={t.deEss || 0} set={deEss=>update({deEss})}/>
                           <Mixer {...{ t, update }} />
                           <label>
                             <input
@@ -4440,8 +4442,10 @@ function App() {
             {tab === "Hand" && (
               <>
                 {o && (
-                  <details open={!!o.penStyle}>
+                  <details open={!!o.penStyle || !!o.hideHand}>
                     <summary>Hand for this drawing</summary>
+                    <label><input type="checkbox" disabled={o.locked} checked={!!o.hideHand}
+                      onChange={e=>patch({hideHand:e.target.checked})}/> Hide hand on this drawing</label>
                     <p>
                       {o.penStyle
                         ? o.penStyle.profile + " · " + o.penStyle.hand
@@ -5023,6 +5027,7 @@ function App() {
             </h2>
             {progress === null ? (
               <>
+                <GapReview {...{p,total,plan,change}} jump={t=>{Z(false);seek(t)}} />
                 <Review {...{ p, total, plan, fonts }} />
                 <Select
                   label="Preset"
