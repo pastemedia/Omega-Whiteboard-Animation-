@@ -641,7 +641,8 @@ export function Storyboard({
             );
             const appended = [...p.items, ...next.items];
             const timeline = schedule(appended);
-            const cameraCues = [];
+            const cameraCues = [],
+              presenters = [];
             if (sync && p.items.length)
               throw Error("Use timed script camera on an empty board.");
             for (let i = 0; i < lines.length; i++) {
@@ -667,7 +668,7 @@ export function Storyboard({
                 const actor = { ...actors[host], sync: true };
                 const h = p.width < p.height ? 165 : 210;
                 const side = i % 2 ? 1 : -1;
-                appended.push(
+                presenters.push(
                   create(
                     actor.name,
                     {
@@ -698,7 +699,7 @@ export function Storyboard({
               end: timeline[p.items.length + i * 2 + 1].end,
             }));
             change({
-              items: appended,
+              items: [...appended, ...presenters],
               ...(sync ? { independentCamera: true, cameraCues } : {}),
               ...(subtitles
                 ? {

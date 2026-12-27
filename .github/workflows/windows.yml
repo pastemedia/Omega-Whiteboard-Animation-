@@ -65,4 +65,4 @@ jobs:
           cd release
           sha256sum -c SHA256SUMS-9.0.0.txt
           test "$(gh release view v9.0.0 --json isDraft -q .isDraft)" = true
-          gh release upload v9.0.0 InkTrail-9.0.0-* SHA256SUMS-9.0.0.txt
+          gh release upload v9.0.0 --clobber InkTrail-9.0.0-* SHA256SUMS-9.0.0.txt
