@@ -16,6 +16,14 @@ async function run() {
     await page.getByRole("heading", { name: "Templates" }).waitFor();
     assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
     assert.equal(await app.evaluate(({ app }) => app.getVersion()), "12.0.1");
+    const count = await page.evaluate(async () => {
+      const { rows } = await window.ink.catalog();
+      const cast = rows.filter((row) => row.id.startsWith("story-cast-"));
+      const originals = await window.ink.art(cast.map((row) => row.id));
+      return originals.filter((svg) => svg.includes('viewBox="0 0 400 500"')).length;
+    });
+    assert.equal(count, 100);
+    console.log("All 100 Story cast SVGs loaded offline");
     assert.equal(await page.locator(".storyGrid button").count(), 270);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);

@@ -8,7 +8,8 @@ For offline use, install **InkTrail-12.0.1-Setup-x64.exe**. It includes all five
 - Drag timed camera centres on the canvas, nudge with arrow keys, move individual keys or scale camera timing to the project.
 - Try Reach and Swing entrances and Steady, Expressive and Edge aware wrist motion. Pin the result to individual drawings.
 - Choose microphone input and capture processing. Save named artwork sets, change video track height and try the high contrast theme.
-- Build a school garden lesson with six new scenes and four editable storyboards. The library has 12,860 entries including variants and 270 templates.
+- Search for **Story cast** to browse 100 supplied colour characters. Filter by Poses, Actions, Emotions or Gestures. The Sketchbook download contains the same four folders of editable SVG files.
+- Build a school garden lesson with six new scenes and four editable storyboards. The library has 12,960 entries including variants and 270 templates.
 
 Back up active projects and finish render queues before upgrading. Setup uses a self-signed certificate. Windows may display a trust warning. Verify downloads using SHA256SUMS-12.0.1.txt. See README.md for limitations and remaining roadmap items.
 

@@ -20,7 +20,7 @@ jobs:
           node-version: 24
       - run: sudo apt-get update && sudo apt-get install -y nsis osslsigncode
       - run: npm ci --ignore-scripts
-      - run: node planning-test.cjs && node mastering-test.cjs && node precision-test.cjs && node pace-test.cjs && node projects-test.cjs && node updates-test.cjs && npm run package
+      - run: node characters-test.cjs && node planning-test.cjs && node mastering-test.cjs && node precision-test.cjs && node pace-test.cjs && node projects-test.cjs && node updates-test.cjs && npm run package
       - run: cd release && sha256sum -c SHA256SUMS-12.0.1.txt
       - uses: actions/upload-artifact@v4
         with:
