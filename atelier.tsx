@@ -14,7 +14,19 @@ export function Cast({ o, patch, prefs, save, view, add }) {
       sync: true,
     },
   );
-  const svg = rig.character(cfg, cfg.action);
+  const [progress, seek] = useState(0);
+  const bones = rig.pose(cfg, progress / 100);
+  const svg = rig.character({ ...cfg, bones }, cfg.action);
+  const poses = cfg.poses || [];
+  const setPose = (bones) =>
+    set({
+      ...cfg,
+      poses: [
+        ...poses.filter((k) => k.at !== progress / 100),
+        { at: progress / 100, bones },
+      ].sort((a, b) => a.at - b.at),
+    });
+
   const actors = prefs.actors || [];
   const field = (key, label, list, index = false) => (
     <label>
@@ -33,7 +45,12 @@ export function Cast({ o, patch, prefs, save, view, add }) {
       </select>
     </label>
   );
-  const data = { actor: cfg, name: cfg.name, svg, effect: "Instant" };
+  const data = {
+    actor: cfg,
+    name: cfg.name,
+    svg: rig.character({ ...cfg, bones: rig.pose(cfg, 0) }, cfg.action),
+    effect: "Instant",
+  };
   return (
     <div className="scroll kit">
       <h2>Character studio</h2>
@@ -92,6 +109,63 @@ export function Cast({ o, patch, prefs, save, view, add }) {
         </button>
         {o?.actor && <button onClick={() => patch(data)}>Apply</button>}
       </div>
+      <details className="joints">
+        <summary>Skeleton · {poses.length} keys</summary>
+        <p>
+          Choose a time, then adjust a joint to key the pose. Add or apply the
+          character to keep changes.
+        </p>
+        <label>
+          Pose at {progress}%
+          <input
+            type="range"
+            aria-label="Pose time"
+            min="0"
+            max="100"
+            value={progress}
+            onChange={(e) => seek(+e.target.value)}
+          />
+        </label>
+        <div className="keyList">
+          {poses.map((k) => (
+            <button key={k.at} onClick={() => seek(Math.round(k.at * 100))}>
+              {Math.round(k.at * 100)}%
+            </button>
+          ))}
+        </div>
+        <div className="row">
+          <button onClick={() => setPose(bones)}>Key pose</button>
+          <button onClick={() => setPose({})}>Neutral</button>
+          <button
+            onClick={() =>
+              set({
+                ...cfg,
+                poses: poses.filter((k) => k.at !== progress / 100),
+              })
+            }
+          >
+            Delete key
+          </button>
+        </div>
+        {[
+          "Head",
+          ...["Shoulder", "Elbow", "Hip", "Knee"].flatMap((j) =>
+            ["Left", "Right"].map((s) => s + j),
+          ),
+        ].map((j) => (
+          <label key={j}>
+            {j.replace(/(Left|Right)/, "$1 ")} {Math.round(bones[j] || 0)}°
+            <input
+              type="range"
+              aria-label={j}
+              min={j === "Head" ? -40 : -120}
+              max={j === "Head" ? 40 : 120}
+              value={bones[j] || 0}
+              onChange={(e) => setPose({ ...bones, [j]: +e.target.value })}
+            />
+          </label>
+        ))}
+      </details>
       <div className="fields">
         {field("action", "Activity", rig.actions)}
         {field("age", "Age", ["Child", "Adult", "Senior"])}
@@ -173,7 +247,7 @@ export function Cast({ o, patch, prefs, save, view, add }) {
           checked={cfg.sync}
           onChange={() => set({ ...cfg, sync: !cfg.sync })}
         />{" "}
-        Match mouth to Voice volume
+        Sync mouth to Voice cues or volume
       </label>
       <p>
         Walking and Talking animate during playback. Add a movement preset to

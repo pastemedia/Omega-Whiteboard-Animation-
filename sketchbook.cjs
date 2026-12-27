@@ -150,17 +150,19 @@ function face(i, m, cfg = {}) {
   s +=
     path("M0 3l-2 5h4", "none", 1.6) +
     at(
-      cfg.open
-        ? path(
-            "M-7 12Q0 10 7 12Q5 " +
-              (14 + cfg.open) +
-              " -5 " +
-              (14 + cfg.open) +
-              "Z",
-            black,
-            1.5,
-          )
-        : path(mouth[m], m === 5 ? paper : m === 3 ? black : "none", 2.2),
+      cfg.viseme && Object.hasOwn(lips, cfg.viseme)
+        ? articulation(cfg.viseme)
+        : cfg.open
+          ? path(
+              "M-7 12Q0 10 7 12Q5 " +
+                (14 + cfg.open) +
+                " -5 " +
+                (14 + cfg.open) +
+                "Z",
+              black,
+              1.5,
+            )
+          : path(mouth[m], m === 5 ? paper : m === 3 ? black : "none", 2.2),
       0,
       i === 5 ? 2 : 0,
     );
@@ -287,12 +289,69 @@ Object.assign(moves, {
   Carrying: [0, [-44, 74, -32, 76], [44, 74, 32, 76], "parcel box"],
   Writing: [6, desk, [45, 69, 9, 85], "letter notes"],
 });
+// Each rotation is relative to its parent. Keep both segment lengths fixed.
+function bend(root, joint, end, angles, side, parent, child) {
+  const turn = ([x, y], [a, b], deg) => {
+    const t = (deg * Math.PI) / 180;
+    return [
+      a + (x - a) * Math.cos(t) - (y - b) * Math.sin(t),
+      b + (x - a) * Math.sin(t) + (y - b) * Math.cos(t),
+    ];
+  };
+  const first = angles[side + parent] || 0,
+    second = angles[side + child] || 0;
+  const pivot = turn(joint, root, first);
+  return [pivot, turn(turn(end, root, first), pivot, second)];
+}
+function pose(cfg, f) {
+  const keys = cfg.poses || [];
+  if (!keys.length) return cfg.bones || {};
+  const hi = keys.findIndex((k) => k.at >= f);
+  if (hi <= 0) return keys[hi < 0 ? keys.length - 1 : 0].bones;
+  const a = keys[hi - 1],
+    b = keys[hi],
+    u = (f - a.at) / (b.at - a.at),
+    v = u * u * (3 - 2 * u);
+  return Object.fromEntries(
+    [...new Set([...Object.keys(a.bones), ...Object.keys(b.bones)])].map(
+      (k) => [k, (a.bones[k] || 0) * (1 - v) + (b.bones[k] || 0) * v],
+    ),
+  );
+}
+const lips = {
+  X: "M-6 12Q0 14 6 12",
+  A: "M-7 12H7Q0 15 -7 12Z",
+  B: "M-8 11H8Q7 17 0 16Q-7 17 -8 11Z",
+  C: "M-8 11Q0 9 8 11Q0 23 -8 11Z",
+  D: "M-7 11Q0 8 7 11C9 25 -9 25 -7 11Z",
+  E: "M-5 13C-5 7 5 7 5 13C5 21 -5 21 -5 13Z",
+  F: "M-3 13C-3 9 3 9 3 13C3 17 -3 17 -3 13Z",
+  G: "M-7 11L7 10L4 15L-5 14Z",
+  H: "M-7 12Q0 9 7 12Q0 21 -7 12Z",
+};
+function articulation(v) {
+  return (
+    path(
+      lips[v],
+      v === "X" ? "none" : ["B", "G"].includes(v) ? paper : black,
+      1.6,
+    ) +
+    (v === "H"
+      ? dot(0, 14, 2, rose, 0)
+      : v === "D" || v === "C"
+        ? '<path d="M-4 12H4" stroke="#fff" stroke-width="1.4"/>'
+        : "")
+  );
+}
 function person(i, action, cfg = {}) {
   let [m, left, right] = moves[action],
     [, , coat, skin] = cfg.palette || cast[i],
     child = cfg.age ? cfg.age === "Child" : i === 2 || i === 3;
   m = cfg.mood ?? m;
   const stride = cfg.stride ?? 1;
+  const bones = { ...cfg.bones };
+  if (action === "Waving")
+    bones.RightElbow = (bones.RightElbow || 0) + stride * 15;
   const run = action === "Running",
     walk = action === "Walking";
   let s =
@@ -319,6 +378,10 @@ function person(i, action, cfg = {}) {
       knee = [k * 29, 115];
       foot = [k * 29, 165];
     }
+    const side = k < 0 ? "Left" : "Right";
+    if (run)
+      bones[side + "Hip"] = (bones[side + "Hip"] || 0) + k * (1 - stride) * 32;
+    [knee, foot] = bend([k * 12, 97], knee, foot, bones, side, "Hip", "Knee");
     s +=
       limb([k * 12, 97], knee, foot, 12, 8, slate) +
       at(
@@ -355,7 +418,8 @@ function person(i, action, cfg = {}) {
     0,
     0,
     child ? 1.1 : 1,
-    action === "Thinking" ? -9 : action === "Shrugging" ? 8 : 0,
+    (bones.Head || 0) +
+      (action === "Thinking" ? -9 : action === "Shrugging" ? 8 : 0),
   );
   for (let [k, [a, b, x, y]] of [
     [-1, left],
@@ -366,8 +430,21 @@ function person(i, action, cfg = {}) {
       y = 73 - k * stride * 18;
     }
     if (action === "Talking" && k > 0) y += stride * 11;
+    const side = k < 0 ? "Left" : "Right";
+    [[a, b], [x, y]] = bend(
+      [k * 23, 44],
+      [a, b],
+      [x, y],
+      bones,
+      side,
+      "Shoulder",
+      "Elbow",
+    );
     s +=
-      action === "Thinking" && k === 1
+      action === "Thinking" &&
+      k === 1 &&
+      !bones.RightShoulder &&
+      !bones.RightElbow
         ? path("M19 54L28 73Q32 81 40 75Q47 69 37 56L18 26L7 33L21 55", coat)
         : limb([k * 23, 44], [a, b], [x, y], 10, 6.5, coat);
     let wave =
@@ -802,7 +879,7 @@ function character(
   const body = person(i, action, cfg);
   return art(body, "-110 -55 230 252");
 }
-module.exports.rig = { character, actions, moods, profile, cast };
+module.exports.rig = { pose, bend, character, actions, moods, profile, cast };
 module.exports.modules = {
   art,
   at,

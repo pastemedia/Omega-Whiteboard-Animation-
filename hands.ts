@@ -125,6 +125,14 @@ export function drawHand(ctx, x, y, project, size) {
   }
   let edge = "#442f3b80",
     shadow = "#3d182733";
+  ctx.save();
+  ctx.translate(4 + lift * 9, 6 + lift * 11);
+  const shade = ctx.createRadialGradient(75, 25, 4, 75, 25, 88);
+  shade.addColorStop(0, "#25152635");
+  shade.addColorStop(1, "#25152600");
+  ctx.fillStyle = shade;
+  ctx.fillRect(-14, -64, 178, 178);
+  ctx.restore();
   // Lower palm and fingers behind the barrel.
   mark(
     round
@@ -139,7 +147,8 @@ export function drawHand(ctx, x, y, project, size) {
   mark("M84 37Q56 41 41 24Q36 12 49 10L76 13", skin);
   mark("M69 26Q44 29 32 15Q24 2 38 -3L73 -2", skin);
   ctx.save();
-  ctx.rotate(-0.38);
+  const pressure = project.grip || 0;
+  ctx.rotate(-0.38 + pressure * 0.035 - lift * 0.06);
   if (tool === "Chalk") {
     mark("M0 -4Q-2 0 0 5L94 7Q99 0 94 -7Z", "#f9f4df", 1.4, "#a49578");
     mark("M2 3L91 5", "", 2, "#d4c8a8");
@@ -163,7 +172,9 @@ export function drawHand(ctx, x, y, project, size) {
   }
   ctx.restore();
   ctx.save();
-  ctx.translate(0, (project.grip || 0) * 1.5);
+  ctx.translate(87, 3);
+  ctx.rotate(-pressure * 0.053);
+  ctx.translate(-87, -3);
   // Index curls over pen, thumb presses into the grip.
   mark(
     round
@@ -174,6 +185,12 @@ export function drawHand(ctx, x, y, project, size) {
     skin,
   );
   mark("M28 4Q49 -2 54 -8L72 8L74 17L54 1L37 8Z", shadow, 0);
+  mark("M40 -16Q58 -27 70 -19", "", 2, "#ffffff5c");
+  ctx.restore();
+  ctx.save();
+  ctx.translate(88, 29);
+  ctx.rotate(pressure * 0.041);
+  ctx.translate(-88, -29);
   mark(
     "M94 38Q70 42 54 23L33 18Q20 17 20 8Q19 -3 35 -4L59 -3Q73 -3 85 8L104 20",
     skin,

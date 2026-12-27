@@ -95,6 +95,8 @@ import {
   split,
 } from "./engine";
 import { audio, buffers, read, decode, wav, mix, waveform } from "./audio";
+import { scripts, handwriting } from "./lettering";
+import { Templates } from "./templates";
 const api = window.ink;
 const blank = () => ({
   version: 2,
@@ -641,6 +643,7 @@ function Curve({ o, patch }) {
   );
 }
 function App() {
+  const [working, Working] = state("");
   const [paths, Paths] = state(false),
     [multi, Multi] = state([]),
     [guides, Guides] = state([]),
@@ -684,6 +687,7 @@ function App() {
       "Georgia",
       "Segoe UI",
       "Comic Sans MS",
+      ...scripts,
       "Nirmala UI",
       "Verdana",
       "Times New Roman",
@@ -966,7 +970,7 @@ function App() {
     past.current = [];
     future.current = [];
     P(next);
-    Saved(unsaved ? "Recovered · Save as" : "");
+    Saved(unsaved ? "Unsaved · Save as" : "");
     edit();
     S(next.items[0]?.id || "");
     V(next.items[0]?.cam || home);
@@ -1456,7 +1460,16 @@ function App() {
       let track = omega ? null : await wav(p, total);
       if (
         cancel.current ||
-        !(started = await api.begin(p.name, p.fps, track, spec, batching))
+        !(started = await api.begin(
+          p.name,
+          p.fps,
+          track,
+          spec,
+          batching,
+          p.gpu,
+          p.width,
+          p.height,
+        ))
       )
         return;
       let frames = Math.ceil(total * p.fps);
@@ -1968,6 +1981,52 @@ function App() {
                       {t && (
                         <>
                           <p>{t.name}</p>
+                          {t.role === "Voice" && (
+                            <>
+                              <B
+                                disabled={!!working}
+                                onClick={async () => {
+                                  Working("voice");
+                                  try {
+                                    const length = buffers.get(t.src).duration;
+                                    const bytes = await wav(
+                                      {
+                                        voice: {
+                                          ...t,
+                                          trim: 0,
+                                          length,
+                                          start: 0,
+                                          volume: 1,
+                                          mute: false,
+                                          fade: 0,
+                                          enhance: false,
+                                          pan: 0,
+                                        },
+                                      },
+                                      length,
+                                    );
+                                    const cues = await api.lips(bytes);
+                                    if (current.current === p) update({ cues });
+                                    else Saved("Board changed · analyze again");
+                                  } finally {
+                                    Working("");
+                                  }
+                                }}
+                              >
+                                {working === "voice"
+                                  ? "Analyzing speech…"
+                                  : t.cues?.length
+                                    ? "Refresh lip sync"
+                                    : "Analyze lip sync"}
+                              </B>
+                              {t.cues?.length > 0 && (
+                                <p>
+                                  {t.cues.length} mouth cues · Enable voice sync
+                                  in Character studio
+                                </p>
+                              )}
+                            </>
+                          )}
                           <WaveEdit
                             key={t.src.slice(-60)}
                             t={t}
@@ -2362,6 +2421,33 @@ function App() {
                         list={[...new Set([o.font, ...fonts])]}
                         set={(f) => patch(textData(o.text, f, o.h))}
                       />
+                      <B
+                        disabled={!!working || !o.text.trim()}
+                        onClick={async () => {
+                          Working("ink");
+                          try {
+                            const data = await handwriting(o.text, o.font);
+                            if (
+                              current.current === p &&
+                              document.querySelector(".right textarea")
+                                ?.value === o.text
+                            )
+                              patch({
+                                svg: data.svg,
+                                w: o.h * data.ratio,
+                                effect: "Draw",
+                              });
+                          } finally {
+                            Working("");
+                          }
+                        }}
+                      >
+                        {working === "ink" ? "Tracing…" : "Trace handwriting"}
+                      </B>
+                      <small>
+                        Choose a matching Noto font first. Stroke order is
+                        estimated. Trace again after edits.
+                      </small>
                     </>
                   )}
                   <h3>Transform</h3>
@@ -3147,7 +3233,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
-              <small>3.0</small>
+              <small>4.0</small>
               <button
                 className="leave"
                 title="Return to editor"
@@ -3196,6 +3282,15 @@ function App() {
                     </button>
                   ))}
                 </div>
+                <Templates
+                  choose={(make) =>
+                    guard(async () => {
+                      const next = await make();
+                      if (current.current === p)
+                        replace({ ...blank(), ...next }, false, true);
+                    })
+                  }
+                />
                 <h2>Recent projects</h2>
                 {!library.recent.length && (
                   <p>
@@ -3353,6 +3448,14 @@ function App() {
                     set={(fps) => change({ fps: +fps })}
                   />
                 </div>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!p.gpu}
+                    onChange={(e) => change({ gpu: e.target.checked })}
+                  />{" "}
+                  Try GPU encoding · CPU fallback
+                </label>
                 <p>
                   MP4 · H.264 · {timecode(total)} · {Math.ceil(total * p.fps)}{" "}
                   frames

@@ -1,0 +1,166 @@
+import React, { useState, useEffect } from "react";
+import topics from "./blueprints.cjs";
+import { create, home, label } from "./engine";
+const accents = ["#087b74", "#a54729", "#4853ac", "#8a3c75", "#206488"];
+export async function compose({ name, icon, beats, category, layout }) {
+  const ids = [icon, "t-bulb", "t-list", "t-circle-check"];
+  const assets = await window.ink.art(ids);
+  const items = [];
+  const color = accents[layout];
+  for (const [i, text] of [name, ...beats].entries()) {
+    const vertical = layout === 1 || layout === 4;
+    const cam = {
+      ...home,
+      x: layout === 1 ? 0 : layout === 3 ? 2400 * (i % 2) : i * 2280,
+      y:
+        layout === 1
+          ? i * 1320
+          : layout === 3
+            ? Math.floor(i / 2) * 1440
+            : layout === 4
+              ? (i % 2) * 300
+              : 0,
+    };
+    const side = layout === 2 ? 1 : layout === 3 && i % 2 ? 1 : -1;
+    const x = cam.x + (vertical ? 0 : side * 560),
+      y = cam.y + (vertical ? -150 : 0);
+    const size = vertical ? 396 : 476;
+    const art = assets[i];
+    if (!art) throw Error("Missing template artwork " + ids[i]);
+    items.push(
+      create(
+        i ? "Step " + i : category,
+        {
+          svg: art,
+          color,
+          x,
+          y,
+          w: size,
+          h: size,
+          transition: 0.75,
+          duration: 1.25,
+          pause: 0.08,
+          bend: layout === 4 ? 10 : 0,
+        },
+        cam,
+      ),
+    );
+    const add = (s, offset, height, accent, small) => {
+      const font = small
+        ? "Pen Sans"
+        : layout === 4
+          ? "Pen Script"
+          : "Pen Sans";
+      let { svg, ratio } = label(s, font);
+      const h = Math.min(height, (vertical ? 1540 : 990) / ratio);
+      items.push(
+        create(
+          s,
+          {
+            text: s,
+            font,
+            svg,
+            w: h * ratio,
+            h,
+            x: cam.x - (vertical ? 0 : side * 280),
+            y: cam.y + offset,
+            color: accent,
+            duration: small ? 0.55 : 2.2,
+            transition: 0,
+            pause: small ? 0.06 : 1.2,
+            effect: small ? "Fade" : "Draw",
+            keys: small ? [] : [{ f: 1, cam: { ...cam, zoom: 105 } }],
+          },
+          cam,
+        ),
+      );
+    };
+    add(
+      i ? "0" + i + "  /  03" : category.toUpperCase(),
+      vertical ? 126 : -114,
+      66,
+      color,
+      true,
+    );
+    add(text, vertical ? 260 : 38, 148, "#162840", false);
+  }
+  return { items, name };
+}
+export function Templates({ choose }) {
+  const [query, find] = useState(""),
+    [category, select] = useState("All"),
+    [icons, set] = useState({});
+  useEffect(() => {
+    const ids = [...new Set(topics.map((t) => t.icon))];
+    window.ink
+      .art(ids)
+      .then((rows) =>
+        set(
+          Object.fromEntries(
+            ids.map((id, i) => [
+              id,
+              "data:image/svg+xml," + encodeURIComponent(rows[i]),
+            ]),
+          ),
+        ),
+      );
+  }, []);
+  const result = topics.filter(
+    (t) =>
+      (category === "All" || t.category === category) &&
+      [t.name, ...t.beats]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+  return (
+    <div className="catalogue">
+      <div className="row">
+        <strong>Storyboards · {result.length}</strong>
+        <input
+          type="search"
+          placeholder="Find a video topic"
+          aria-label="Search storyboards"
+          value={query}
+          onChange={(e) => find(e.target.value)}
+        />
+        <select
+          aria-label="Storyboard category"
+          value={category}
+          onChange={(e) => select(e.target.value)}
+        >
+          {["All", ...new Set(topics.map((t) => t.category))].map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      </div>
+      <div className="storyGrid" key={category + query}>
+        {result.map((t) => (
+          <button
+            key={t.name}
+            title={t.beats.join(" → ")}
+            onClick={() => choose(() => compose(t))}
+          >
+            <div
+              style={{
+                background: [
+                  "#bceede",
+                  "#ffddba",
+                  "#dadeff",
+                  "#f6d6ec",
+                  "#c1e6ff",
+                ][t.layout],
+              }}
+            >
+              <img src={icons[t.icon]} alt="" />
+              <strong>{t.name}</strong>
+            </div>
+            <small>{t.category} · 4 shots</small>
+            <span>{t.beats[0]}</span>
+          </button>
+        ))}
+        {!result.length && <p>Try another topic or category.</p>}
+      </div>
+    </div>
+  );
+}

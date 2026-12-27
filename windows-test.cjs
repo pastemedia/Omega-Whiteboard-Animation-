@@ -14,7 +14,10 @@ async function run() {
     const page = await app.firstWindow({ timeout: 60000 });
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "3.0.0");
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "4.0.0");
+    assert.equal(await page.locator(".storyGrid button").count(), 100);
+    await page.getByLabel("Search storyboards").fill("Water cycle");
+    assert.equal(await page.locator(".storyGrid button").count(), 1);
     await page
       .locator(".samples")
       .getByText("Big ideas", { exact: true })
@@ -25,6 +28,13 @@ async function run() {
     await page.getByTitle("New board", { exact: true }).click();
     await page.getByTitle("Text", { exact: true }).click();
     await page.locator(".right textarea").fill("Windows test");
+    await page.locator(".right textarea").fill("ꯃꯅꯤꯄꯨꯔ");
+    await page
+      .getByLabel("Typeface")
+      .selectOption({ label: "Noto Sans Meetei Mayek" });
+    await page.getByText("Trace handwriting", { exact: true }).click();
+    await page.getByText("Trace handwriting", { exact: true }).waitFor();
+    await page.getByText("Edit drawing paths", { exact: true }).waitFor();
     await page.getByText("Recovery saved", { exact: true }).waitFor();
     const generated = await page.evaluate(() =>
       window.ink.offline("script", "How trees grow"),
@@ -36,9 +46,15 @@ async function run() {
         "voice",
         "Testing InkTrail offline narration",
       );
-      return data.length;
+      const start = performance.now();
+      const cues = await window.ink.lips(data);
+      return {
+        size: data.length,
+        visemes: [...new Set(cues.map((c) => c.value))],
+        analysisMs: Math.round(performance.now() - start),
+      };
     });
-    assert.ok(voice > 100);
+    assert.ok(voice.size > 100 && voice.visemes.length >= 2);
     console.log("Local Windows narration passed", voice);
     const dir = await app.evaluate(({ app }) => app.getPath("userData"));
     assert.ok(

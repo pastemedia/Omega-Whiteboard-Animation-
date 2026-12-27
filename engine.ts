@@ -477,8 +477,9 @@ export class Stage {
     let tip,
       plan = schedule(project.items);
     scene.clear();
+    const live = new Set(project.items.map((item) => item.id));
     for (let [id, e] of cache)
-      if (!project.items.some((o) => o.id === id)) {
+      if (!live.has(id)) {
         e.mesh.geometry.dispose();
         e.tex.dispose();
         e.mesh.material.dispose();
@@ -500,7 +501,8 @@ export class Stage {
         if (o.actor && time != null) {
           const a = o.actor,
             sec = Math.max(0, time - s.draw);
-          let mouth = 0;
+          let mouth = 0,
+            viseme;
           if (a.sync)
             for (const voice of audible(project)) {
               if (
@@ -509,6 +511,19 @@ export class Stage {
                 time >= voice.start + voice.length
               )
                 continue;
+              if (voice.cues?.length) {
+                const local = time - voice.start + voice.trim;
+                let l = 0,
+                  r = voice.cues.length;
+                while (l < r) {
+                  let mid = (l + r) >> 1;
+                  if (voice.cues[mid].end <= local) l = mid + 1;
+                  else r = mid;
+                }
+                const cue = voice.cues[l];
+                viseme = cue && cue.start <= local ? cue.value : "X";
+                break;
+              }
               const buf = buffers.get(voice.src);
               if (!buf) continue;
               const data = buf.getChannelData(0),
@@ -524,6 +539,8 @@ export class Stage {
             step = Math.round(phase * 5) / 5;
           const cfg = {
             ...a,
+            bones: rig.pose(a, f),
+            viseme,
             mood: f >= 0.6 && a.endMood >= 0 ? a.endMood : a.mood,
           };
           o = {
@@ -700,7 +717,10 @@ export class Stage {
         point[1] * H,
         {
           ...project,
-          grip: Math.sin((time || 0) * 12),
+          grip:
+            (1 - point[3]) *
+              (0.68 * Math.cos(point[2]) + 0.32 * Math.sin((time || 0) * 9)) -
+            point[3],
           wrist: 0.115 * Math.sin(point[2]) + 0.04 * Math.cos((time || 0) * 4),
           liftAmount: point[3],
           erasing: point[4],

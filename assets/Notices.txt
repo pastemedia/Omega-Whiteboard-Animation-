@@ -1,4 +1,4 @@
-InkTrail Studio 3.0.0
+InkTrail Studio 4.0.0
 
 Illustrations
 ink*, actor-*, face-*, scene-*     Original InkTrail sketches
@@ -32,7 +32,7 @@ Repacked as english.tar.gz for local use. See Apache-2.0.txt and uuid-LICENSE.md
 InkTrail implements its own reader and writer for the Omega Motion version 1 project format. Omega Motion application code is not bundled.
 The Vosk browser worker is extracted as a local script with a stable English model cache path. No recognition model download is needed at runtime.
 
-InkTrail Studio 3.0
+InkTrail Studio 4.0
 The four studio hand cutouts are AI-generated. The edition-* sets use original, programmatically composed InkTrail artwork.
 Local inference via Hugging Face Transformers.js (Apache 2.0), ONNX Runtime (MIT), sharp (Apache 2.0) and libvips (LGPL 2.1 or later). See ai/node_modules and ai/package-lock.json for runtime dependencies, notices and versions. libvips source: https://github.com/libvips/libvips
 Weights and individual model cards are in ai/weights. Conversions by Xenova, pinned revisions in ai/models.json:
@@ -58,3 +58,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+4.0 additions
+folio-* illustrations are original InkTrail artwork.
+Rhubarb Lip Sync 1.14.0 (MIT) by Daniel S. Wolf, distributed with dependencies and notices in rhubarb/LICENSE.md.
+https://github.com/DanielSWolf/rhubarb-lip-sync
+Noto Sans script fonts by Google and contributors, SIL Open Font License 1.1. See dist/fonts/LICENSE.txt.

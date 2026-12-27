@@ -82,6 +82,7 @@ const { _electron: electron } = require("playwright-core");
     await button("Export");
     await page.getByLabel("width", { exact: true }).fill("640");
     await page.getByLabel("height", { exact: true }).fill("360");
+    await page.getByLabel("Try GPU encoding",{exact:false}).check();
     await button("Save MP4");
     await page.getByText("MP4 saved").waitFor({ timeout: 200000 });
     console.log("exported");

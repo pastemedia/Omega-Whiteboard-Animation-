@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld("ink", {
       "installUpdate",
       "catalog",
       "trace",
+      "lips",
       "cancelTrace",
       "english",
       "writeAsset",

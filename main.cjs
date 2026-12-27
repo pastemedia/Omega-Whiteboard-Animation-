@@ -32,6 +32,79 @@ handle("trace", async (data) => {
     tracing = null;
   }
 });
+const runFile = require("node:util").promisify(
+  require("node:child_process").execFile,
+);
+let analyzing = false;
+handle("lips", async (bytes) => {
+  if (analyzing) throw Error("Already analyzing speech");
+  const folder = fs.mkdtempSync(path.join(app.getPath("temp"), "ink-lips-"));
+  analyzing = true;
+  try {
+    const exe =
+      process.platform === "win32"
+        ? path.join(root, "rhubarb", "rhubarb.exe")
+        : path.join(root, "build/v4/Rhubarb-Lip-Sync-1.14.0-Linux/rhubarb");
+    const audio = path.join(folder, "speech.wav");
+    await fs.promises.writeFile(audio, bytes);
+    const { stdout } = await runFile(
+      exe,
+      ["-r", "phonetic", "-f", "json", "--quiet", audio],
+      { windowsHide: true, timeout: 900000, maxBuffer: 32 * 1024 * 1024 },
+    );
+    return JSON.parse(stdout).mouthCues;
+  } finally {
+    analyzing = false;
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+const ffmpeg =
+  process.platform === "win32" ? path.join(root, "ffmpeg.exe") : "ffmpeg";
+async function encoder(gpu, width, height) {
+  if (gpu && Number.isInteger(width) && Number.isInteger(height)) {
+    for (const codec of ["h264_nvenc", "h264_qsv", "h264_amf"]) {
+      const opts = [
+        "-c:v",
+        codec,
+        "-b:v",
+        Math.max(4000, Math.round((width * height) / 140)) + "k",
+        "-pix_fmt",
+        "yuv420p",
+      ];
+      try {
+        await runFile(
+          ffmpeg,
+          [
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=" + width + "x" + height,
+            "-frames:v",
+            "1",
+            ...opts,
+            "-f",
+            "null",
+            "-",
+          ],
+          { windowsHide: true, timeout: 7000 },
+        );
+        return opts;
+      } catch {}
+    }
+  }
+  return [
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "17",
+    "-pix_fmt",
+    "yuv420p",
+  ];
+}
 handle("cancelTrace", () => tracing?.terminate());
 handle("english", () =>
   fs.readFileSync(path.join(root, "assets/english.tar.gz")),
@@ -143,7 +216,7 @@ handle("batch", async (start) => {
   sequence = 0;
   return true;
 });
-handle("begin", async (name, fps, wav, omega, batching) => {
+handle("begin", async (name, fps, wav, omega, batching, gpu, width, height) => {
   if (job || ![24, 30, 60].includes(fps))
     throw Error("Encoder busy or unsupported frame rate");
   if (batching && !batchFolder) throw Error("Choose a batch folder first");
@@ -173,7 +246,7 @@ handle("begin", async (name, fps, wav, omega, batching) => {
     audio = path.join(dir, "track.wav");
   if (wav) fs.writeFileSync(audio, wav);
   const proc = spawn(
-    process.platform === "win32" ? path.join(root, "ffmpeg.exe") : "ffmpeg",
+    ffmpeg,
     [
       "-loglevel",
       "error",
@@ -186,14 +259,7 @@ handle("begin", async (name, fps, wav, omega, batching) => {
       "-i",
       "pipe:0",
       ...(wav ? ["-i", audio, "-c:a", "aac", "-b:a", "192k"] : []),
-      "-c:v",
-      "libx264",
-      "-preset",
-      "veryfast",
-      "-crf",
-      "17",
-      "-pix_fmt",
-      "yuv420p",
+      ...(await encoder(gpu, width, height)),
       "-movflags",
       "+faststart",
       out,
