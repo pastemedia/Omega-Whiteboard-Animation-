@@ -58,6 +58,18 @@ export function shotPreset(base, name) {
   const k = (f, over) => ({ f, cam: { ...base, ...over } });
   const z = base.zoom;
   const shift = 15500 / z;
+  if (Object.hasOwn(moves, name))
+    return moves[name].map(
+      ([x, y, z = 1, pitch = 0, yaw = 0, roll = 0], i, list) =>
+        k((i + 1) / list.length, {
+          x: base.x + (x * 108000) / base.zoom,
+          y: base.y + (y * 108000) / base.zoom,
+          zoom: Math.min(3000, Math.max(1, base.zoom * z)),
+          pitch: Math.max(-65, Math.min(65, base.pitch + pitch)),
+          yaw: Math.max(-65, Math.min(65, base.yaw + yaw)),
+          roll: base.roll + roll,
+        }),
+    );
   switch (name) {
     case "Push in":
       return [k(1, { zoom: Math.min(3000, z * 1.22) })];
@@ -78,3 +90,58 @@ export function shotPreset(base, name) {
       return [];
   }
 }
+
+// Offsets in fractions of the visible board height. Lens values are relative to the saved view.
+export const moves = {
+  "Pan left": [[-0.22, 0]],
+  "Sweep right": [[0.42, 0]],
+  Descend: [[0, 0.23]],
+  "Crane up": [[0, -0.36, 0.82]],
+  "Drift northwest": [[-0.15, -0.12]],
+  "Drift northeast": [[0.15, -0.12]],
+  "Drift southwest": [[-0.15, 0.12]],
+  "Drift southeast": [[0.15, 0.12]],
+  "Gentle push": [[0, 0, 1.07]],
+  "Reveal the room": [[0, 0, 0.56]],
+  "Close detail": [[0, 0, 1.66]],
+  "Zoom and settle": [
+    [0, 0, 1.24],
+    [0, 0, 1.17],
+  ],
+  "Look left": [[0, 0, 1, 0, -22]],
+  "Look right": [[0, 0, 1, 0, 22]],
+  "Look up": [[0, 0, 1, -20]],
+  "Lean clockwise": [[0, 0, 1, 0, 0, 10]],
+  "Lean counterclockwise": [[0, 0, 1, 0, 0, -10]],
+  "Arc over": [
+    [-0.14, -0.1, 1.06],
+    [0, -0.16, 1.1],
+    [0.14, -0.1, 1.06],
+    [0.28, 0],
+  ],
+  "Push left": [[-0.18, 0, 1.28]],
+  "Push right": [[0.18, 0, 1.28]],
+  "Pull up": [[0, -0.2, 0.72]],
+  "Pull down": [[0, 0.2, 0.72]],
+  Survey: [
+    [-0.18, 0, 0.94],
+    [0.18, 0, 0.94],
+    [0, 0],
+  ],
+  Nod: [
+    [0, 0, 1, 12],
+    [0, 0, 1, -6],
+    [0, 0],
+  ],
+  "Bank and return": [
+    [0.1, 0, 1.1, 0, 9, 8],
+    [0, 0],
+  ],
+  "Circle detail": [
+    [-0.08, 0, 1.12],
+    [0, -0.08, 1.13],
+    [0.08, 0, 1.12],
+    [0, 0.08, 1.09],
+    [0, 0],
+  ],
+};

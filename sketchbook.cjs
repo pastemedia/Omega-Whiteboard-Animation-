@@ -167,7 +167,7 @@ function face(i, m, cfg = {}) {
       0,
       i === 5 ? 2 : 0,
     );
-  if (i === 6 || i === 7 || cfg.age === "Senior")
+  if (!cfg.eyewear && (i === 6 || i === 7 || cfg.age === "Senior"))
     s +=
       dot(-11, 2, 8, "none", 1.9) +
       dot(11, 2, 8, "none", 1.9) +
@@ -179,6 +179,18 @@ function face(i, m, cfg = {}) {
   if (cfg.age === "Senior")
     s += path("M-20 11l-4 3M20 11l4 3M-12 13l-3 5M12 13l3 5", "none", 1.4);
   if (m === 1) s += path("M-15 9q-8 10 0 10q7 0 0 -10Z", sky, 1.4);
+  if (cfg.eyewear === "Round" || cfg.eyewear === "Square") {
+    s +=
+      (cfg.eyewear === "Round"
+        ? dot(-11, 2, 9, "none") + dot(11, 2, 9, "none")
+        : box(-21, -5, 18, 14, "none", 3) + box(3, -5, 18, 14, "none", 3)) +
+      path("M-3 2H3M-21 0L-26-2M21 0L26-2");
+  }
+  if (cfg.details === "Freckles")
+    for (let x of [-17, -13, -9, 9, 13, 17])
+      s += dot(x, 9 + (x % 3), 0.85, "#8e5843", 0);
+  if (cfg.details === "Moustache")
+    s += path("M0 8Q-6 5-13 12Q-5 14 0 10Q5 14 13 12Q6 5 0 8", hair, 1);
   return s;
 }
 // Each arm runs from shoulder through elbow to the hand. The sleeve narrows at the wrist.
@@ -406,6 +418,14 @@ function person(i, action, cfg = {}) {
       : walk
         ? [k * (16 + 24 * stride), 172 - 14 * Math.max(0, -k * stride)]
         : [k * 17, 172];
+    if (walk && cfg.gait && cfg.walkPhase != null) {
+      const cycle = (cfg.walkPhase + (k > 0 ? 0.5 : 0)) % 1;
+      const swing = cycle < 0.5 ? 0 : Math.sin((cycle - 0.5) * Math.PI * 2);
+      const u = (cycle - 0.5) * 2;
+      const x = cycle < 0.5 ? 22 - 88 * cycle : -22 + 44 * u * u * (3 - 2 * u);
+      foot = [x + k * 5, 172 - 14 * swing];
+      knee = [(foot[0] + k * 12) / 2 + 17 * swing, 135 - 9 * swing];
+    }
     if (action === "Sitting") {
       knee = [k * 29, 115];
       foot = [k * 29, 165];
@@ -425,11 +445,14 @@ function person(i, action, cfg = {}) {
     s +=
       limb([k * 12, 97], knee, foot, 12, 8, slate) +
       at(
-        path("M-9 -4Q0 1 9 -4Q25 0 23 8L-9 9Z", paper) +
-          path("M-7 5h29M12 0l-2 2", "none", 1.5),
+        path(
+          "M-9 -4Q0 1 9 -4Q25 0 23 8L-9 9Z",
+          { Ink: slate, Coral: rose, Gold: gold, Mint: mint }[cfg.shoes] ||
+            paper,
+        ) + path("M-7 5h29M12 0l-2 2", "none", 1.5),
         ...foot,
         1,
-        run && k < 0 ? 65 : walk && k < 0 ? 24 : 0,
+        run && k < 0 ? 65 : walk && !cfg.gait && k < 0 ? 24 : 0,
         k < 0 && !walk && !run,
       );
   }
@@ -445,6 +468,19 @@ function person(i, action, cfg = {}) {
     path("M-17 35Q0 71 17 35M0 54V98") + dot(0, 65, 2) + dot(0, 77, 2),
     path("M-15 33L-3 51L-9 89L0 96L9 89L3 51L15 33", rose),
   ][cfg.outfit ?? i];
+  if (cfg.uniform === "Clinic")
+    s +=
+      path("M-18 35C-29 74 21 78 17 35M0 65V88H12", "none", 3) +
+      dot(13, 88, 5, slate);
+  if (cfg.uniform === "Studio")
+    s +=
+      path("M-17 35L-14 51H14L17 35H20L18 54L26 99H-26L-18 54L-20 35Z", slate) +
+      box(-12, 67, 24, 17, mint) +
+      path("M-6 68L-10 58M6 68L10 55", gold, 3);
+  if (cfg.uniform === "Site")
+    s +=
+      path("M-18 33L-8 38L-10 100L-27 100ZM18 33L8 38L10 100L27 100Z", gold) +
+      path("M-23 73H-10M10 73H23M-24 79H-10M10 79H24", paper, 3);
   if (cfg.wrap)
     s +=
       path("M-21 36L27 79L26 96L-26 49Z", cfg.wrap) +

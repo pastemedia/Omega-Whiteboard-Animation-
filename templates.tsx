@@ -225,7 +225,7 @@ export function Templates({ choose }) {
                 ][t.layout],
               }}
             >
-              <img src={icons[t.icon]} alt="" />
+              <img loading="lazy" decoding="async" src={icons[t.icon]} alt="" />
               <strong>{t.name}</strong>
             </div>
             <small>{t.category} · 4 shots</small>

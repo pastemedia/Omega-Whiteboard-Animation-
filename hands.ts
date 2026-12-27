@@ -473,6 +473,30 @@ export function drawHand(ctx, x, y, project, size) {
     "M156 24L217 54L180 128L121 96Q149 69 156 24Z",
     cuffs[sleeve] || cuffs.Navy,
   );
+  if (["Woven", "Twin stripe", "Check"].includes(project.stitch)) {
+    ctx.save();
+    ctx.clip(new Path2D("M156 24L217 54L180 128L121 96Q149 69 156 24Z"));
+    const thread = "#fff6cfbf";
+    mark("M171 29Q162 76 134 104M177 29Q168 77 140 107", "", 3, thread);
+    if (project.stitch === "Woven") {
+      for (let j = 0; j < 7; j++) {
+        ctx.save();
+        ctx.translate(182 - j * 5, 42 + j * 11);
+        mark("M0 0L6-3L9 3L3 6Z", j % 2 ? "#ef8966" : "#f5ce72", 1, thread);
+        ctx.restore();
+      }
+    }
+    if (project.stitch === "Check") {
+      for (let j = 0; j < 7; j++)
+        mark(
+          "M115 " + (20 + 14 * j) + "l100 47M" + (140 + 14 * j) + " 18l-52 113",
+          "",
+          2,
+          thread,
+        );
+    }
+    ctx.restore();
+  }
   mark("M166 30Q159 71 132 101M165 68l25 -6M159 83l15 12", "", 1.6, edge);
   ctx.restore();
 }

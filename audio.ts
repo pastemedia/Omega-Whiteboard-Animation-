@@ -1,3 +1,4 @@
+import { mixGain } from "./fidelity";
 export const audio = new AudioContext(),
   buffers = new Map();
 export function read(blob) {
@@ -191,12 +192,13 @@ export async function wav(project, seconds, only = null) {
   d.setUint16(34, 16, true);
   str(36, "data");
   d.setUint32(40, n, true);
+  const scale = project.masterMix && !only ? mixGain(data) : 1;
   for (let c = 0; c < 2; c++) {
     let a = data.getChannelData(c);
     for (let i = 0; i < a.length; i++)
       d.setInt16(
         44 + i * 4 + c * 2,
-        Math.max(-1, Math.min(1, a[i])) * 32767,
+        Math.max(-1, Math.min(1, a[i] * scale)) * 32767,
         true,
       );
   }

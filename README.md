@@ -1,10 +1,41 @@
-# InkTrail Studio 8.0 Professional
+# InkTrail Studio 9.0 Professional
 
 Offline whiteboard animation for Windows 10/11 x64.
 
 Author **SB Luwang** · Publisher **Omega Offset Printers**
 
 [Download the latest Windows release](https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/latest)
+
+**Install InkTrail-9.0.0-Setup-x64.exe for the complete offline editor with five local models.** The portable ZIP includes the models. Compact supports local import of the extracted 9.0 Models ZIP. Ordinary launches disable online update checks. Use InkTrail with updates only if you want online checks.
+
+- Plan shots with an independent camera track, cuts, curved moves, safe zones and 32 motion presets. Try a saved Cast presenter and generated camera cues in Script to storyboard.
+- Explore eight new illustrations and twelve new lessons. The library includes 12,844 entries across scenes, icons, drawings and modular variations. Choose from 258 storyboard projects.
+- Use twelve illustrated hand combinations with patterned cuffs. Add workwear and facial details to built-in characters. Estimate joints on upright SVG figures.
+- Export a PowerPoint storyboard with shot stills, editable captions and notes. Collect original SVGs and timing metadata in a ZIP.
+- Trim quiet audio edges and normalize the exported mix. Optionally probe HEVC and AV1 hardware encoders.
+- Flat camera shots use a direct canvas renderer. Perspective shots retain the 3D renderer. Limit new queued frame storage and check saved projects for corruption.
+
+Back up projects before upgrading. Finish existing queues first. Setup is self-signed and Windows may show an unknown-publisher warning. See SHA256SUMS-9.0.0.txt and README.md for verification, limits and remaining work.
+
+### Getting started
+
+1. Choose Simple and use the Library shortcuts for a title, script or narration. In Studio or Pro, save a character profile in Cast. In Studio → Script to storyboard choose a recurring presenter, timed camera and optional captions. For generated camera keys start with an empty board. The chosen presenter appears as a separate layer in each shot. Timing uses the script and nearby quiet intervals in the first voice track. Check the result for artwork overlaps and timing errors.
+2. Select Camera and open Independent camera. Set the view, choose a time in seconds, then save. A key can cut immediately or glide with a bend. The first and last views hold beyond their keys. This track overrides per-drawing moves until disabled. It stays at absolute times when clips move. The two safe-zone guides appear only in the editor.
+3. In Hand try Illustrated hand sets and cuff patterns. They use editable drawing presets and keep the selected side. Four existing photographic hands remain. In Cast try level stance on a walking character. Unlabelled joint estimation assumes a centred upright figure with separate paths. Named joints win. Review the estimate and set pivots manually where necessary.
+4. In Audio use Trim quiet ends on a voice clip to trim around sound above −40 dB RMS. Check for quiet syllables and undo if necessary. Export normalization applies stereo-linked gain based on active-window RMS and interpolated peak estimates before encoding. It does not provide certified loudness metering. Preview and individual stems keep their own gain.
+5. Under Export → Slides and editable artwork, PowerPoint preserves a still for each shot, editable caption boxes and speaker notes from overlapping subtitles. The vector source ZIP contains original SVG drawings and timeline.json. Open SVGs only from trusted sources. The archive is not a frame-by-frame rendering. Omega import also reads oval and diamond masks and simple fade-out durations. Verify imported animation before delivery.
+6. For HEVC or AV1, enable hardware probing to try NVIDIA, Intel and AMD encoders before software encoding. Successful probes cannot guarantee a complete job. Turn off the option to retry on CPU. New cache limits apply per queued job to newly stored frames. Completed frames are verified before reuse.
+7. Install the optional Explorer association to open local projects with InkTrail. New project and recovery archives store a CRC32 check for board.json. This detects accidental changes and cannot authenticate a file. Older projects can still be read. Back up originals separately. Portable profiles require a writable folder and --portable-profile. Safe mode and --offline take priority over --allow-updates.
+
+### Testing and remaining work
+
+Run node precision-test.cjs, node pace-test.cjs, node projects-test.cjs and node updates-test.cjs. On disposable Linux test profiles use the Electron launcher with ninth-test.cjs, media-test.cjs, fourth-test.cjs, verify-library.cjs, fifth-test.cjs and seventh-test.cjs. Windows CI covers setup, association registration, repair, 8.0 upgrade, offline speech, slides, exports and removal. Packaging needs dependencies and model downloads or local caches. The installed full editor runs without downloads.
+
+This release implements part of the proposed 9.0 roadmap. Outstanding work includes 10,000 new commissioned drawings, 50 photographic hand sets, 670 directed motion sequences, 500 independently designed templates, articulated fingers, world-space foot locking, mesh deformation, complete workspace docking, nested compositions, cinematic depth effects, native-reviewed handwriting, broader offline language and direction models, advanced audio restoration, frame-by-frame SVG, layered PSD and OpenTimelineIO exchange, full Omega effects, trusted signing, incremental patches, automatic rollback and ARM64 packaging. A 55-person user study, physical pen and microphone testing, sustained one-hour exports and broad GPU and 4K testing remain outstanding.
+
+## Historical notes for 8.0
+
+Use the current installer and instructions above for version 9.0.
 
 **Choose InkTrail-8.0.0-Setup-x64.exe for the full offline editor with five local models.** The portable ZIP includes the models too. For Compact, extract the separate 8.0 Models ZIP and import it locally. Ordinary launches now lock update checks even for upgraded profiles. Only use the Start menu shortcut **InkTrail with updates** if you want online updates.
 

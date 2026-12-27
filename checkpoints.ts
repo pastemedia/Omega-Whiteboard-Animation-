@@ -34,7 +34,7 @@ export async function queue() {
 }
 export function enqueue(name, bytes) {
   return access(
-    (j) => j.add({ name, bytes: new Blob([bytes]), stamp: "8.0.0" }),
+    (j) => j.add({ name, bytes: new Blob([bytes]), stamp: "9.0.0" }),
     true,
   );
 }
@@ -53,18 +53,23 @@ export function count(id) {
 async function digest(bytes) {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
 }
-export async function checkpoints(id) {
-  if (!id) return null;
+export async function checkpoints(id, mb = 1024) {
+  if (!id || !mb) return null;
   let cache = true;
   const { quota, usage } = await navigator.storage.estimate();
-  let remaining = Math.max(0, quota - usage - 256 * 1024 * 1024);
+  let remaining = Math.min(
+    mb * 1024 * 1024,
+    Math.max(0, quota - usage - 256 * 1024 * 1024),
+  );
   return {
     async read(i) {
       const value = await access((j, f) => f.get([id, i]));
-      if (!value || value.version !== "8.0.0") return null;
+      if (!value || value.version !== "9.0.0") return null;
       try {
         const bytes = new Uint8Array(await value.blob.arrayBuffer());
-        return (await digest(bytes)) === value.hash ? bytes : null;
+        if ((await digest(bytes)) !== value.hash) return null;
+        remaining -= bytes.length;
+        return bytes;
       } catch {
         return null;
       }
@@ -75,7 +80,7 @@ export async function checkpoints(id) {
       try {
         await access(
           (j, f) =>
-            f.put({ version: "8.0.0", hash, blob: new Blob([bytes]) }, [id, i]),
+            f.put({ version: "9.0.0", hash, blob: new Blob([bytes]) }, [id, i]),
           true,
         );
         remaining -= bytes.length;

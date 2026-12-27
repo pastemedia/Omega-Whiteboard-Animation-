@@ -413,6 +413,14 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
         </details>
       )}
       <div className="fields">
+        <label>
+          <input
+            type="checkbox"
+            checked={!!cfg.gait}
+            onChange={(e) => set({ ...cfg, gait: e.target.checked })}
+          />{" "}
+          Level stance for Walking
+        </label>
         {field("action", "Activity", rig.actions)}
         {field("leftProp", "Hold in left hand", [
           "None",
@@ -530,6 +538,10 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
           ],
           true,
         )}
+        {field("eyewear", "Eyewear", ["", "None", "Round", "Square"])}
+        {field("details", "Face details", ["None", "Freckles", "Moustache"])}
+        {field("uniform", "Workwear", ["None", "Clinic", "Studio", "Site"])}
+        {field("shoes", "Shoes", ["White", "Ink", "Gold", "Coral", "Mint"])}
         {field("mood", "Expression", rig.moods, true)}
       </div>
       <label>
@@ -835,6 +847,7 @@ export function WaveEdit({ t, update }) {
   );
 }
 export function Local({
+  actors,
   catalog,
   p,
   change,
@@ -937,7 +950,9 @@ export function Local({
           }}
         />
       </label>
-      <Storyboard {...{ draft, p, catalog, change, view, work, busy }} />
+      <Storyboard
+        {...{ actors, draft, p, catalog, change, view, work, busy }}
+      />
       <button
         disabled={!!busy || !draft.trim()}
         onClick={() =>
@@ -1102,6 +1117,7 @@ export function Local({
 }
 
 function Cutout({ cfg, set }) {
+  const [suggest, Suggest] = useState(false);
   const [joint, J] = useState("Head"),
     [pivot, P] = useState(false),
     [active, A] = useState(0);
@@ -1128,6 +1144,14 @@ function Cutout({ cfg, set }) {
         Auto-assign layers named Head, LeftShoulder, RightElbow, LeftHip or
         RightKnee, using either side. Check estimated pivots after loading.
       </p>
+      <label>
+        <input
+          type="checkbox"
+          checked={suggest}
+          onChange={(e) => Suggest(e.target.checked)}
+        />{" "}
+        Estimate unlabelled joints on upright figures
+      </label>
       <label className="file">
         Load character SVG
         <input
@@ -1138,10 +1162,32 @@ function Cutout({ cfg, set }) {
             if (!file) return;
             e.target.value = "";
             const { paths, w, h } = parse(await file.text());
-            const joints = paths.map(
-              (q) =>
-                bones.find((k) => k.toLowerCase() === q.jointName) || "Fixed",
-            );
+            if (paths.length > 600)
+              throw Error("Use up to 600 paths in a cutout");
+            const joints = paths.map((q) => {
+              const known = bones.find((k) => k.toLowerCase() === q.jointName);
+              if (known || !suggest) return known || "Fixed";
+              let xs = [],
+                ys = [];
+              for (let n = 0; n <= 16; n++) {
+                const pt = q.node.getPointAtLength((q.len * n) / 16);
+                xs.push(pt.x / w);
+                ys.push(pt.y / h);
+              }
+              if (
+                Math.max(...ys) - Math.min(...ys) > 0.46 ||
+                Math.max(...xs) - Math.min(...xs) > 0.62
+              )
+                return "Fixed";
+              const x = (Math.max(...xs) + Math.min(...xs)) / 2,
+                y = (Math.min(...ys) + Math.max(...ys)) / 2;
+              const side = x < 0.5 ? "Left" : "Right";
+              if (y < 0.28 && Math.abs(x - 0.5) < 0.26) return "Head";
+              if (Math.abs(x - 0.5) > 0.2 && y < 0.69)
+                return side + (y < 0.44 ? "Shoulder" : "Elbow");
+              if (y > 0.59) return side + (y < 0.77 ? "Hip" : "Knee");
+              return "Fixed";
+            });
             const pivots = {};
             for (const joint of new Set(joints)) {
               if (joint === "Fixed") continue;

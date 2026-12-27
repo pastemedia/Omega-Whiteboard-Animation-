@@ -1,3 +1,6 @@
+import { slides, vectors } from "./delivery";
+import { HandShelf } from "./figures";
+import { checkValue, voiceEdges } from "./fidelity";
 import { monitor, HoverArt, InlineType, trim } from "./workspace";
 import { checkpoints } from "./checkpoints";
 import { Queue, Desk, Mixer, Nodes } from "./professional";
@@ -14,7 +17,8 @@ import {
   Unlock,
 } from "lucide-react";
 import { storyboardPDF } from "./proof";
-import { Directions, Flight, PenKeys } from "./direction";
+import { directorCamera } from "./motion";
+import { CameraTrack, Directions, Flight, PenKeys } from "./direction";
 import { travel, TracePanel } from "./trace";
 import { channels } from "./audio";
 import { recognize, saveSRT, parseSRT } from "./speech";
@@ -225,7 +229,11 @@ function thumb(o) {
   );
 }
 function pack(p) {
-  return zipSync({ "board.json": strToU8(JSON.stringify(p)) }, { level: 3 });
+  const board = strToU8(JSON.stringify(p));
+  return zipSync(
+    { "board.json": board, "board.crc32": strToU8(checkValue(board)) },
+    { level: 3 },
+  );
 }
 const LibraryPanel = React.memo(
   function LibraryPanel({ catalog, prefs, save, add, preview }) {
@@ -535,6 +543,13 @@ function HandPanel({ p, change, prefs, savePrefs }) {
   }
   return (
     <div className="handPanel">
+      <HandShelf {...{ p, change }} />
+      {field(
+        "stitch",
+        "Illustrated cuff",
+        ["Plain", "Twin stripe", "Woven", "Check"],
+        "Plain",
+      )}
       <h2>Drawing hand</h2>
       {field(
         "gripBuild",
@@ -699,7 +714,7 @@ function HandPanel({ p, change, prefs, savePrefs }) {
         disabled={!name.trim()}
         onClick={() => {
           const style = Object.fromEntries(
-            "hand gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle nibX nibY customHand flex"
+            "hand stitch gripBuild contact profile handSize skin sleeve nails accessory side hold gripAngle nibX nibY customHand flex"
               .split(" ")
               .map((k) => [k, p[k] ?? null]),
           );
@@ -769,8 +784,8 @@ function Preview({ asset, close, add, project }) {
     frame = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(frame);
-      r.renderer.dispose();
-      r.renderer.forceContextLoss();
+      r.renderer?.dispose();
+      r.renderer?.forceContextLoss();
     };
   }, []);
   return (
@@ -945,7 +960,7 @@ function App() {
       ...(p.captions || []).map((s) => s.end),
       ...channels(p).map((a) => (a ? a.start + a.length : 0)),
     ),
-    cam = time == null ? view : cameraAt(items, time),
+    cam = time == null ? view : directorCamera(p, time),
     cursor = time ?? plan[index]?.start ?? 0;
   const selected = items.filter(
     (a) =>
@@ -1111,6 +1126,7 @@ function App() {
     api.catalog().then((c) => {
       C(c.rows);
       F(c.prefs);
+      if (c.startup) void open("startup").catch(describe);
     });
     window
       .queryLocalFonts?.()
@@ -1246,6 +1262,20 @@ function App() {
       )
     )
       throw Error("Invalid InkTrail project");
+    if (
+      next.cameraCues &&
+      (!Array.isArray(next.cameraCues) ||
+        next.cameraCues.some(
+          (k, i) =>
+            !k?.cam ||
+            !Number.isFinite(k.time) ||
+            k.time < 0 ||
+            (i && k.time <= next.cameraCues[i - 1].time) ||
+            !Object.keys(home).every((n) => Number.isFinite(k.cam[n])) ||
+            k.cam.zoom <= 0,
+        ))
+    )
+      throw Error("Invalid camera timeline");
     if (next.customHand)
       registerHand(next.customHand, await loadImage(next.customHand));
     next.version = 2;
@@ -1769,7 +1799,7 @@ function App() {
           Math.max(...picks.map((s) => s.end)),
         ];
   }
-  async function printShots() {
+  async function printShots(powerpoint = false) {
     hold(false);
     cancel.current = false;
     J(0);
@@ -1777,7 +1807,7 @@ function App() {
     Eta("Preparing storyboard");
     const k = Math.min(1344 / p.width, 832 / p.height);
     try {
-      const bytes = await storyboardPDF(
+      const bytes = await (powerpoint ? slides : storyboardPDF)(
         p,
         plan,
         async (t, i, count) => {
@@ -1788,7 +1818,7 @@ function App() {
           J((i + 1) / count);
           return stage.current.render(
             p,
-            cameraAt(items, t),
+            directorCamera(p, t),
             t,
             Math.round(p.width * k),
             Math.round(p.height * k),
@@ -1799,7 +1829,7 @@ function App() {
       if (
         bytes &&
         !cancel.current &&
-        (await api.writeAsset(p.name, "pdf", bytes))
+        (await api.writeAsset(p.name, powerpoint ? "pptx" : "pdf", bytes))
       ) {
         Saved("Storyboard saved");
         Z(false);
@@ -1844,7 +1874,13 @@ function App() {
           track,
           spec,
           batching,
-          p.gpu ? p.encoder || "Auto" : false,
+          ["AV1", "HEVC"].includes(type)
+            ? p.modernGpu
+              ? "Auto"
+              : false
+            : p.gpu
+              ? p.encoder || "Auto"
+              : false,
           p.width,
           p.height,
           type,
@@ -1858,7 +1894,7 @@ function App() {
         alpha && ["PNG", "WebM", "ProRes"].includes(type)
           ? { ...p, transparent: true }
           : p;
-      const cached = await checkpoints(jobID);
+      const cached = await checkpoints(jobID, prefs.cacheMB ?? 1024);
       let reused = 0,
         full = false;
       for (let i = 0; i < frames && !cancel.current; i++) {
@@ -1893,7 +1929,7 @@ function App() {
         await syncVideos(items, t, true);
         let canvas = stage.current.render(
           board,
-          cameraAt(items, t),
+          directorCamera(p, t),
           t,
           p.width,
           p.height,
@@ -2238,6 +2274,7 @@ function App() {
           )}
           <div hidden={mode !== "Studio"} className="studioHost">
             <Local
+              actors={prefs.actors || []}
               catalog={catalog}
               key={sessionKey.current}
               p={p}
@@ -2441,6 +2478,37 @@ function App() {
                 ))}
             </div>
           )}
+          {prefs.mode === "Simple" && mode === "Library" && (
+            <div className="steps9">
+              <strong>Make a short explainer</strong>
+              <small>
+                {items.length
+                  ? "Choose the next step or add another illustration below."
+                  : "Start with artwork below or a title."}
+              </small>
+              <div className="row">
+                <button
+                  onClick={() =>
+                    document.querySelector('nav button[title="Text"]')?.click()
+                  }
+                >
+                  Title
+                </button>
+                <button onClick={() => M("Audio")}>Narrate</button>
+                <button
+                  onClick={() => {
+                    M("Studio");
+                    requestAnimationFrame(() => {
+                      const el = document.querySelector("details.director");
+                      if (el) el.open = true;
+                    });
+                  }}
+                >
+                  Script
+                </button>
+              </div>
+            </div>
+          )}
           {mode === "Library" && (
             <LibraryPanel
               project={p}
@@ -2498,6 +2566,18 @@ function App() {
           )}
           {mode === "Audio" && (
             <div className="scroll">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!p.masterMix}
+                  onChange={(e) => change({ masterMix: e.target.checked })}
+                />{" "}
+                Normalize exported mix
+              </label>
+              <small>
+                Targets −18 dB active RMS with estimated peak headroom. Preview
+                keeps original levels.
+              </small>
               <h2>Audio</h2>
               <B
                 cls="primary wide"
@@ -2646,6 +2726,20 @@ function App() {
                               <option value="60">60 Hz + harmonics</option>
                             </select>
                           </label>
+                          {t.role === "Voice" && (
+                            <button
+                              onClick={() => {
+                                const range = voiceEdges(buffers.get(t.src), t);
+                                if (range) update(range);
+                                else
+                                  alert(
+                                    "No speech above the silence threshold.",
+                                  );
+                              }}
+                            >
+                              Trim quiet ends
+                            </button>
+                          )}
                           <Mixer {...{ t, update }} />
                           <label>
                             <input
@@ -2945,8 +3039,15 @@ function App() {
                   close={() => Inline("")}
                 />
               )}
+              {prefs.safeZones && time == null && (
+                <div className="safeZone" aria-hidden="true" />
+              )}
               {prefs.flight && tab === "Camera" && time == null && (
-                <Flight {...{ items, index, plan }} stage={stage.current} />
+                <Flight
+                  p={p}
+                  {...{ items, index, plan }}
+                  stage={stage.current}
+                />
               )}
               {prefs.rulers && time == null && (
                 <>
@@ -3601,6 +3702,21 @@ function App() {
               ))}
             {tab === "Camera" && (
               <>
+                <CameraTrack
+                  {...{ p, change, cam, cursor, total }}
+                  recall={(v) => {
+                    edit();
+                    V(v);
+                  }}
+                />
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!prefs.safeZones}
+                    onChange={(e) => savePrefs({ safeZones: e.target.checked })}
+                  />{" "}
+                  Show safe zones
+                </label>
                 <Directions
                   {...{ p, change, o, patch, cam }}
                   recall={(v) => {
@@ -4132,7 +4248,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
-              <small>8.0 Professional</small>
+              <small>9.0 Professional</small>
               <button
                 className="leave"
                 title="Return to editor"
@@ -4378,6 +4494,16 @@ function App() {
                     set={Range}
                   />
                 </div>
+                {["AV1", "HEVC"].includes(format) && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!p.modernGpu}
+                      onChange={(e) => change({ modernGpu: e.target.checked })}
+                    />{" "}
+                    Probe hardware encoder first · CPU fallback
+                  </label>
+                )}
                 {format === "MP4" && p.gpu && (
                   <>
                     <Select
@@ -4422,7 +4548,11 @@ function App() {
                           ? "MOV • ProRes 4444 / AAC"
                           : format === "MP4"
                             ? "H.264 / AAC"
-                            : "MP4 • " + format + " / AAC • CPU"}{" "}
+                            : "MP4 • " +
+                              format +
+                              (p.modernGpu
+                                ? " / AAC • Auto"
+                                : " / AAC • CPU")}{" "}
                   · Range includes all visible layers between endpoints.
                 </p>
                 {channels(p).length > 0 && (
@@ -4446,10 +4576,56 @@ function App() {
                 </B>
                 <button
                   disabled={!items.length || recording}
-                  onClick={printShots}
+                  onClick={() => printShots()}
                 >
                   Save storyboard PDF
                 </button>
+                <details>
+                  <summary>Slides and editable artwork</summary>
+                  <p>
+                    PowerPoint uses shot images, editable captions and narration
+                    notes. SVGs are original source drawings with a JSON
+                    timeline. Open external SVGs only from trusted projects.
+                  </p>
+                  <button
+                    disabled={!items.length || recording}
+                    onClick={() => printShots(true)}
+                  >
+                    Save PowerPoint
+                  </button>
+                  <button
+                    disabled={!items.length || recording}
+                    onClick={async () => {
+                      try {
+                        if (
+                          await api.writeAsset(
+                            p.name + " drawings",
+                            "zip",
+                            vectors(p),
+                          )
+                        )
+                          Saved("Vector sources saved");
+                      } catch (e) {
+                        describe(e);
+                      }
+                    }}
+                  >
+                    Save SVG sources
+                  </button>
+                </details>
+                <label>
+                  New queue cache per job
+                  <select
+                    value={prefs.cacheMB ?? 1024}
+                    onChange={(e) => savePrefs({ cacheMB: +e.target.value })}
+                  >
+                    {[0, 256, 1024, 4096, 16384].map((v) => (
+                      <option key={v} value={v}>
+                        {v ? v + " MB" : "Off"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <Queue {...{ p, pack, batch }} disabled={!total || recording} />
                 <label className="file">
                   Batch render projects

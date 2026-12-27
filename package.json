@@ -1,11 +1,11 @@
 {
   "name": "inktrail",
-  "version": "8.0.0",
+  "version": "9.0.0",
   "main": "main.cjs",
   "author": "SB Luwang",
   "publisher": "Omega Offset Printers",
   "scripts": {
-    "build": "bash model.sh && node library.cjs && esbuild studio.tsx --loader:.svg=text --bundle --outfile=dist/app.js --minify --legal-comments=external && cp index.html monitor.html monitor.cjs style.css assets/markers.png assets/mark.svg dist/ && cp -r fonts dist/ && node speech-build.cjs",
+    "build": "bash model.sh && node library.cjs && esbuild studio.tsx --loader:.svg=text --bundle --outfile=dist/app.js --minify --legal-comments=external && cp index.html monitor.html monitor.cjs style.css assets/markers.png assets/mark.svg dist/ && cp -r fonts dist/ && node speech-build.cjs && cp node_modules/pptxgenjs/dist/pptxgen.bundle.js dist/slides.js",
     "start": "electron .",
     "package": "bash package.sh"
   },
@@ -20,6 +20,7 @@
     "lucide-react": "^1.96.0",
     "playwright-core": "^1.66.1",
     "png-to-ico": "^3.0.1",
+    "pptxgenjs": "4.0.1",
     "prettier": "^3.10.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

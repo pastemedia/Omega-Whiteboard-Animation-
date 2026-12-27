@@ -1744,3 +1744,55 @@ main[data-mode="Simple"] nav button {
 main[data-mode="Professional"] nav button {
   min-height: 36px;
 }
+.safeZone,
+.safeZone::after {
+  position: absolute;
+  pointer-events: none;
+  inset: 5%;
+  border: 1px dashed #159a9ac9;
+  z-index: 3;
+}
+.safeZone::after {
+  content: "";
+  inset: 5.55%;
+  border-color: #f2a64b;
+}
+.hands9 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 0;
+}
+.hands9 button {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  font-size: 12px;
+  border: 1px solid #81aca955;
+}
+.handPanel .hands9 canvas {
+  width: 100%;
+  height: auto;
+  border-radius: 5px;
+  margin: 0;
+}
+.steps9 {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  margin: 8px;
+  border-radius: 12px;
+  background: #20bca314;
+  border: 1px solid #71a4a15c;
+}
+.steps9 small {
+  line-height: 1.4;
+}
+.steps9 button {
+  flex: 1;
+  padding: 6px;
+}
+.storyGrid button {
+  content-visibility: auto;
+  contain-intrinsic-size: 154px 150px;
+}

@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\InkTrail'
 $env:INK_EXE = Join-Path $dir 'InkTrail.exe'
-$setup = (Resolve-Path 'release\InkTrail-8.0.0-Setup-x64.exe').Path
+$setup = (Resolve-Path 'release\InkTrail-9.0.0-Setup-x64.exe').Path
 $signature = Get-AuthenticodeSignature $setup
 if (!$signature.SignerCertificate -or $signature.Status -in @('HashMismatch','NotSigned')) {throw 'Missing or corrupt signature'}
 Write-Output "Setup signature $($signature.SignerCertificate.Subject) $($signature.Status)"
@@ -18,31 +18,34 @@ function Uninstall-InkTrailBuild {
   if ((Test-Path $env:INK_EXE) -or (Test-Path "$dir\Uninstall.exe")) {throw 'Uninstall failed'}
   Write-Output 'Uninstall passed'
 }
-$compact = (Resolve-Path 'release\InkTrail-8.0.0-Compact-x64.exe').Path
-Install-InkTrailBuild $compact '8.0.0'
+$compact = (Resolve-Path 'release\InkTrail-9.0.0-Compact-x64.exe').Path
+Install-InkTrailBuild $compact '9.0.0'
 if (Test-Path "$dir\resources\app\ai\weights") {throw 'Unexpected models in compact installer'}
 if (!(Test-Path "$dir\resources\app\rhubarb\rhubarb.exe")) {throw 'Missing local lip sync'}
 $env:INK_MODEL_PACK = Join-Path $env:RUNNER_TEMP 'LocalModels'
-Expand-Archive -Path 'release\InkTrail-8.0.0-Models.zip' -DestinationPath $env:INK_MODEL_PACK
+Expand-Archive -Path 'release\InkTrail-9.0.0-Models.zip' -DestinationPath $env:INK_MODEL_PACK
 node windows-test.cjs
 if ($LASTEXITCODE) {throw 'Compact setup with offline model import failed'}
 Remove-Item Env:INK_MODEL_PACK
 Uninstall-InkTrailBuild
-Install-InkTrailBuild $setup '8.0.0'
+Install-InkTrailBuild $setup '9.0.0'
+$cmd=(Get-Item 'HKCU:\Software\Classes\InkTrailStudio.Board\shell\open\command').GetValue('')
+if (!$cmd.Contains('--open-board=%1')) {throw 'Project association missing'}
+Write-Output 'Project association registered'
 $probe = Join-Path $dir 'resources\app\dist\monitor.html'
 $priorHash = (Get-FileHash $probe).Hash
 Set-Content -Path $probe -Value 'repair fixture'
-Install-InkTrailBuild $setup '8.0.0'
+Install-InkTrailBuild $setup '9.0.0'
 if ((Get-FileHash $probe).Hash -ne $priorHash) {throw 'Repair did not restore the monitor'}
 Write-Output 'Repair passed'
 node windows-test.cjs
 if ($LASTEXITCODE) {throw 'Windows editor smoke test failed'}
 Uninstall-InkTrailBuild
 $old = Join-Path $env:RUNNER_TEMP 'previous.exe'
-Invoke-WebRequest -Uri 'https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/download/v7.0.0/InkTrail-7.0.0-Setup-x64.exe' -OutFile $old
-if ((Get-FileHash $old).Hash -ne 'd8cb3ea08648ed7ac096e4bf3021fdbc5909c5911451456093c547b00e59f467') {throw 'Unexpected prior installer'}
-Install-InkTrailBuild $old '7.0.0'
-Install-InkTrailBuild $setup '8.0.0'
+Invoke-WebRequest -Uri 'https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/download/v8.0.0/InkTrail-8.0.0-Setup-x64.exe' -OutFile $old
+if ((Get-FileHash $old).Hash -ne '4471f4127a3d6d15539fb48d754bb64ed3217195e85a22e0e021c53be5300300') {throw 'Unexpected prior installer'}
+Install-InkTrailBuild $old '8.0.0'
+Install-InkTrailBuild $setup '9.0.0'
 node windows-test.cjs
 if ($LASTEXITCODE) {throw 'Upgrade smoke test failed'}
 Uninstall-InkTrailBuild

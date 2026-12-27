@@ -97,9 +97,9 @@ handle("lips", async (bytes) => {
 });
 const ffmpeg =
   process.platform === "win32" ? path.join(root, "ffmpeg.exe") : "ffmpeg";
-async function encoder(gpu, width, height) {
+async function encoder(gpu, width, height, kind = "h264") {
   if (gpu && Number.isInteger(width) && Number.isInteger(height)) {
-    for (const codec of ["h264_nvenc", "h264_qsv", "h264_amf"]) {
+    for (const codec of ["nvenc", "qsv", "amf"].map((k) => kind + "_" + k)) {
       if (typeof gpu === "string" && gpu !== "Auto" && gpu !== codec) continue;
       const opts = [
         "-c:v",
@@ -132,6 +132,7 @@ async function encoder(gpu, width, height) {
       } catch {}
     }
   }
+  if (kind !== "h264") return null;
   return [
     "-c:v",
     "libx264",
@@ -148,7 +149,11 @@ handle("english", () =>
   fs.readFileSync(path.join(root, "assets/english.tar.gz")),
 );
 handle("writeAsset", async (name, ext, bytes) => {
-  if (!["svg", "vtt", "srt", "zip", "wav", "json", "png", "pdf"].includes(ext))
+  if (
+    !["svg", "vtt", "srt", "zip", "wav", "json", "png", "pdf", "pptx"].includes(
+      ext,
+    )
+  )
     throw Error("Invalid format");
   let { filePath } = await dialog.showSaveDialog(win, {
     defaultPath: name.replace(/[^\p{L}\p{N} _-]/gu, "_") + "." + ext,
@@ -159,6 +164,7 @@ handle("writeAsset", async (name, ext, bytes) => {
 });
 
 handle("catalog", () => ({
+  startup: !!launchFile,
   rows: db
     .prepare("select id,name,style,category from art order by rowid")
     .all(),
@@ -234,7 +240,25 @@ handle("closeEditor", () => {
   checkClose = false;
   win.close();
 });
+const suppliedProject = process.argv
+  .find((a) => a.startsWith("--open-board="))
+  ?.slice("--open-board=".length);
+let launchFile =
+  app.isPackaged && /^[a-z]:[\\/].+\.inktrail$/i.test(suppliedProject || "")
+    ? suppliedProject
+    : null;
 handle("open", async (kind, id) => {
+  if (kind === "startup") {
+    const file = launchFile;
+    launchFile = null;
+    if (!file) return null;
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size > 1024 ** 3)
+      throw Error("Choose a local project up to 1 GB");
+    const data = fs.readFileSync(file);
+    projects.remember(file);
+    return data;
+  }
   if (kind) return projects.read(kind, id);
   let r = await dialog.showOpenDialog(win, {
     filters: [
@@ -434,8 +458,13 @@ handle(
     if (!filePath) return false;
     if (sequenceMode && fs.existsSync(filePath))
       throw Error("Choose a new folder name");
-    const opts =
-      format === "HEVC"
+    const modern =
+      gpu === "Auto" && ["HEVC", "AV1"].includes(format)
+        ? await encoder(gpu, width, height, format.toLowerCase())
+        : null;
+    const opts = modern
+      ? [...modern, "-movflags", "+faststart"]
+      : format === "HEVC"
         ? [
             "-c:v",
             "libx265",

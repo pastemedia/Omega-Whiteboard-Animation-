@@ -1,3 +1,4 @@
+import { checkValue } from "./fidelity";
 import { strToU8, strFromU8, unzipSync } from "fflate";
 import { create, uid, clamp, home, label, loadImage, schedule } from "./engine";
 import { audible, wav, decode, read } from "./audio";
@@ -135,6 +136,14 @@ export async function unpackProject(bytes, base, preferEdit) {
       return true;
     },
   });
+  if (
+    z["board.crc32"] &&
+    (!z["board.json"] ||
+      strFromU8(z["board.crc32"]) !== checkValue(z["board.json"]))
+  )
+    throw Error(
+      "Project checksum failed. Open an earlier copy from Recovery history.",
+    );
   if (z["board.json"] && (!preferEdit || !z["edit.json"]))
     return JSON.parse(strFromU8(z["board.json"]));
   if (!z["edit.json"]) throw Error("Missing project manifest");
@@ -261,8 +270,13 @@ export async function unpackProject(bytes, base, preferEdit) {
         opacity: k.opacity,
       };
     }
-    let keys = c.keyframes || [];
-    Object.assign(o, transform(keys[0] || c));
+    if (["Oval", "Diamond"].includes(c.mask)) o.mask = c.mask;
+    if (Number.isFinite(c.fade) && c.fade > 0)
+      o.fadeOut = Math.min(c.len, c.fade);
+    let keys = (c.keyframes || [])
+      .map((k) => ({ ...c, ...k }))
+      .sort((a, b) => a.time - b.time);
+    Object.assign(o, transform(keys[0]?.time === 0 ? keys[0] : c));
     o.motion = keys
       .filter((k) => k.time > 0)
       .map((k) => ({ f: Math.min(1, k.time / c.len), pose: transform(k) }));
@@ -272,7 +286,7 @@ export async function unpackProject(bytes, base, preferEdit) {
     throw Error("No compatible clips");
   alert(
     [
-      "Imported basic Omega clips. Advanced effects, speed ramps, masks and grading are not transferred.",
+      "Imported basic Omega clips. Advanced effects, speed ramps, other masks and grading are not transferred.",
       ...issues,
     ].join("\n"),
   );

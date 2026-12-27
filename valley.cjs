@@ -697,6 +697,159 @@ const scenes = [
       ),
   ],
 ];
+const repeat = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
+const wall = b(12, 12, 576, 307, "#fffaf1", 17) + p("M13 260H587M13 266H587");
+const chart =
+  b(42, 35, 245, 166, white, 9) +
+  p("M62 174V62M62 174H267") +
+  [47, 75, 55, 110]
+    .map((v, i) => b(79 + i * 45, 174 - v, 31, v, [leaf, blue, red, gold][i]))
+    .join("");
+const drop =
+  p("M0-43C-6-23-32 0-25 20C-16 45 18 45 26 20C33-2 7-23 0-43Z", blue) +
+  p("M-14 8Q-19 23-5 26", "none", 4);
+const handle =
+  p("M-14 0Q-18-20-8-37Q12-57 20-34L18 9Q6 25-14 0Z", red) +
+  p("M-4-20L6-26L8-12");
+const desk =
+  b(48, 239, 505, 60, "#edb871") +
+  b(21, 229, 558, 22, gold, 4) +
+  b(40, 251, 17, 68, navy) +
+  b(541, 251, 17, 68, navy);
+const bottle =
+  b(-14, -55, 28, 17, navy) +
+  p("M-14-39Q-31-30-29-11V46Q0 59 29 46V-11Q31-30 14-39Z", white) +
+  b(-29, -12, 58, 40, leaf, 0) +
+  at(drop, 0, 8, 0.36);
+const coin =
+  d(0, 0, 35, gold) +
+  d(0, 0, 28, "none") +
+  p("M-10-16H12M-10-7H12M-7-16Q13-6-9 0L7 17", "none", 4);
+const parcel =
+  b(0, 0, 100, 78, "#edb871") +
+  b(39, 0, 22, 32, ivory, 0) +
+  p("M10 58h32M10 66h17");
+const tube =
+  p("M-16-59H16V18Q15 40 0 40Q-15 40-16 18Z", white) +
+  p("M-16-12Q0-18 16-11V18Q15 40 0 40Q-15 40-16 18Z", leaf) +
+  p("M-16-42H-5M-16-34H-8M-16-26H-5") +
+  b(-21, -64, 42, 8, blue);
+const stack = repeat(
+  5,
+  (i) =>
+    b(-30, -i * 12, 60, 12, gold, 5) +
+    p("M-21 " + (-i * 12 + 2) + "v7m6-7v7m6-7v7"),
+);
+const mail =
+  b(-69, -44, 138, 88, ivory, 6) +
+  p("M-68-42L0 10L68-42M-68 43L-18-4M68 43L18-4") +
+  d(0, 9, 12, red);
+const plate = d(0, 0, 105, white) + d(0, 0, 87, ivory) + p("M0-86V86M0 0H87");
+const fruit =
+  p(
+    "M0-23Q20-39 29-18Q39 9 15 31Q4 35 0 29Q-15 39-27 17Q-45-22-22-27Q-13-32 0-23Z",
+    red,
+  ) + p("M1-22Q-1-35 5-45M5-36Q16-51 27-39Q17-29 5-36", leaf);
+scenes.push(
+  [
+    "Checking a water sample",
+    "science lab testing drinking water microscope",
+    wall +
+      fig(1, "Presenting", 120, 78, 1.05) +
+      b(186, 32, 116, 90, white) +
+      at(drop, 244, 77, 0.85) +
+      desk +
+      repeat(4, (i) => at(tube, 300 + 52 * i, 180, 0.92)) +
+      b(263, 178, 230, 13, navy) +
+      b(252, 216, 251, 13, navy) +
+      p("M268 191v25M486 191v25", "none", 6),
+  ],
+  [
+    "Safe drinking water",
+    "refill bottle filtered tap hydration",
+    wall +
+      b(58, 42, 215, 54, blue, 10) +
+      p("M164 96V120H229V147H207V138H142V96", navy) +
+      at(drop, 218, 171, 0.37) +
+      b(157, 197, 117, 63, white, 6) +
+      p("M157 218Q197 201 274 219V258H157Z", blue) +
+      at(bottle, 386, 170, 1.68) +
+      d(496, 81, 40, leaf) +
+      p("M475 80l16 16l28-30", "none", 8),
+  ],
+  [
+    "Build a balanced lunch",
+    "nutrition healthy food fruits vegetables meal",
+    wall +
+      at(plate, 191, 148, 1.18) +
+      at(fruit, 134, 150, 1.1) +
+      repeat(3, (i) => d(225 + i * 16, 106 + i * 9, 12, leaf)) +
+      at(
+        p("M-26 0Q-4-35 28 0Q0 30-26 0Z", blue) + d(12, -3, 2, navy),
+        236,
+        189,
+      ) +
+      at(bottle, 415, 152, 1.65) +
+      p("M515 63v185M501 63v39q14 14 28 0V63", "none", 5),
+  ],
+  [
+    "Saving for school",
+    "finance budget coin savings jar",
+    wall +
+      at(coin, 173, 57, 0.9) +
+      b(80, 111, 196, 166, blue, 36) +
+      repeat(4, (i) => at(coin, 134 + i * 29, 237 - (i % 2) * 48, 0.85)) +
+      b(94, 99, 170, 21, navy) +
+      at(stack, 375, 244, 1.3) +
+      at(stack, 455, 229, 1.55) +
+      at(coin, 465, 92, 1.12),
+  ],
+  [
+    "Reading a sales chart",
+    "business report accounts growth presenter",
+    wall +
+      chart +
+      fig(0, "Presenting", 426, 87, 1.05) +
+      p("M106 232h120", "none", 4) +
+      d(82, 232, 9, leaf),
+  ],
+  [
+    "Parcel dispatch",
+    "post office mail delivery order envelope",
+    wall +
+      at(mail, 163, 107, 1.26) +
+      fig(5, "Talking", 406, 72, 1.06) +
+      desk +
+      at(parcel, 266, 151) +
+      at(parcel, 111, 128, 1.28) +
+      at(stack, 500, 219, 0.72),
+  ],
+  [
+    "Protect a message",
+    "cyber safety privacy private email lock",
+    b(12, 13, 576, 306, "#ebf5fa", 22) +
+      at(mail, 216, 167, 2.05) +
+      p("M305 139L349 139M365 139H387M360 220H385", "none", 4) +
+      p(
+        "M418 147V103C418 16 538 16 538 103V147H513V103C513 54 443 54 443 103V147Z",
+        blue,
+      ) +
+      b(395, 139, 166, 135, gold, 20) +
+      d(478, 192, 20, navy) +
+      b(470, 202, 16, 39, navy),
+  ],
+  [
+    "Community health visit",
+    "clinic patient nurse checkup medical consultation",
+    wall +
+      b(211, 28, 173, 100, white) +
+      p("M228 81h36l13-31l24 60l20-42l11 13h34", "none", 5) +
+      fig(0, "Talking", 146, 77, 1.12) +
+      fig(6, "Sitting", 432, 92, 1.06) +
+      b(220, 198, 153, 98, ivory, 8) +
+      p("M282 214h27v20h20v27h-20v21h-27v-21h-20v-27h20Z", red),
+  ],
+);
 module.exports = (add) => {
   scenes.forEach(([name, tags, body], i) =>
     add(

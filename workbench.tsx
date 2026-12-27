@@ -1,3 +1,4 @@
+import { rig } from "./sketchbook.cjs";
 import { shotLengths } from "./pace";
 import { buffers } from "./audio";
 import { schedule } from "./motion";
@@ -489,7 +490,18 @@ export async function direct(
   }
   return { name: lines[0].slice(0, 45), width, height, items };
 }
-export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
+export function Storyboard({
+  actors = [],
+  draft,
+  p,
+  catalog,
+  change,
+  view,
+  work,
+  busy,
+}) {
+  const [host, Host] = useState(""),
+    [sync, Sync] = useState(false);
   const [natural, Natural] = useState(true),
     [subtitles, Subtitles] = useState(false);
   const [semantic, Semantic] = useState(false);
@@ -499,6 +511,32 @@ export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
   return (
     <details className="director">
       <summary>Script to storyboard</summary>
+      <label>
+        Recurring presenter
+        <select value={host} onChange={(e) => Host(e.target.value)}>
+          <option value="">Artwork only</option>
+          {actors.map((a, i) => (
+            <option key={i} value={i}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <small>Save a profile in Cast to include it across shots.</small>
+      <label>
+        <input
+          type="checkbox"
+          checked={sync}
+          onChange={(e) => Sync(e.target.checked)}
+        />{" "}
+        Follow script with timed camera
+      </label>
+      {sync && (
+        <small>
+          Replaces the independent camera track. Use on an empty board.
+        </small>
+      )}
+
       <p>
         {count} shots ·{" "}
         {semantic ? "Offline semantic matching" : "Local keyword matching"},
@@ -603,6 +641,57 @@ export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
             );
             const appended = [...p.items, ...next.items];
             const timeline = schedule(appended);
+            const cameraCues = [];
+            if (sync && p.items.length)
+              throw Error("Use timed script camera on an empty board.");
+            for (let i = 0; i < lines.length; i++) {
+              const item = next.items[2 * i],
+                s = timeline[p.items.length + 2 * i],
+                end = timeline[p.items.length + 2 * i + 1].end;
+              if (sync) {
+                cameraCues.push({
+                  time: s.draw,
+                  cam: { ...item.cam },
+                  bend: i % 2 ? 6 : -6,
+                });
+                cameraCues.push({
+                  time: end,
+                  cam: {
+                    ...item.cam,
+                    x: item.cam.x + (i % 2 ? 1 : -1) * 12,
+                    zoom: 103,
+                  },
+                });
+              }
+              if (host !== "" && actors[host]) {
+                const actor = { ...actors[host], sync: true };
+                const h = p.width < p.height ? 165 : 210;
+                const side = i % 2 ? 1 : -1;
+                appended.push(
+                  create(
+                    actor.name,
+                    {
+                      actor,
+                      svg: rig.character(actor, actor.action),
+                      scene: item.scene,
+                      at: s.draw,
+                      duration: end - s.draw,
+                      pause: 0,
+                      lane: 2,
+                      hideAfter: true,
+                      effect: "Instant",
+                      x:
+                        item.cam.x +
+                        side * ((p.width / p.height) * 530 - h * 0.52),
+                      y: item.cam.y + 518 - h / 2,
+                      w: (h * 230) / 252,
+                      h,
+                    },
+                    item.cam,
+                  ),
+                );
+              }
+            }
             const captions = lines.map((text, i) => ({
               text,
               start: timeline[p.items.length + i * 2].start,
@@ -610,6 +699,7 @@ export function Storyboard({ draft, p, catalog, change, view, work, busy }) {
             }));
             change({
               items: appended,
+              ...(sync ? { independentCamera: true, cameraCues } : {}),
               ...(subtitles
                 ? {
                     captions: [...(p.captions || []), ...captions].sort(

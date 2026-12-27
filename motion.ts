@@ -64,7 +64,17 @@ export function cameraAt(items, time) {
         .sort((a, b) => a.start - b.start),
     );
   const shots = cameraPlans.get(items);
-  for (let i = 0; i < shots.length; i++) {
+  // The active shot and its immediate predecessor fully determine a transition.
+  let lo = 0,
+    hi = shots.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (shots[mid].start <= time) lo = mid + 1;
+    else hi = mid;
+  }
+  let first = Math.max(0, lo - 2);
+  while (first > 0 && shots[first].draw > shots[first + 1]?.start) first--;
+  for (let i = first; i < shots.length; i++) {
     const { start, draw, o } = shots[i];
     if (time < start) return prev;
     if (time < draw)
@@ -125,4 +135,18 @@ export function animated(o, f) {
     last = key.f;
   }
   return { ...o, ...a };
+}
+
+// An independent timeline is opt-in. Moving clips does not retime these keys.
+export function directorCamera(project, time) {
+  const cues = project.cameraCues;
+  if (!project.independentCamera || !cues?.length)
+    return cameraAt(project.items, time);
+  const i = cues.findIndex((c) => c.time >= time);
+  if (i < 0) return cues.at(-1).cam;
+  if (!i) return cues[0].cam;
+  const a = cues[i - 1],
+    b = cues[i];
+  if (b.cut && time < b.time) return a.cam;
+  return between(a.cam, b.cam, (time - a.time) / (b.time - a.time), b, b.bend);
 }

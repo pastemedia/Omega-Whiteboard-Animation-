@@ -307,7 +307,7 @@ function paced(path, u, reverse) {
 function paint(c, o, geom, f) {
   if (o.route?.length > 1 && f < 1) {
     paint(c, o, geom, 1);
-    const ctx = c.getContext("2d");
+    const ctx = c.getContext("2d", { willReadFrequently: true });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = "destination-in";
     ctx.globalAlpha = 1;
@@ -326,7 +326,7 @@ function paint(c, o, geom, f) {
     ctx.stroke();
     return tip;
   }
-  const ctx = c.getContext("2d"),
+  const ctx = c.getContext("2d", { willReadFrequently: true }),
     W = c.width,
     H = c.height;
   ctx.reset();
@@ -641,11 +641,7 @@ function paint(c, o, geom, f) {
 const v = new T.Vector3(),
   rad = Math.PI / 180;
 export class Stage {
-  renderer = new T.WebGLRenderer({
-    alpha: true,
-    antialias: true,
-    preserveDrawingBuffer: true,
-  });
+  renderer;
   scene = new T.Scene();
   cam = new T.PerspectiveCamera(45, 1, 0.1, 1e8);
   cache = new Map();
@@ -653,10 +649,7 @@ export class Stage {
   lookup;
   order;
   canvas = document.createElement("canvas");
-  constructor() {
-    this.renderer.setClearColor(0xffffff, 0);
-    this.renderer.sortObjects = false;
-  }
+
   project(x, y) {
     v.set(x, -y, 0).project(this.cam);
     return [(1 + v.x) / 2, (1 - v.y) / 2];
@@ -684,9 +677,25 @@ export class Stage {
   }
   render(project, cam, time, W, H) {
     let { canvas, renderer, scene, cache } = this;
+    // Orthographic shots are affine. Avoid GPU upload and readback on these frames.
+    const flat = !cam.pitch && !cam.yaw && !project.forcePerspective;
     if (canvas.width !== W || canvas.height !== H) {
       canvas.width = W;
       canvas.height = H;
+    }
+    if (!flat && !renderer) {
+      renderer = this.renderer = new T.WebGLRenderer({
+        alpha: true,
+        antialias: true,
+        preserveDrawingBuffer: true,
+      });
+      renderer.setClearColor(0xffffff, 0);
+      renderer.sortObjects = false;
+    }
+    if (
+      !flat &&
+      (renderer.domElement.width !== W || renderer.domElement.height !== H)
+    ) {
       renderer.setSize(W, H, false);
     }
     this.cam.aspect = W / H;
@@ -723,6 +732,8 @@ export class Stage {
         cache.delete(id);
       }
     const tips = [];
+    const touched = new Set();
+
     const byID = this.lookup;
     function phase(o, i) {
       const f = clamp((time - plan[i].draw) / o.duration, 0, 1);
@@ -807,6 +818,7 @@ export class Stage {
         }
         const cfg = {
           ...a,
+          walkPhase: ((sec * 7 * (a.tempo || 1)) / (2 * Math.PI)) % 1,
           blink:
             a.alive &&
             ((sec + 0.8) % 3.73 < 0.14 || (sec + 1.55) % 5.91 < 0.09),
@@ -853,7 +865,8 @@ export class Stage {
                 : 0,
           ),
         };
-        if (a.action === "Walking") o.y -= Math.abs(step) * o.h * 0.022;
+        if (a.action === "Walking" && !a.gait)
+          o.y -= Math.abs(step) * o.h * 0.022;
       }
       let raw = f;
       if (time != null && !["Draw", "Erase", "Reverse draw"].includes(o.effect))
@@ -877,6 +890,7 @@ export class Stage {
         Math.min(4096, Math.max(32, Math.ceil((n * factor) / 32) * 32));
       let w = bucket(o.w),
         h = bucket(o.h);
+      touched.add(o.id);
       let e = cache.get(o.id);
       if (!e) {
         const c = document.createElement("canvas"),
@@ -1005,14 +1019,27 @@ export class Stage {
             ...this.project(pt.x, -pt.y),
             (e.tip[2] || 0) * (o.flipY ? -1 : 1) * (o.flip ? -1 : 1) +
               (o.flip ? Math.PI : 0) +
-              (o.angle - cam.roll) * rad,
+              (o.angle + cam.roll) * rad,
             e.tip[3] || 0,
             o.effect === "Erase",
           ]);
       }
     });
-    renderer.render(scene, this.cam);
-    let ctx = canvas.getContext("2d");
+    // Keep recently visible drawings first, evict offscreen canvases above the soft budget.
+    let pixels = 0;
+    for (const [id, e] of cache)
+      if (touched.has(id)) pixels += e.c.width * e.c.height;
+    for (const [id, e] of cache) {
+      if (touched.has(id)) continue;
+      if ((pixels += e.c.width * e.c.height) > 32 * 1024 * 1024) {
+        e.tex.dispose();
+        e.mesh.geometry.dispose();
+        e.mesh.material.dispose();
+        cache.delete(id);
+      }
+    }
+    if (!flat) renderer.render(scene, this.cam);
+    let ctx = canvas.getContext("2d", { willReadFrequently: true });
     ctx.reset();
     ctx.fillStyle =
       project.paper === "Blackboard"
@@ -1036,7 +1063,26 @@ export class Stage {
       ctx.fillRect(W * 0.1, 0, W / 900, H);
     }
     if (project.transparent) ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(renderer.domElement, 0, 0);
+    if (flat) {
+      const units = (H * cam.zoom) / 108000;
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "low";
+      for (const mesh of scene.children) {
+        const [x, y] = this.project(mesh.position.x, -mesh.position.y);
+        ctx.save();
+        ctx.translate(x * W, y * H);
+        ctx.rotate(cam.roll * rad - mesh.rotation.z);
+        ctx.scale(Math.sign(mesh.scale.x), Math.sign(mesh.scale.y));
+        ctx.globalAlpha = clamp(mesh.material.opacity, 0, 1);
+        const w = units * Math.abs(mesh.scale.x),
+          h = units * Math.abs(mesh.scale.y);
+        if (w && h)
+          ctx.drawImage(mesh.material.map.image, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      }
+      ctx.restore();
+    } else ctx.drawImage(renderer.domElement, 0, 0);
     for (let point of tips)
       drawHand(
         ctx,

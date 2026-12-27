@@ -15,8 +15,8 @@ async function run() {
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
     assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "8.0.0");
-    assert.equal(await page.locator(".storyGrid button").count(), 246);
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "9.0.0");
+    assert.equal(await page.locator(".storyGrid button").count(), 258);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);
     await page
@@ -96,6 +96,20 @@ async function run() {
     assert.ok(voice.size > 100 && voice.visemes.length >= 2);
     console.log("Local Windows narration passed", voice);
     const dir = await app.evaluate(({ app }) => app.getPath("userData"));
+    const slidesFile = path.join(dir, "Windows-review.pptx");
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showSaveDialog = async () => ({ filePath: file });
+    }, slidesFile);
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByText("Slides and editable artwork").click();
+    await page.getByRole("button", { name: "Save PowerPoint" }).click();
+    await page.getByText("Storyboard saved", { exact: true }).first().waitFor();
+    const files = require("fflate").unzipSync(fs.readFileSync(slidesFile));
+    assert.ok(
+      files["ppt/slides/slide1.xml"] &&
+        files["ppt/notesSlides/notesSlide1.xml"],
+    );
+    console.log("Offline PowerPoint passed");
     await require("./output-test.cjs")(
       app,
       page,

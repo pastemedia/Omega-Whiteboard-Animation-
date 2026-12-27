@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { shotPreset } from "./pace";
-import { cameraAt } from "./motion";
+import { shotPreset, moves } from "./pace";
+import { directorCamera } from "./motion";
 
 export function Directions({ p, change, o, patch, cam, recall }) {
   const [name, Name] = useState("");
@@ -65,6 +65,7 @@ export function Directions({ p, change, o, patch, cam, recall }) {
                 "Rise",
                 "Orbit",
                 "Overhead tilt",
+                ...Object.keys(moves),
                 "Hold still",
               ].map((v) => (
                 <option key={v}>{v}</option>
@@ -81,11 +82,11 @@ export function Directions({ p, change, o, patch, cam, recall }) {
   );
 }
 
-export function Flight({ items, stage, index, plan }) {
+export function Flight({ p, items, stage, index, plan }) {
   const s = plan[index];
   if (!stage || !s || s.lane) return null;
   const a = Array.from({ length: 65 }, (_, i) => {
-    const c = cameraAt(items, s.start + ((s.end - s.start) * i) / 64);
+    const c = directorCamera(p, s.start + ((s.end - s.start) * i) / 64);
     const [x, y] = stage.project(c.x, c.y);
     return [x * 1000, y * 1000];
   });
@@ -159,6 +160,99 @@ export function PenKeys({ o, patch }) {
         </button>
       ))}
       <p>Applies to this drawing. Select a visible hand below for Show keys.</p>
+    </details>
+  );
+}
+
+export function CameraTrack({ p, change, cam, cursor, total, recall }) {
+  const [at, At] = useState(0),
+    [cut, Cut] = useState(false),
+    [bend, Bend] = useState(0);
+  const keys = p.cameraCues || [];
+  return (
+    <details className="direction">
+      <summary>Independent camera · {keys.length} keys</summary>
+      <label>
+        <input
+          type="checkbox"
+          checked={!!p.independentCamera}
+          onChange={(e) => change({ independentCamera: e.target.checked })}
+        />{" "}
+        Use timed camera track
+      </label>
+      <p>
+        Save the current view at a time in seconds. The first and last views
+        hold beyond the keys. Disable this track to follow drawings again.
+      </p>
+      <label>
+        Time in seconds
+        <input
+          aria-label="Camera seconds"
+          type="number"
+          min="0"
+          max={total}
+          step=".01"
+          value={at}
+          onChange={(e) => At(+e.target.value)}
+        />
+      </label>
+      <button onClick={() => At(Math.floor(cursor * 100) / 100)}>
+        Use playhead
+      </button>
+      <label>
+        <input
+          type="checkbox"
+          checked={cut}
+          onChange={(e) => Cut(e.target.checked)}
+        />{" "}
+        Cut to this view
+      </label>
+      {!cut && (
+        <label>
+          Path bend · {bend}%
+          <input
+            type="range"
+            min="-60"
+            max="60"
+            value={bend}
+            onChange={(e) => Bend(+e.target.value)}
+          />
+        </label>
+      )}
+      <button
+        disabled={at < 0 || at > total || !Number.isFinite(at)}
+        onClick={() =>
+          change({
+            independentCamera: true,
+            cameraCues: [
+              ...keys.filter((c) => c.time !== at),
+              { time: at, cam: { ...cam }, cut, bend },
+            ].sort((a, b) => a.time - b.time),
+          })
+        }
+      >
+        Save timed view
+      </button>
+      {keys.map((k) => (
+        <div className="row" key={k.time}>
+          <button
+            onClick={() => {
+              At(k.time);
+              Bend(k.bend || 0);
+              Cut(k.cut);
+              recall(k.cam);
+            }}
+          >
+            {k.time}s · {k.cut ? "Cut" : "Glide"}
+          </button>
+          <button
+            title="Remove timed view"
+            onClick={() => change({ cameraCues: keys.filter((c) => c !== k) })}
+          >
+            ×
+          </button>
+        </div>
+      ))}
     </details>
   );
 }

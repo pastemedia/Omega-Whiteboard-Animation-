@@ -37,6 +37,7 @@ cp -r node_modules/@visioncortex node_modules/fflate "$app/node_modules/"
 for name in @tabler/icons react react-dom scheduler svgpath lucide-react three fflate; do
  echo "$name"; cat "node_modules/$name/LICENSE"; echo
 done > "$app/assets/Dependencies.txt"
+cat node_modules/pptxgenjs/LICENSE node_modules/jszip/LICENSE.markdown >> "$app/assets/Dependencies.txt"
 echo "svg-points (MIT)" >> "$app/assets/Dependencies.txt"
 sed -e 's/^Copyright.*/Copyright (c) Colin Meinke/' node_modules/react/LICENSE >> "$app/assets/Dependencies.txt"
 cp README.md Lift-off.inktrail Classroom.inktrail Big-Ideas.inktrail build/InkTrail/
@@ -47,15 +48,15 @@ with open('build/remove.nsh','w') as f:
  for p in sorted(base.rglob('*'),reverse=True):
   print(('RMDir' if p.is_dir() else 'Delete')+' "$INSTDIR\\'+str(p.relative_to(base)).replace('/','\\')+'"',file=f)
 PY
-(cd build && zip -q -1 -r ../release/InkTrail-8.0.0-Portable-x64.zip InkTrail) &
+(cd build && zip -q -1 -r ../release/InkTrail-9.0.0-Portable-x64.zip InkTrail) &
 portable=$!
 makensis -V2 setup.nsi
-bash sign.sh release/InkTrail-8.0.0-Setup-x64.exe
+bash sign.sh release/InkTrail-9.0.0-Setup-x64.exe
 makensis -V2 -DCOMPACT setup.nsi
-bash sign.sh release/InkTrail-8.0.0-Compact-x64.exe
-(cd ai/weights && zip -q -1 -r ../../release/InkTrail-8.0.0-Models.zip .)
+bash sign.sh release/InkTrail-9.0.0-Compact-x64.exe
+(cd ai/weights && zip -q -1 -r ../../release/InkTrail-9.0.0-Models.zip .)
 wait "$portable"
-zip -q release/InkTrail-8.0.0-Source.zip *.ps1 *.mjs *.cjs *.ts *.tsx *.sh *.nsi *.html *.css *.json *.md *.inktrail fonts/* .github/workflows/windows.yml assets/* ai/*.json ai/*.cjs ai/*.py ai/*.ps1
+zip -q release/InkTrail-9.0.0-Source.zip *.ps1 *.mjs *.cjs *.ts *.tsx *.sh *.nsi *.html *.css *.json *.md *.inktrail fonts/* .github/workflows/windows.yml assets/* ai/*.json ai/*.cjs ai/*.py ai/*.ps1
 node gallery.cjs
-(cd build/Sketchbook && zip -qr ../../release/InkTrail-8.0.0-Sketchbook.zip .)
-(cd release && sha256sum InkTrail-8.0.0-*.zip InkTrail-8.0.0-*.exe >SHA256SUMS-8.0.0.txt)
+(cd build/Sketchbook && zip -qr ../../release/InkTrail-9.0.0-Sketchbook.zip .)
+(cd release && sha256sum InkTrail-9.0.0-*.zip InkTrail-9.0.0-*.exe >SHA256SUMS-9.0.0.txt)
