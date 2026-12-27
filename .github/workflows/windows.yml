@@ -46,7 +46,8 @@ jobs:
           name: windows-release
           path: release
       - run: npm ci --ignore-scripts
-      - run: ./windows-test.ps1
+      - name: Test installation, local speech analysis and upgrade
+        run: ./windows-test.ps1
         shell: pwsh
   attach:
     needs: windows

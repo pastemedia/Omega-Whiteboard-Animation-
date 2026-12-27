@@ -47,12 +47,23 @@ handle("lips", async (bytes) => {
         : path.join(root, "build/v4/Rhubarb-Lip-Sync-1.14.0-Linux/rhubarb");
     const audio = path.join(folder, "speech.wav");
     await fs.promises.writeFile(audio, bytes);
-    const { stdout } = await runFile(
+    // Some Windows environments discard the child's redirected stdout.
+    const { stderr } = await runFile(
       exe,
-      ["-r", "phonetic", "-f", "json", "--quiet", audio],
-      { windowsHide: true, timeout: 900000, maxBuffer: 32 * 1024 * 1024 },
+      ["-r", "phonetic", "-f", "json", "-o", "mouth.json", "speech.wav"],
+      {
+        cwd: folder,
+        windowsHide: true,
+        timeout: 900000,
+        maxBuffer: 32 * 1024 * 1024,
+      },
     );
-    return JSON.parse(stdout).mouthCues;
+    const file = path.join(folder, "mouth.json");
+    if (!fs.existsSync(file) || !fs.statSync(file).size)
+      throw Error("No lip sync result. " + stderr.slice(-500));
+    const { mouthCues } = JSON.parse(await fs.promises.readFile(file, "utf8"));
+    if (!Array.isArray(mouthCues)) throw Error("Invalid speech cues");
+    return mouthCues;
   } finally {
     analyzing = false;
     fs.rmSync(folder, { recursive: true, force: true });
