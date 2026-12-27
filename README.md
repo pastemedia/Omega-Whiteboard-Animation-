@@ -1,10 +1,41 @@
-# InkTrail Studio 5.0.0
+# InkTrail Studio 6.0 Professional
 
 Offline whiteboard animation for Windows 10/11 x64.
 
 Author **SB Luwang** · Publisher **Omega Offset Printers**
 
 [Download the latest Windows release](https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/latest)
+
+## InkTrail Studio 6.0 Professional
+
+Windows 10/11 x64 · SB Luwang · Omega Offset Printers
+
+**Install InkTrail-6.0.0-Setup-x64.exe for the complete offline editor.** The portable ZIP includes the models too. Compact users can import the extracted Models ZIP from Workspace. Copy the files by USB for disconnected systems. Choose InkTrail Offline from Start to block in-app update checks even if previously enabled.
+
+- Right-click a timeline clip for a floating production desk with preview, board map, markers, simple clip splitting and rejoining, ripple timing, position following, masks and motion cycles. Jump to shots on the camera lane.
+- Draw with twelve media, corner-sensitive timing and pen pressure. Adjust vector nodes, share handwriting styles and save a calibrated hand preset.
+- Try new grip and tool variations, two-hand prop controls, gesture presets and timed expressions. Ten new illustrated scenes and twenty Field stories bring the catalog to 12,820 entries and 220 storyboards.
+- Import PowerPoint slide text, choose installed Windows voices and adjust pronunciation. Measure audio levels, trim quiet edges, compress tracks and make timed English word captions.
+- Queue full-board MP4 snapshots on disk. Unfinished jobs restart from the beginning. Use Safe Mode to bypass stored preferences and try software rendering.
+
+Back up older projects before editing. The installers carry self-signed build signatures. Windows may warn about an unknown publisher. Check the release SHA-256 list before installation. See README.md for supported formats, remaining roadmap work and test scope.
+
+### Using 6.0
+
+- Ctrl+K → Workspace includes Quick Create, Whiteboard, Character, Studio and Audio presets. Right-click a timeline clip or press Timeline to open the desk. Drag its title to reposition it. Click the map to pan. Scrub into a clip before cutting. Split is available for simple drawings without video, character rigs, motion keys, camera keys, exit fades or loops. Rejoin consecutive matching parts before changing their contents. Ripple trim changes duration and shifts later explicit starts on that lane. Position following adds the parent's animated translation. Markers are absolute times.
+- Select an SVG → Stroke studio → Vector nodes. Pick a path, drag endpoints or control points and apply. The editor normalizes geometry and styles and exposes the first 600 points per path. Save a copy before flattening source SVG features. Stylus pressure is captured on new freehand paths. Grain and pressure work on single subpaths.
+- In Hand, choose an illustrated profile for the 10 grip settings, 26 visible tool variants, 22 skin swatches and 30 sleeve colours. The 41 non-classic illustrated profiles share anatomy with adjusted proportions. Four photo cutouts remain fixed. Custom hands support local portrait matting with the models installed. Check finger edges and nib position after processing. Saving a preset replaces the local preset including the hand image. Handwriting import merges samples into a named style and replaces matching entries.
+- Cast → Motion presets combines ten gestures and three intensities with existing actions. This replaces pose keys. Adjust tempo, head sway, props and expression timing before applying. Walk across frame replaces the motion path. The ten new scenes share cast and environment elements. Each Field story has an editable four-shot script with shared layouts.
+- Studio imports PPTX paragraph text by numbered slide file, TXT and Markdown. It appends text to the draft and ignores formatting, images, macros, media and slide relationships. Story direction uses local topic synonyms and matching. Narration uses installed System.Speech voices. Use short scripts of up to 4,000 characters. Substitutions are literal, case sensitive and applied only for narration. Use separate tracks for different speakers.
+- Audio → Mastering measures the original trimmed audio before effects. The RMS target uses a peak ceiling and a gain limit. Check levels after compression. Quiet-edge trimming preserves timeline alignment. English one-word captions use local Vosk timing.
+- Export → Render queue stores project copies in the current user profile, including embedded media. Each batch writes a new output folder. Completed jobs leave the queue. Remove jobs manually to discard queued data. A cancelled or interrupted job must render again from frame one. Keep separate project backups.
+- For managed deployments use per-user Setup /S and launch InkTrail.exe --offline or set INKTRAIL_OFFLINE=1. This locks in-app update checks. The ordinary shortcut preserves optional update settings. Safe Mode (--safe-mode) disables updates, bypasses library preferences and uses software WebGL. Preference changes in this mode are temporary. Close InkTrail and rerun full Setup to repair application files. Keep old installers and project copies for manual rollback.
+
+### Scope and validation
+
+Run bash runtest.sh sixth-test.cjs for offline locking, slide extraction, stroke and node changes, masks, cue creation, clip cuts, hand presets and a queued MP4 after reloading. Run the older suites below for compatibility. Windows CI exercises installation, models, voices, local rendering, upgrade from 5.0 and uninstall. Linux automation uses software graphics and simulated input. Physical GPUs, pens, microphones and independent user studies require separate testing.
+
+Longer-term work includes independently reviewed artwork and handwriting libraries, more photographed hands, custom skeletal rigs and planted feet, nested timelines, full panel docking and second-display output, expanded semantic models and multilingual voices, advanced restoration and punch-in audio, more document and motion exchange formats, frame-level render checkpoints, ARM64, incremental patching, automatic rollback and trusted publisher signing. This release does not claim those targets.
 
 ## New in 5.0
 
@@ -58,7 +89,7 @@ Select **InkTrail About** in the top left. Use **Check for updates** for a one-t
 
 ## Quick start
 
-Close older instances and run InkTrail-5.0.0-Setup-x64.exe for a per-user install, or extract the entire portable ZIP and run InkTrail.exe. Keep the runtime DLLs and resources folder beside it. Setup is signed with an ephemeral self-signed Authenticode certificate. It carries no verified publisher identity or trusted timestamp. Expect possible Windows warnings. The portable build is unsigned. Check the SHA-256 hashes and use only packages you trust. No sign-in, network connection, separate FFmpeg install or system Node installation is required. Use a display at least 1060 × 720 logical pixels with WebGL 2 available.
+Close older instances and run InkTrail-6.0.0-Setup-x64.exe for a per-user install, or extract the entire portable ZIP and run InkTrail.exe. Keep the runtime DLLs and resources folder beside it. Setup is signed with an ephemeral self-signed Authenticode certificate. It carries no verified publisher identity or trusted timestamp. Expect possible Windows warnings. The portable build is unsigned. Check the SHA-256 hashes and use only packages you trust. No sign-in, network connection, separate FFmpeg install or system Node installation is required. Use a display at least 1060 × 720 logical pixels with WebGL 2 available.
 
 ## What's new in 3.0
 
@@ -149,7 +180,7 @@ Use Node 24 and npm. Install dependencies with npm ci, then run npm run build. R
 
 For Windows cross-packaging use Linux with bash, curl, gzip, unzip, zip, sha256sum, Python 3 and NSIS 3.11. Run npm run package from a clean source directory. The script verifies upstream archive hashes, creates a portable folder, and builds the installer, portable ZIP, source ZIP and checksum file under release. Run node gallery.cjs to regenerate the standalone character SVGs under build/Sketchbook. The wizard and application use the InkTrail pen icon. Install OpenSSL and osslsigncode for Setup signing. The build discards the temporary private key after verification.
 
-Run node projects-test.cjs and node updates-test.cjs for offline storage and release checks. Run bash runtest.sh studio-test.cjs for project switching and recovery after restart. The release workflow uses a disposable Windows runner for a clean installation, upgrade from 2.2, editor smoke tests and uninstall. The Linux integration scripts use Playwright, an isolated X display and a simulated microphone. Set ELECTRON to the Electron executable, provide Xvfb and run bash runtest.sh, bash runtest.sh verify-library.cjs or bash runtest.sh sample.cjs. The test launcher disables Electron sandboxing for the isolated test process only. Use a disposable test environment. Outputs go to the temporary directory. On Windows verify installation, launching without a network, local fonts, physical microphone capture, preview, save/reopen, 4K output and uninstall before distribution.
+Run node projects-test.cjs and node updates-test.cjs for offline storage and release checks. Run bash runtest.sh studio-test.cjs for project switching and recovery after restart. The release workflow uses a disposable Windows runner for a clean installation, upgrade from 5.0, editor smoke tests and uninstall. The Linux integration scripts use Playwright, an isolated X display and a simulated microphone. Set ELECTRON to the Electron executable, provide Xvfb and run bash runtest.sh, bash runtest.sh verify-library.cjs or bash runtest.sh sample.cjs. The test launcher disables Electron sandboxing for the isolated test process only. Use a disposable test environment. Outputs go to the temporary directory. On Windows verify installation, launching without a network, local fonts, physical microphone capture, preview, save/reopen, 4K output and uninstall before distribution.
 
 ## Credits
 

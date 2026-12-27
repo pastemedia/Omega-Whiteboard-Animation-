@@ -1,28 +1,28 @@
 Unicode True
 !include "MUI2.nsh"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\InkTrail"
-Name "InkTrail Studio"
+Name "InkTrail Studio Professional"
 !ifdef COMPACT
-OutFile "release/InkTrail-5.0.0-Compact-x64.exe"
+OutFile "release/InkTrail-6.0.0-Compact-x64.exe"
 !else
-OutFile "release/InkTrail-5.0.0-Setup-x64.exe"
+OutFile "release/InkTrail-6.0.0-Setup-x64.exe"
 !endif
 InstallDir "$LOCALAPPDATA\Programs\InkTrail"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor zlib
-VIProductVersion "5.0.0.0"
+VIProductVersion "6.0.0.0"
 VIAddVersionKey /LANG=1033 "CompanyName" "Omega Offset Printers"
-VIAddVersionKey /LANG=1033 "FileDescription" "InkTrail Studio Setup"
-VIAddVersionKey /LANG=1033 "ProductName" "InkTrail Studio"
-VIAddVersionKey /LANG=1033 "FileVersion" "5.0.0"
-VIAddVersionKey /LANG=1033 "ProductVersion" "5.0.0"
+VIAddVersionKey /LANG=1033 "FileDescription" "InkTrail Studio Professional Setup"
+VIAddVersionKey /LANG=1033 "ProductName" "InkTrail Studio Professional"
+VIAddVersionKey /LANG=1033 "FileVersion" "6.0.0"
+VIAddVersionKey /LANG=1033 "ProductVersion" "6.0.0"
 VIAddVersionKey /LANG=1033 "Author" "SB Luwang"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright Omega Offset Printers"
 !define MUI_ICON "build\InkTrail.ico"
 !define MUI_UNICON "build\InkTrail.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "build\wizard.bmp"
-!define MUI_WELCOMEPAGE_TITLE "Install InkTrail Studio 5.0"
+!define MUI_WELCOMEPAGE_TITLE "Install InkTrail Studio 6.0 Professional"
 !define MUI_WELCOMEPAGE_TEXT "Create whiteboard animations offline on Windows x64.$\r$\n$\r$\nAuthor: SB Luwang$\r$\nPublisher: Omega Offset Printers$\r$\n$\r$\nClose InkTrail before continuing. Setup installs for your Windows account. You can enable automatic downloads in About after installation."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
@@ -43,8 +43,10 @@ Section "InkTrail Studio and offline library" Studio
  !endif
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  CreateShortCut "$SMPROGRAMS\InkTrail Studio.lnk" "$INSTDIR\InkTrail.exe"
- WriteRegStr HKCU "${KEY}" "DisplayName" "InkTrail Studio"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "5.0.0"
+ CreateShortCut "$SMPROGRAMS\InkTrail Offline.lnk" "$INSTDIR\InkTrail.exe" "--offline"
+ CreateShortCut "$SMPROGRAMS\InkTrail Safe Mode.lnk" "$INSTDIR\InkTrail.exe" "--safe-mode"
+ WriteRegStr HKCU "${KEY}" "DisplayName" "InkTrail Studio Professional"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "6.0.0"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\InkTrail.exe"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "Publisher" "Omega Offset Printers"
@@ -58,6 +60,8 @@ SectionEnd
  !insertmacro MUI_DESCRIPTION_TEXT ${Desktop} "Launch InkTrail Studio from your desktop."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 Section "Uninstall"
+ Delete "$SMPROGRAMS\InkTrail Offline.lnk"
+ Delete "$SMPROGRAMS\InkTrail Safe Mode.lnk"
  Delete "$SMPROGRAMS\InkTrail Studio.lnk"
  Delete "$DESKTOP\InkTrail Studio.lnk"
  DeleteRegKey HKCU "${KEY}"

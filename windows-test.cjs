@@ -6,6 +6,7 @@ async function run() {
   const app = await _electron.launch({
     executablePath: process.env.INK_EXE,
     args: [
+      "--offline",
       "--user-data-dir=" + path.join(process.env.RUNNER_TEMP, "InkTrailTest"),
     ],
     timeout: 90000,
@@ -14,8 +15,9 @@ async function run() {
     const page = await app.firstWindow({ timeout: 60000 });
     await page.context().setOffline(true);
     await page.getByRole("heading", { name: "Templates" }).waitFor();
-    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "5.0.0");
-    assert.equal(await page.locator(".storyGrid button").count(), 200);
+    assert.equal((await page.evaluate(() => window.ink.about())).locked, true);
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), "6.0.0");
+    assert.equal(await page.locator(".storyGrid button").count(), 220);
     await page.getByLabel("Search storyboards").fill("Water cycle");
     assert.equal(await page.locator(".storyGrid button").count(), 1);
     await page
@@ -35,6 +37,11 @@ async function run() {
     await page.getByText("Trace handwriting", { exact: true }).click();
     await page.getByText("Trace handwriting", { exact: true }).waitFor();
     await page.getByText("Edit drawing paths", { exact: true }).waitFor();
+    await page.getByText("Stroke studio").click();
+    await page.getByLabel("Medium").selectOption("Calligraphy");
+    await page.getByTitle("Production desk", { exact: true }).click();
+    await page.getByLabel("Clip mask").selectOption("Diamond");
+    await page.getByRole("button", { name: "Close desk" }).click();
     await page.getByText("Recovery saved", { exact: true }).waitFor();
     if (process.env.INK_MODEL_PACK) {
       await app.evaluate(({ dialog }, folder) => {
@@ -51,9 +58,12 @@ async function run() {
     assert.ok(generated.length > 12);
     console.log("Local script generation passed", generated.length);
     const voice = await page.evaluate(async () => {
+      const speakers = await window.ink.offline("voices");
+      if (!speakers.length) throw Error("No installed voice");
       const data = await window.ink.offline(
         "voice",
         "Testing InkTrail offline narration",
+        { name: speakers[0], rate: -1 },
       );
       const start = performance.now();
       const cues = await window.ink.lips(data);

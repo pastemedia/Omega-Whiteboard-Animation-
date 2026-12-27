@@ -1,4 +1,5 @@
-import { registerHand } from "./hands";
+import { Queue, Desk, Mixer, Nodes } from "./professional";
+import { registerHand, grips, pens } from "./hands";
 import { smoothLine, ControlRoom, Storyboard, LetterPad } from "./workbench";
 import { Cast, StrokeEditor, Local, WaveEdit } from "./atelier";
 import {
@@ -446,7 +447,7 @@ const LibraryPanel = React.memo(
     a.project === b.project &&
     a.view === b.view,
 );
-function HandPanel({ p, change }) {
+function HandPanel({ p, change, prefs, savePrefs }) {
   const canvas = ref(null);
   effect(() => {
     const ctx = canvas.current.getContext("2d");
@@ -480,7 +481,16 @@ function HandPanel({ p, change }) {
       {field(
         "hand",
         "Tool",
-        ["Marker", "Pen", "Pencil", "Chalk", "Brush", "Fountain", "Hidden"],
+        [
+          "Marker",
+          "Pen",
+          "Pencil",
+          "Chalk",
+          "Brush",
+          "Fountain",
+          ...Object.keys(pens),
+          "Hidden",
+        ],
         "Marker",
       )}
       {field(
@@ -491,6 +501,18 @@ function HandPanel({ p, change }) {
       )}
       <details>
         <summary>Grip and custom hand</summary>
+        {field("hold", "Illustrated grip", Object.keys(grips), "Balanced")}
+        {p.customHand && (
+          <button
+            onClick={async () => {
+              const customHand = await api.offline("portrait", p.customHand);
+              registerHand(customHand, await loadImage(customHand));
+              change({ customHand, profile: "Custom" });
+            }}
+          >
+            Remove hand background
+          </button>
+        )}
         <N
           label="Grip angle"
           value={p.gripAngle || 0}
@@ -502,7 +524,7 @@ function HandPanel({ p, change }) {
           Import transparent hand
           <input
             type="file"
-            accept="image/png,image/webp"
+            accept="image/png,image/webp,image/jpeg"
             onChange={async (e) => {
               const file = e.target.files[0];
               if (!file) return;
@@ -573,6 +595,35 @@ function HandPanel({ p, change }) {
         </>
       ) : (
         <p>Choose another hand type to style the sleeve, nails and wrist.</p>
+      )}
+      <button
+        onClick={() =>
+          savePrefs({
+            handStyle: Object.fromEntries(
+              "hand profile handSize skin sleeve nails accessory side hold gripAngle nibX nibY customHand"
+                .split(" ")
+                .map((k) => [k, p[k] ?? null]),
+            ),
+          })
+        }
+      >
+        Save hand preset
+      </button>
+      {prefs.handStyle && (
+        <button
+          onClick={async () => {
+            const style = prefs.handStyle;
+            if (style.customHand)
+              registerHand(style.customHand, await loadImage(style.customHand));
+            change(
+              Object.fromEntries(
+                Object.entries(style).map(([k, v]) => [k, v ?? undefined]),
+              ),
+            );
+          }}
+        >
+          Load hand preset
+        </button>
       )}
       <p>Applies to all drawings in this project.</p>
     </div>
@@ -693,6 +744,9 @@ const cuts = {
   "Quick push": { transition: 0.4, bend: 0, easing: "Ease out" },
 };
 function App() {
+  const [singleWord, SingleWord] = state(false);
+  const [nodes, NodesOpen] = state(false);
+  const [desk, DeskOpen] = state(false);
   const [room, Room] = state(false),
     [folder, Folder] = state(""),
     [filterFolder, FilterFolder] = state("");
@@ -787,6 +841,18 @@ function App() {
       items.indexOf(b) - items.indexOf(a),
   );
   const scenes = [...new Set(items.map((a) => a.scene || "Scene 1"))];
+  effect(() => {
+    const mode = {
+      "Quick Create": "Studio",
+      Whiteboard: "Library",
+      Character: "Cast",
+      Audio: "Audio",
+    }[prefs.layout];
+    if (mode) {
+      M(mode);
+      A(prefs.layout === "Whiteboard" ? "Hand" : "Object");
+    }
+  }, [prefs.layout, hub]);
   function applySelection(data) {
     change({
       items: items.map((a) => (selected.includes(a) ? { ...a, ...data } : a)),
@@ -1310,6 +1376,7 @@ function App() {
               (v) => v === hit || (hit?.group && v.group === hit.group),
             ),
       points: [[x, y]],
+      penData: e.pointerType === "pen" ? [e.pressure] : null,
       old: p,
     };
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -1327,6 +1394,7 @@ function App() {
     }
     if (g.kind === "draw") {
       g.points.push([x, y]);
+      g.penData?.push(e.pressure);
       let ctx = stage.current.canvas.getContext("2d");
       let [[u, v], [r, s]] = g.points
         .slice(-2)
@@ -1425,6 +1493,7 @@ function App() {
       create(
         "Drawing",
         {
+          penData: g.penData,
           x: l + w / 2,
           y: t + h / 2,
           w,
@@ -1501,7 +1570,7 @@ function App() {
     r.start();
     W(true);
   }
-  async function batch(files) {
+  async function batch(files, ack = null) {
     if (!files.length || !(await api.batch(true))) return;
     cancel.current = false;
     J(0);
@@ -1511,7 +1580,11 @@ function App() {
         let next = await loadBoard(
           new Uint8Array(await files[i].arrayBuffer()),
         );
-        await render(false, next, true);
+        if (!(await render(false, next, true))) {
+          cancel.current = true;
+          break;
+        }
+        if (ack) await ack(files[i]);
       }
       Saved(cancel.current ? "Batch cancelled" : "Batch complete");
       Z(false);
@@ -1627,6 +1700,7 @@ function App() {
         Saved(omega ? "Omega project saved" : type + " saved");
         Z(false);
       }
+      return !cancel.current;
     } finally {
       if (started) await api.finish(true);
       if (!batching) J(null);
@@ -1688,11 +1762,22 @@ function App() {
         "--inspector": (prefs.Inspector || 264) + "px",
       }}
     >
+      {desk && !hub && !modal && (
+        <Desk
+          {...{ o, p, index, plan, cursor, change, patch, seek, view, stage }}
+          V={(v) => {
+            edit();
+            V(v);
+          }}
+          close={() => DeskOpen(false)}
+        />
+      )}
       {room && (
         <ControlRoom
           {...{ prefs, savePrefs, fonts, p }}
           close={() => Room(false)}
           actions={{
+            "Production desk": () => DeskOpen(true),
             "Project home": () => Hub("start"),
             "Full screen": () => api.fullscreen(),
             "Canvas only": () => savePrefs({ layout: "Canvas only" }),
@@ -2290,6 +2375,7 @@ function App() {
                               onChange={(e) => update({ pan: +e.target.value })}
                             />
                           </label>
+                          <Mixer {...{ t, update }} />
                           <label>
                             <input
                               type="checkbox"
@@ -2327,11 +2413,23 @@ function App() {
                           >
                             Save trimmed WAV
                           </button>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={singleWord}
+                              onChange={(e) => SingleWord(e.target.checked)}
+                            />
+                            One word per English caption
+                          </label>
                           <B
                             disabled={!!speech}
                             onClick={async () => {
                               try {
-                                let captions = await recognize(t, Speech);
+                                let captions = await recognize(
+                                  t,
+                                  Speech,
+                                  singleWord ? 1 : 8,
+                                );
                                 if (
                                   !channels(current.current).some(
                                     (x) => x.src === t.src,
@@ -2717,6 +2815,12 @@ function App() {
                           "Clean",
                           "Ink",
                           "Pencil",
+                          "Fineliner",
+                          "Highlighter",
+                          "Calligraphy",
+                          "Charcoal",
+                          "Crayon",
+                          "Pastel",
                           "Crosshatch",
                           "Watercolour",
                           "Chalk",
@@ -2753,6 +2857,27 @@ function App() {
                         />
                         Progressive colour
                       </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!o.corner}
+                          onChange={(e) => patch({ corner: e.target.checked })}
+                        />
+                        Slow at corners
+                      </label>
+                      {!o.actor && (
+                        <details
+                          onToggle={(e) => NodesOpen(e.currentTarget.open)}
+                        >
+                          <summary>Vector nodes</summary>
+                          {nodes && (
+                            <Nodes
+                              key={o.id + o.svg.length}
+                              {...{ o, patch }}
+                            />
+                          )}
+                        </details>
+                      )}
                       <B onClick={() => patch({ svg: travel(o.svg) })}>
                         Optimize open strokes
                       </B>
@@ -3252,7 +3377,9 @@ function App() {
                 )}
               </>
             )}
-            {tab === "Hand" && <HandPanel p={p} change={change} />}
+            {tab === "Hand" && (
+              <HandPanel {...{ p, change, prefs, savePrefs }} />
+            )}
           </div>
         </aside>
       </section>
@@ -3298,10 +3425,14 @@ function App() {
           >
             + Track
           </B>
-          <h2>
-            <Layers3 size={16} />
+          <B
+            icon={Layers3}
+            title="Production desk"
+            active={desk}
+            onClick={() => DeskOpen(!desk)}
+          >
             Timeline
-          </h2>
+          </B>
           <B icon={SkipBack} onClick={() => seek(0)} title="First frame" />
           <B
             cls="primary"
@@ -3359,6 +3490,38 @@ function App() {
               step=".01"
               onChange={(e) => seek(+e.target.value)}
             />
+            <div className="camLane">
+              {plan.map((v, i) =>
+                v.lane ? null : (
+                  <button
+                    key={items[i].id}
+                    title={"Camera · " + items[i].name}
+                    style={{
+                      left: (100 * v.draw) / total + "%",
+                      width: (100 * items[i].duration) / total + "%",
+                    }}
+                    onClick={() => {
+                      choose(items[i]);
+                      A("Camera");
+                      seek(v.draw);
+                    }}
+                  >
+                    ◈ {items[i].keys.length || ""}
+                  </button>
+                ),
+              )}
+              {(p.markers || []).map((m) => (
+                <button
+                  key={m.id}
+                  className="cue"
+                  style={{ left: (100 * m.at) / Math.max(0.1, total) + "%" }}
+                  title={m.name}
+                  onClick={() => seek(m.at)}
+                >
+                  ▼
+                </button>
+              ))}
+            </div>
             {[...new Set([0, ...plan.map((s) => s.lane)])]
               .sort((a, b) => a - b)
               .map((lane) => (
@@ -3406,6 +3569,11 @@ function App() {
                           }}
                           role="button"
                           tabIndex={0}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            choose(a);
+                            DeskOpen(true);
+                          }}
                           aria-label={a.name + " · " + a.duration + " seconds"}
                           onMouseEnter={() =>
                             Hint(a.name + " · " + a.duration + "s")
@@ -3559,7 +3727,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" alt="" />
               <b>InkTrail Studio</b>
-              <small>5.0</small>
+              <small>6.0 Professional</small>
               <button
                 className="leave"
                 title="Return to editor"
@@ -3675,7 +3843,7 @@ function App() {
             <div className="row">
               <img src="./mark.svg" width="60" alt="" />
               <div>
-                <strong>InkTrail Studio</strong>
+                <strong>InkTrail Studio Professional</strong>
                 <br />
                 Version {info.version} · Windows x64
               </div>
@@ -3688,6 +3856,7 @@ function App() {
             <label>
               <input
                 type="checkbox"
+                disabled={info.locked}
                 checked={info.automatic}
                 onChange={async (e) => {
                   await api.autoUpdates(e.target.checked);
@@ -3704,7 +3873,7 @@ function App() {
             <div className="row">
               <button
                 className="primary"
-                disabled={info.busy || (info.ready && recording)}
+                disabled={info.locked || info.busy || (info.ready && recording)}
                 onClick={() =>
                   info.ready
                     ? guard(() => api.installUpdate())
@@ -3858,6 +4027,7 @@ function App() {
                 >
                   Save {format}
                 </B>
+                <Queue {...{ p, pack, batch }} disabled={!total || recording} />
                 <label className="file">
                   Batch render projects
                   <input

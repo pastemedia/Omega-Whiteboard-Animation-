@@ -23,6 +23,65 @@ const profiles = {
   "Older woman": [0.99, 0.96, "fine"],
   "Older man": [1.06, 1.08, "lined"],
 };
+for (const [i, key] of ["Petite", "Relaxed", "Tall", "Firm"].entries()) {
+  for (const [j, shape] of [
+    "fine",
+    "lined",
+    "slender",
+    "round",
+    "wide",
+  ].entries())
+    profiles[key + " " + shape] = [
+      0.76 + 0.115 * i + 0.008 * j,
+      0.89 + 0.06 * j,
+      shape,
+    ];
+}
+export const grips = {
+  Balanced: 0,
+  Loose: -0.65,
+  Pinch: 0.95,
+  Tripod: 0.4,
+  Low: -0.35,
+  Firm: 0.8,
+  Extended: -0.9,
+  Soft: -0.15,
+  Close: 0.6,
+  High: 0.2,
+};
+export const pens = Object.fromEntries(
+  [
+    "Graphite",
+    "Steel",
+    "Indigo",
+    "Scarlet",
+    "Moss",
+    "Amber",
+    "Turquoise",
+    "Orchid",
+    "Cobalt",
+    "Black",
+  ].flatMap((v, i) =>
+    ["Liner", "Chisel"].map((style, j) => [
+      v + " " + style,
+      [
+        [
+          "#727478",
+          "#bac7d2",
+          "#4554ad",
+          "#d73848",
+          "#47844a",
+          "#eba21f",
+          "#0cafac",
+          "#9448a5",
+          "#276cdb",
+          "#222534",
+        ][i],
+        j,
+      ],
+    ]),
+  ),
+);
 const custom = new Map();
 export function registerHand(src, image) {
   custom.set(src, image);
@@ -49,9 +108,42 @@ export const tones = [
   "#834931",
   "#683e30",
   "#513127",
+  "#fae8d3",
+  "#efc4a4",
+  "#dfac89",
+  "#d6947b",
+  "#c47f51",
+  "#a06346",
+  "#8c5945",
+  "#794333",
+  "#58382f",
+  "#462d22",
   "#392620",
 ];
 export const cuffs = {
+  Olive: "#838552",
+  Denim: "#48679c",
+  Plum: "#753663",
+  Forest: "#34563d",
+  Lime: "#b1d667",
+  Maroon: "#783348",
+  Cream: "#efe4cb",
+  Apricot: "#f9b677",
+  Ochre: "#cc7722",
+  Stone: "#aea7a1",
+  Black: "#222227",
+  Sky: "#73bdf8",
+  Rose: "#d96583",
+  Fuchsia: "#bb358d",
+  Ocean: "#13638d",
+  Azure: "#178cdf",
+  Sand: "#ceb897",
+  Sage: "#aac8b6",
+  Lavender: "#bac4eb",
+  Ruby: "#aa1234",
+  Pearl: "#dededa",
+  Mint: "#8de4c9",
+  Rust: "#bf5d35",
   Navy: "#354968",
   Teal: "#228882",
   Coral: "#d36e61",
@@ -132,7 +224,12 @@ export function drawHand(ctx, x, y, project, size) {
     ctx.restore();
     return;
   }
-  if (profile === "Classic" && tool !== "Chalk") {
+  if (
+    profile === "Classic" &&
+    tool !== "Chalk" &&
+    !pens[tool] &&
+    !grips[project.hold]
+  ) {
     classic(ctx, 0, 0, tool, skin, 1);
     ctx.restore();
     return;
@@ -179,9 +276,16 @@ export function drawHand(ctx, x, y, project, size) {
   mark("M84 37Q56 41 41 24Q36 12 49 10L76 13", skin);
   mark("M69 26Q44 29 32 15Q24 2 38 -3L73 -2", skin);
   ctx.save();
-  const pressure = project.grip || 0;
+  const pressure = (project.grip || 0) + (grips[project.hold] || 0);
   ctx.rotate(-0.38 + pressure * 0.035 - lift * 0.06);
-  if (tool === "Chalk") {
+  if (Object.hasOwn(pens, tool)) {
+    const [color, broad] = pens[tool];
+    mark(broad ? "M0 0L4 -5H18V5H0Z" : "M0 0L12 -2H20V2H12Z", "#252532");
+    ctx.scale(1, broad ? 1.22 : 0.69);
+    mark("M12-3L24-8H146Q158 0 146 8H24L12 3Z", color);
+    mark("M27 -5H138", "", "2", "#ffffff99");
+    mark("M120-8V8M126-8V8", "", 2, "#232539");
+  } else if (tool === "Chalk") {
     mark("M0 -4Q-2 0 0 5L94 7Q99 0 94 -7Z", "#f9f4df", 1.4, "#a49578");
     mark("M2 3L91 5", "", 2, "#d4c8a8");
   } else if (tool === "Brush") {

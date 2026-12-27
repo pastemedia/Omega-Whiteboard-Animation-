@@ -510,7 +510,8 @@ function person(i, action, cfg = {}) {
       wave ? k * 14 : 0,
       k < 0,
     );
-    if (k === 1 && cfg.prop) {
+    const prop = k === 1 ? cfg.prop : cfg.leftProp;
+    if (prop) {
       const held = {
         Pen: path("M-6 16L8-22L13-20L-3 17L-8 22Z", gold),
         Flag: path("M0 14V-39M1-38L34-31L1-20Z", rose),
@@ -518,13 +519,13 @@ function person(i, action, cfg = {}) {
         Book: box(-16, -17, 32, 30, mint) + path("M-10-17V12M-5-9H10"),
         Microphone: path("M-3 10L-5-15H5L3 10Z", slate) + dot(0, -19, 8, black),
       };
-      if (Object.hasOwn(held, cfg.prop))
+      if (Object.hasOwn(held, prop))
         s += at(
-          held[cfg.prop] + dot(-4, 1, 4, skin),
+          held[prop] + dot(-4, 1, 4, skin),
           x,
           y,
           1,
-          cfg.prop === "Microphone" ? -28 : 0,
+          prop === "Microphone" ? -28 : 0,
         );
     }
   }

@@ -278,3 +278,36 @@ export async function unpackProject(bytes, base, preferEdit) {
   );
   return result;
 }
+
+// Read only slide text. Do not follow relationships, execute macros or fetch media.
+export async function presentationText(file) {
+  if (file.size > 64 * 1024 * 1024)
+    throw Error("Use a presentation under 64 MB");
+  let bytes = 0;
+  const slides = unzipSync(new Uint8Array(await file.arrayBuffer()), {
+    filter(f) {
+      if (!/^ppt\/slides\/slide[0-9]+\.xml$/.test(f.name)) return false;
+      bytes += f.originalSize;
+      if (bytes > 12 * 1024 * 1024) throw Error("Too many slide elements");
+      return true;
+    },
+  });
+  const lines = Object.keys(slides)
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+    .flatMap((name) => {
+      const xml = strFromU8(slides[name]);
+      if (/<!DOCTYPE|<!ENTITY/i.test(xml))
+        throw Error("Unsupported slide data");
+      const doc = new DOMParser().parseFromString(xml, "application/xml");
+      return [...doc.getElementsByTagNameNS("*", "p")]
+        .map((p) =>
+          [...p.getElementsByTagNameNS("*", "t")]
+            .map((t) => t.textContent)
+            .join("")
+            .trim(),
+        )
+        .filter(Boolean);
+    });
+  if (!lines.length) throw Error("No readable slide text");
+  return lines.join("\n");
+}

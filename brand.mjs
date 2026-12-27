@@ -56,9 +56,9 @@ info.setFileVersion(version);
 info.setStringValues(
   { lang: 1033, codepage: 1200 },
   {
-    ProductName: "InkTrail Studio",
+    ProductName: "InkTrail Studio Professional",
     CompanyName: publisher,
-    FileDescription: "InkTrail Studio",
+    FileDescription: "InkTrail Studio Professional",
     InternalName: "InkTrail",
     OriginalFilename: "InkTrail.exe",
     LegalCopyright: "Copyright " + publisher,

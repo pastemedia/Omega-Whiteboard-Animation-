@@ -136,6 +136,67 @@ export function LetterPad({ o, prefs, savePrefs, patch }) {
           Record
         </button>
       </div>
+      <button
+        disabled={!bank[style]}
+        onClick={() => {
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(
+            new Blob([JSON.stringify({ style, samples: bank[style] })]),
+          );
+          a.download = style + ".json";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        }}
+      >
+        Export style
+      </button>
+      <label className="file">
+        Import handwriting
+        <input
+          type="file"
+          accept=".json"
+          onChange={async (e) => {
+            const f = e.target.files[0];
+            if (!f) return;
+            e.target.value = "";
+            if (f.size > 4000000) throw Error("Maximum style size is 4 MB");
+            const { style: key, samples } = JSON.parse(await f.text());
+            if (
+              !key ||
+              typeof key !== "string" ||
+              !samples ||
+              typeof samples !== "object" ||
+              Array.isArray(samples) ||
+              !Object.keys(samples).length ||
+              !Object.entries(samples).every(
+                ([k, v]) =>
+                  k &&
+                  Number.isFinite(v.min) &&
+                  Number.isFinite(v.width) &&
+                  v.width >= 0 &&
+                  Array.isArray(v.lines) &&
+                  v.lines.length &&
+                  v.lines.every(
+                    (l) =>
+                      Array.isArray(l) &&
+                      l.length &&
+                      l.every(
+                        (p) =>
+                          Array.isArray(p) &&
+                          p.length === 2 &&
+                          p.every(Number.isFinite),
+                      ),
+                  ),
+              )
+            )
+              throw Error("Invalid handwriting style");
+            savePrefs({
+              lettering: { ...bank, [key]: { ...bank[key], ...samples } },
+            });
+            S(key);
+          }}
+        />
+      </label>
       <small>{Object.keys(bank[style] || {}).join(" · ")}</small>
       <button onClick={async () => write(o.text)}>Apply handwriting</button>
     </details>
@@ -224,7 +285,30 @@ export async function direct(
     if (local >= 0) return "valley-" + local;
 
     if (icons[i]) return icons[i];
-    const w = words(s);
+    const concepts = [
+      [
+        /doctor|clinic|health|अस्पताल|डॉक्टर|চিকিৎসা|صحة/i,
+        "hospital doctor medicine",
+      ],
+      [
+        /school|study|lesson|विद्यालय|शिक्षा|শিক্ষা|مدرسة/i,
+        "teacher book classroom",
+      ],
+      [/money|profit|bank|पैसा|টাকা|مال/i, "coin chart bank"],
+      [/ecology|forest|वन|पेड़|গাছ|شجرة/i, "tree leaf forest"],
+      [/rain|river|water|पानी|জল|ماء/i, "water cloud drop"],
+      [/travel|transport|यात्रा|ভ্রমণ|سفر/i, "car train plane"],
+      [/software|internet|online|कंप्यूटर|কম্পিউটার/i, "computer laptop wifi"],
+      [/press|printing|pressroom|छपाई/i, "printer book paper"],
+    ];
+    const w = words(
+      s +
+        " " +
+        concepts
+          .filter(([r]) => r.test(s))
+          .map(([, v]) => v)
+          .join(" "),
+    );
     let score = 0,
       id = ["t-bulb", "t-search", "t-pencil", "t-circle-check"][i % 4];
     for (const r of rows) {
@@ -486,6 +570,11 @@ export function ControlRoom({ prefs, savePrefs, fonts, p, close, actions }) {
                   value={prefs.layout || "Studio"}
                   onChange={(e) => savePrefs({ layout: e.target.value })}
                 >
+                  {["Quick Create", "Whiteboard", "Character", "Audio"].map(
+                    (x) => (
+                      <option key={x}>{x}</option>
+                    ),
+                  )}
                   <option>Studio</option>
                   <option>Beginner</option>
                   <option>Reversed</option>

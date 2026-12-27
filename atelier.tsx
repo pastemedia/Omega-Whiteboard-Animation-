@@ -1,3 +1,4 @@
+import { presentationText } from "./interchange";
 import { Storyboard } from "./workbench";
 import React, { useState, useRef } from "react";
 import { rig } from "./sketchbook.cjs";
@@ -113,6 +114,71 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
         </button>
         {o?.actor && <button onClick={() => patch(data)}>Apply</button>}
       </div>
+      <details>
+        <summary>Motion presets</summary>
+        <p>
+          Apply a gesture to the selected action. This replaces existing joint
+          keys.
+        </p>
+        <select
+          aria-label="Gesture preset"
+          value=""
+          onChange={(e) => {
+            const [motion, intensity] = e.target.value.split(":").map(Number);
+            const frame = [
+              { Head: 14 },
+              { Head: -15 },
+              { LeftShoulder: 26, RightShoulder: -26 },
+              { LeftElbow: 48, RightElbow: -48 },
+              { RightShoulder: -36, RightElbow: -23 },
+              { LeftShoulder: 36, LeftElbow: 23 },
+              { Head: 8, RightElbow: 20, LeftElbow: -20 },
+              { LeftHip: 13, LeftKnee: -26, RightShoulder: -20 },
+              { RightHip: -13, RightKnee: 26, LeftShoulder: 20 },
+              { Head: -8, LeftShoulder: -14, RightShoulder: 14 },
+            ][motion];
+            set({
+              ...cfg,
+              poses: [
+                { at: 0, bones: {} },
+                {
+                  at: 0.36,
+                  bones: Object.fromEntries(
+                    Object.entries(frame).map(([k, v]) => [
+                      k,
+                      v * [0.55, 1, 1.4][intensity],
+                    ]),
+                  ),
+                },
+                { at: 0.75, bones: {} },
+                { at: 1, bones: {} },
+              ],
+            });
+          }}
+        >
+          <option disabled value="">
+            Select a gesture
+          </option>
+          {[
+            "Lean right",
+            "Lean left",
+            "Open arms",
+            "Gather",
+            "Reach right",
+            "Reach left",
+            "Explain",
+            "Step left",
+            "Step right",
+            "Settle",
+          ].flatMap((a, i) =>
+            ["gentle", "regular", "bold"].map((b, j) => (
+              <option value={i + ":" + j} key={i + ":" + j}>
+                {a} · {b}
+              </option>
+            )),
+          )}
+        </select>
+      </details>
       <details className="joints">
         <summary>Skeleton · {poses.length} keys</summary>
         <p>
@@ -223,6 +289,31 @@ export function Cast({ o, patch, prefs, save, view, add, project }) {
       </details>
       <div className="fields">
         {field("action", "Activity", rig.actions)}
+        {field("leftProp", "Hold in left hand", [
+          "None",
+          "Pen",
+          "Flag",
+          "Phone",
+          "Book",
+          "Microphone",
+        ])}
+        {Object.entries({
+          tempo: ["Motion speed", 0.25, 3, 1],
+          sway: ["Head sway", 0, 12, 0],
+          emotionAt: ["Expression change", 0, 1, 0.6],
+        }).map(([key, [title, min, max, def]]) => (
+          <label key={key}>
+            {title} <output>{cfg[key] ?? def}</output>
+            <input
+              type="range"
+              min={min}
+              max={max}
+              step={0.05}
+              value={cfg[key] ?? def}
+              onChange={(e) => set({ ...cfg, [key]: +e.target.value })}
+            />
+          </label>
+        ))}
         {field("prop", "Hold in right hand", [
           "None",
           "Pen",
@@ -628,6 +719,16 @@ export function Local({
   busy,
   status,
 }) {
+  const [speakers, Speakers] = useState([]),
+    [speaker, Speaker] = useState(""),
+    [rate, Rate] = useState(0),
+    [lexicon, Lexicon] = useState("");
+  function narration() {
+    return lexicon.split("\n").reduce((s, line) => {
+      const [word, sound] = line.split("=").map((t) => t.trim());
+      return word && sound ? s.split(word).join(sound) : s;
+    }, draft);
+  }
   const [draft, D] = useState(""),
     [lang, L] = useState("Detect"),
     [track, T] = useState(0),
@@ -694,6 +795,22 @@ export function Local({
         value={draft}
         onChange={(e) => D(e.target.value)}
       />
+      <label className="file">
+        Import slide text or script
+        <input
+          type="file"
+          accept=".pptx,.txt,.md"
+          onChange={async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            e.target.value = "";
+            const script = /\.pptx$/i.test(file.name)
+              ? await presentationText(file)
+              : await file.text();
+            D([draft, script].filter(Boolean).join("\n"));
+          }}
+        />
+      </label>
       <Storyboard {...{ draft, p, catalog, change, view, work, busy }} />
       <button
         disabled={!!busy || !draft.trim()}
@@ -706,13 +823,57 @@ export function Local({
       <button disabled={!draft.trim()} onClick={() => text(draft)}>
         Add text to board
       </button>
+      <details>
+        <summary>Voice and pronunciation</summary>
+        <button
+          disabled={!!busy}
+          onClick={() =>
+            work("Checking local voices", async () =>
+              Speakers(await api.offline("voices")),
+            )
+          }
+        >
+          List installed voices
+        </button>
+        <select
+          aria-label="Narrator"
+          value={speaker}
+          onChange={(e) => Speaker(e.target.value)}
+        >
+          <option value="">Windows default</option>
+          {speakers.map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
+        <label>
+          Speaking rate {rate}
+          <input
+            type="range"
+            min="-10"
+            max="10"
+            value={rate}
+            onChange={(e) => Rate(+e.target.value)}
+          />
+        </label>
+        <textarea
+          placeholder="One per line, e.g. SVG = S V G"
+          aria-label="Pronunciation substitutions"
+          value={lexicon}
+          onChange={(e) => Lexicon(e.target.value)}
+        />
+      </details>
       <button
         disabled={!!busy || !draft.trim()}
         onClick={() =>
           work("Creating narration", async () =>
             voice(
               new File(
-                [await api.offline("voice", draft)],
+                [
+                  await api.offline("voice", narration(), {
+                    name: speaker,
+                    rate,
+                  }),
+                ],
                 "Windows narration.wav",
                 { type: "audio/wav" },
               ),

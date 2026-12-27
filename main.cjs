@@ -8,6 +8,25 @@ const root = __dirname,
   home = app.getPath("userData"),
   prefs = path.join(home, "library.json"),
   projects = require("./projects.cjs")(home, root, atomic);
+const safe = process.argv.includes("--safe-mode");
+const offlineOnly =
+  safe ||
+  process.argv.includes("--offline") ||
+  process.env.INKTRAIL_OFFLINE === "1";
+if (safe) {
+  app.commandLine.appendSwitch("use-gl", "angle");
+  app.commandLine.appendSwitch("use-angle", "swiftshader");
+  app.commandLine.appendSwitch("enable-unsafe-swiftshader");
+}
+function preferences() {
+  if (safe || !fs.existsSync(prefs)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(prefs, "utf8")) || {};
+  } catch {
+    fs.copyFileSync(prefs, prefs + ".damaged-" + Date.now());
+    return {};
+  }
+}
 const db = new DatabaseSync(path.join(root, "dist/library.db"), {
   readOnly: true,
 });
@@ -136,7 +155,7 @@ handle("catalog", () => ({
   rows: db
     .prepare("select id,name,style,category from art order by rowid")
     .all(),
-  prefs: fs.existsSync(prefs) ? JSON.parse(fs.readFileSync(prefs, "utf8")) : {},
+  prefs: preferences(),
 }));
 handle("search", (q) => {
   let words = q.match(/[\p{L}\p{N}]+/gu)?.slice(0, 10);
@@ -161,7 +180,7 @@ function atomic(file, data) {
   fs.writeFileSync(file + ".tmp", data);
   fs.renameSync(file + ".tmp", file);
 }
-handle("prefs", (p) => atomic(prefs, JSON.stringify(p)));
+handle("prefs", (p) => !safe && atomic(prefs, JSON.stringify(p)));
 const filters = [{ name: "InkTrail project", extensions: ["inktrail"] }];
 handle("save", async (data, name, thumbnail) => {
   const { filePath } = await dialog.showSaveDialog(win, {
@@ -492,16 +511,26 @@ app.whenReady().then(() => {
   const updates = require("./updates.cjs").updater(home, (...args) =>
     require("electron").net.fetch(...args),
   );
-  handle("about", () => updates.state);
-  handle("autoUpdates", (value) => updates.configure(value));
+  handle("about", () =>
+    offlineOnly
+      ? {
+          ...updates.state,
+          locked: true,
+          automatic: false,
+          message: "Updates disabled for this offline session.",
+        }
+      : updates.state,
+  );
+  handle("autoUpdates", (value) => !offlineOnly && updates.configure(value));
   handle("checkUpdates", () => {
-    void updates.check();
+    if (!offlineOnly) void updates.check();
   });
   handle("installUpdate", async () => {
     if (
       process.platform !== "win32" ||
       job ||
       tracing ||
+      offlineOnly ||
       !updates.state.ready ||
       updates.state.busy
     )
@@ -531,7 +560,7 @@ app.whenReady().then(() => {
       );
   });
   const automatic = () => {
-    if (updates.state.automatic) void updates.check();
+    if (!offlineOnly && updates.state.automatic) void updates.check();
   };
   automatic();
   setInterval(automatic, 86400000).unref();

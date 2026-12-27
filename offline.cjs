@@ -7,7 +7,7 @@ module.exports = async function offline(task, data, language) {
   if (active) throw Error("Wait for the current local task to finish");
   active = true;
   try {
-    if (task === "voice") {
+    if (task === "voice" || task === "voices") {
       if (process.platform !== "win32")
         throw Error("Speech synthesis needs an installed Windows speech voice");
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ink-voice-")),
@@ -32,6 +32,14 @@ module.exports = async function offline(task, data, language) {
             timeout: 120000,
             env: {
               ...process.env,
+              INK_ENUM: task === "voices" ? "yes" : "no",
+              INK_SPEAKER: String(language?.name || "").slice(0, 150),
+              INK_RATE: String(
+                Math.max(
+                  -10,
+                  Math.min(10, Math.round(Number(language?.rate) || 0)),
+                ),
+              ),
               INK_WAV: out,
               INK_TEXT: Buffer.from(String(data).slice(0, 4000)).toString(
                 "base64",
@@ -39,6 +47,10 @@ module.exports = async function offline(task, data, language) {
             },
           },
         );
+        if (task === "voices")
+          return JSON.parse(
+            fs.readFileSync(out, "utf8").replace(/^\uFEFF/, ""),
+          );
         return fs.readFileSync(out);
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });

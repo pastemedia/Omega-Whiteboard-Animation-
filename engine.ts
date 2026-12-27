@@ -268,6 +268,31 @@ export async function loadImage(src) {
   images.set(src, im);
   return im;
 }
+// Invert a cumulative time map so tight turns cost more time than straight runs.
+function paced(path, u, reverse) {
+  if (u >= 1 || u <= 0) return u;
+  if (!path.clock) {
+    const a = [0];
+    let prev, angle;
+    for (let i = 0; i <= 64; i++) {
+      const p = path.node.getPointAtLength((path.len * i) / 64);
+      if (prev) {
+        const d = Math.atan2(p.y - prev.y, p.x - prev.x);
+        const turn = angle == null ? 0 : 1 - Math.cos(d - angle);
+        a.push(a[i - 1] + 1 + Math.min(4, turn * 6));
+        angle = d;
+      }
+      prev = p;
+    }
+    path.clock = a;
+  }
+  const a = path.clock,
+    target = (reverse ? 1 - u : u) * a[64];
+  let j = 1;
+  while (j < 64 && a[j] < target) j++;
+  const pos = (j - 1 + (target - a[j - 1]) / (a[j] - a[j - 1])) / 64;
+  return reverse ? 1 - pos : pos;
+}
 function paint(c, o, geom, f) {
   if (o.route?.length > 1 && f < 1) {
     paint(c, o, geom, 1);
@@ -349,7 +374,12 @@ function paint(c, o, geom, f) {
     const p = ordered[i];
     if (left <= 0) break;
     const u = Math.min(1, left / p.len),
-      l = o.natural ? p.len * (u * u * (3 - 2 * u)) : Math.min(p.len, left),
+      progress = o.natural ? u * u * (3 - 2 * u) : u,
+      l =
+        p.len *
+        (o.corner
+          ? paced(p, progress, !!o.backwards !== !!p.backwards)
+          : progress),
       done = l >= p.len - 0.00001;
     const rev = !!o.backwards !== !!p.backwards;
     const point = p.node.getPointAtLength(rev ? p.len - l : l);
@@ -400,11 +430,25 @@ function paint(c, o, geom, f) {
         ctx.shadowColor = ctx.strokeStyle;
         ctx.shadowBlur = 3;
       }
+      if (o.medium === "Highlighter") {
+        ctx.globalAlpha *= 0.33;
+        ctx.lineWidth *= 3.8;
+        ctx.lineCap = "square";
+      }
+      if (o.medium === "Fineliner") ctx.lineWidth *= 0.45;
+      const grain = { Charcoal: 0.42, Crayon: 0.23, Pastel: 0.31 }[o.medium];
+      if (grain) {
+        ctx.lineWidth *= 1.8;
+        ctx.globalAlpha *= 0.7;
+      }
       if (o.medium === "Ink") ctx.lineWidth *= 1.2;
       if (o.medium === "Pencil") ctx.globalAlpha *= 0.77;
       if (o.medium === "Chalk") ctx.globalAlpha *= 0.86;
       if (
-        (o.pressure ||
+        (grain ||
+          o.penData?.length ||
+          o.medium === "Calligraphy" ||
+          o.pressure ||
           o.wobble ||
           ["Pencil", "Chalk", "Ink"].includes(o.medium)) &&
         p.parts.length === 1
@@ -415,6 +459,7 @@ function paint(c, o, geom, f) {
           ),
           width = ctx.lineWidth;
         const noise =
+          (grain || 0) +
           (o.wobble || 0) / 100 +
           (o.medium === "Pencil" ? 0.22 : o.medium === "Chalk" ? 0.4 : 0);
         const pressure =
@@ -432,6 +477,15 @@ function paint(c, o, geom, f) {
             b = sample(t);
           ctx.lineWidth =
             width *
+            (o.medium === "Calligraphy"
+              ? 0.25 +
+                1.65 *
+                  Math.abs(Math.sin(Math.atan2(b[1] - a[1], b[0] - a[0]) - 0.7))
+              : 1) *
+            (o.penData?.length
+              ? 0.2 + 1.6 * o.penData[Math.round(t * (o.penData.length - 1))]
+              : 1) *
+            (grain ? 1 + grain * Math.sin(j * 971) : 1) *
             Math.max(
               0.14,
               1 +
@@ -442,6 +496,18 @@ function paint(c, o, geom, f) {
           ctx.moveTo(...a);
           ctx.lineTo(...b);
           ctx.stroke();
+          if (grain) {
+            ctx.fillStyle = ctx.strokeStyle;
+            for (let k = 0; k < 6; k++) {
+              const seed = j * 47 + k * 31;
+              ctx.fillRect(
+                b[0] + width * 0.72 * Math.sin(seed * 32),
+                b[1] + width * 0.72 * Math.sin(seed * 23),
+                width * 0.09,
+                width * 0.09,
+              );
+            }
+          }
           a = b;
         }
       } else if (done) ctx.stroke(p.line);
@@ -557,6 +623,20 @@ export class Stage {
         cache.delete(id);
       }
     const tips = [];
+    const byID = new Map(project.items.map((v, i) => [v.id, i]));
+    function phase(o, i) {
+      const f = clamp((time - plan[i].draw) / o.duration, 0, 1);
+      const t = f === 1 ? 1 : (f * clamp(o.cycles || 1, 1, 100)) % 1;
+      return (o.inPoint ?? 0) + t * ((o.outPoint ?? 1) - (o.inPoint ?? 0));
+    }
+    const frustum = new T.Frustum().setFromProjectionMatrix(
+      new T.Matrix4().multiplyMatrices(
+        this.cam.projectionMatrix,
+        this.cam.matrixWorldInverse,
+      ),
+    );
+    const sphere = new T.Sphere();
+
     project.items
       .map((o, i) => ({ o, i }))
       .sort(
@@ -564,10 +644,26 @@ export class Stage {
       )
       .forEach(({ o, i }) => {
         let s = plan[i],
-          f = time == null ? 1 : clamp((time - s.draw) / o.duration, 0, 1);
+          f = time == null ? 1 : phase(o, i);
         if (time != null && (time < s.draw || (o.hideAfter && time >= s.end)))
           return;
         if (time != null && o.motion?.length) o = animated(o, f);
+        if (time != null && o.parent) {
+          const visited = new Set([o.id]);
+          let id = o.parent;
+          while (id && byID.has(id) && !visited.has(id)) {
+            visited.add(id);
+            const j = byID.get(id),
+              p = project.items[j],
+              a = animated(p, phase(p, j));
+            o = { ...o, x: o.x + a.x - p.x, y: o.y + a.y - p.y };
+            id = p.parent;
+          }
+        }
+        sphere.center.set(o.x, -o.y, 0);
+        sphere.radius =
+          Math.hypot(o.w, o.h) * (o.effect === "Move" ? 1.6 : 0.7);
+        if (!frustum.intersectsSphere(sphere)) return;
         if (o.invisible) return;
         if (o.actor && time != null) {
           const a = o.actor,
@@ -607,7 +703,7 @@ export class Stage {
                 sum += Math.abs(data[idx + j] || 0);
               mouth = Math.max(mouth, Math.min(14, Math.round(sum * 1.6)));
             }
-          const phase = Math.sin(sec * 7),
+          const phase = Math.sin(sec * 7 * (a.tempo || 1)),
             step = Math.round(phase * 5) / 5;
           const cfg = {
             ...a,
@@ -616,9 +712,15 @@ export class Stage {
               ((sec + 0.8) % 3.73 < 0.14 || (sec + 1.55) % 5.91 < 0.09),
             gaze:
               (a.gaze || 0) + (a.alive ? Math.round(Math.sin(sec * 1.63)) : 0),
-            bones: rig.pose(a, f),
+            bones: a.sway
+              ? {
+                  ...rig.pose(a, f),
+                  Head: (rig.pose(a, f).Head || 0) + Math.sin(sec * 3) * a.sway,
+                }
+              : rig.pose(a, f),
             viseme,
-            mood: f >= 0.6 && a.endMood >= 0 ? a.endMood : a.mood,
+            mood:
+              f >= (a.emotionAt ?? 0.6) && a.endMood >= 0 ? a.endMood : a.mood,
           };
           o = {
             ...o,
@@ -703,6 +805,9 @@ export class Stage {
           o.chalkboard,
           o.outlineFirst,
           o.lift,
+          o.corner,
+          o.mask,
+          JSON.stringify(o.penData),
           o.natural,
           o.medium,
           o.pressure,
@@ -728,6 +833,24 @@ export class Stage {
             e.mesh.material.map = e.tex;
           }
           e.tip = paint(e.c, o, e.geom, draw);
+          if (o.mask === "Oval" || o.mask === "Diamond") {
+            const ctx = e.c.getContext("2d");
+            ctx.resetTransform();
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = "destination-in";
+            ctx.fillStyle = "#000";
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            if (o.mask === "Oval")
+              ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+            else {
+              ctx.moveTo(w / 2, 0);
+              ctx.lineTo(w, h / 2);
+              ctx.lineTo(w / 2, h);
+              ctx.lineTo(0, h / 2);
+            }
+            ctx.fill();
+          }
           e.tex.needsUpdate = true;
           e.key = key;
           e.last = o.svg;

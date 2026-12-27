@@ -77,6 +77,14 @@ export function mix(ctx, project, from, only = null) {
       compressor.attack.value = 0.005;
       tail = source.connect(hp).connect(eq).connect(compressor);
     }
+    if (t.ratio > 1) {
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -18;
+      compressor.ratio.value = Math.min(t.ratio, 12);
+      compressor.attack.value = 0.008;
+      compressor.release.value = 0.18;
+      tail = tail.connect(compressor);
+    }
     const pan = ctx.createStereoPanner();
     pan.pan.value = t.pan || 0;
     tail.connect(gain).connect(pan).connect(ctx.destination);

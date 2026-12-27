@@ -1488,3 +1488,75 @@ main[data-theme="Daylight"] :is(.align button, .kit button, .file):hover {
   background: #86dfca;
   color: #163a34;
 }
+.proDesk {
+  position: fixed;
+  z-index: 7;
+  background: var(--panel);
+  padding: 12px;
+  border: 1px solid var(--line);
+  box-shadow: 0 14px 38px #0005;
+  width: 302px;
+  display: grid;
+  gap: 9px;
+  max-height: 75vh;
+  overflow: auto;
+  border-radius: 12px;
+}
+.proDesk .row:first-child {
+  cursor: move;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+.proDesk canvas {
+  width: 100%;
+  max-height: 160px;
+  object-fit: contain;
+  background: #13151b;
+}
+.proDesk input,
+.proDesk select {
+  max-width: 135px;
+}
+.proDesk label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.camLane {
+  height: 19px;
+  position: relative;
+  margin-bottom: 3px;
+}
+.camLane button {
+  position: absolute;
+  font-size: 11px;
+  color: #a6e0ff;
+  background: #29425e;
+  padding: 1px 4px;
+  border-radius: 3px;
+  height: 18px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.camLane .cue {
+  background: #d6822c;
+  color: white;
+  transform: translateX(-50%);
+}
+main:is(
+    [data-layout="Audio"],
+    [data-layout="Character"],
+    [data-layout="Quick Create"]
+  )
+  aside.left {
+  width: min(330px, 30vw);
+}
+main[data-layout="Audio"] .timeline {
+  height: 28vh;
+}
+main[data-layout="Whiteboard"] aside.right {
+  width: min(320px, 30vw);
+}

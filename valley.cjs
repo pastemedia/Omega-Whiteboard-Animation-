@@ -194,6 +194,154 @@ const scenes = [
       fig(5, "Carrying", 306, 125, 0.93) +
       fig(44, "Waving", 456, 125, 0.93),
   ],
+  [
+    "Solar roof inspection",
+    "energy solar home power",
+    hills +
+      at(hut, 40, 90, 1.7) +
+      p("M51 150L136 96H196L114 150Z", navy) +
+      p("M75 137L140 137M101 120H159M82 150L162 97", "none", 1.4) +
+      fig(5, "Pointing", 370, 135, 0.98) +
+      at(reeds, 540, 310),
+  ],
+  [
+    "Tree nursery",
+    "gardening seedlings planting",
+    hills +
+      fig(42, "Gardening", 151, 103, 1.15) +
+      [0, 1, 2, 3]
+        .map((i) =>
+          at(
+            p("M0 0H68L56 64H13Z", red) +
+              p("M33 0V-54Q5-88 4-61Q8-41 33-44Q67-83 68-57Q63-35 33-29", leaf),
+            236 + i * 86,
+            235 - (i % 2) * 26,
+          ),
+        )
+        .join(""),
+  ],
+  [
+    "First aid desk",
+    "clinic health doctor hospital",
+    b(35, 28, 530, 272, ivory) +
+      b(54, 52, 115, 95, white) +
+      p("M95 63H126V83H146V113H126V135H95V113H74V83H95Z", red) +
+      fig(6, "Talking", 246, 111) +
+      fig(3, "Listening", 470, 141, 0.86) +
+      at(counter, 45, 215, 0.82) +
+      b(96, 178, 62, 38, blue) +
+      p("M109 179V164H143V179"),
+  ],
+  [
+    "Bookbinding bench",
+    "printing paper books binding",
+    fig(0, "Working", 285, 103) +
+      at(counter, 53, 218, 1.18) +
+      p("M217 216L199 153Q245 136 285 165Q329 135 376 151L349 216Z", ivory) +
+      p(
+        "M285 165V214M215 165L264 173M220 180L267 188M303 174L353 163M304 188L350 179",
+      ) +
+      [red, blue, leaf, gold]
+        .map((c, i) => b(78 + (i % 2) * 9, 200 - i * 16, 97, 15, c))
+        .join(""),
+  ],
+  [
+    "Weather observation",
+    "rain gauge science cloud",
+    hills +
+      fig(2, "Pointing", 166, 127) +
+      p("M324 97V285H421V97", white) +
+      b(325, 203, 95, 81, blue) +
+      p(
+        "M325 143H352M325 168H343M325 193H352M325 218H343M325 243H352M325 268H343",
+      ) +
+      p(
+        "M270 87C208 69 246 18 292 44Q344-14 389 43C448 9 484 81 423 87Z",
+        white,
+      ) +
+      p("M283 104L277 119M380 116L372 133M456 122L445 143"),
+  ],
+  [
+    "Community radio",
+    "podcast studio interview audio",
+    b(48, 26, 502, 251, blue) +
+      fig(4, "Talking", 164, 120) +
+      fig(6, "Listening", 432, 118) +
+      at(counter, 76, 225, 1.14) +
+      [225, 359]
+        .map((x) =>
+          at(
+            b(-17, -52, 34, 56, navy, 15) +
+              p("M-25-19Q-25 17 0 14Q25 14 25-19M0 14V40M-18 40H18", "none", 5),
+            x,
+            184,
+          ),
+        )
+        .join("") +
+      p(
+        "M234 78H255L262 62L273 102L280 39L291 110L303 49L315 90L324 78H349",
+        "none",
+        5,
+      ),
+  ],
+  [
+    "Rice harvest",
+    "manipur farm agriculture field",
+    hills +
+      fig(40, "Standing", 262, 113) +
+      [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        .map((i) =>
+          at(
+            p(
+              "M0 0Q13-97-22-122M3-45Q45-133 76-108M4-22Q-34-82-49-72",
+              gold,
+              5,
+            ) +
+              p(
+                "M61-108L51-86L46-101M34-95L33-76L22-86M-16-112L-36-116L-19-101",
+                gold,
+              ),
+            64 + i * 58,
+            309,
+            i % 2 ? 0.62 : 0.82,
+          ),
+        )
+        .join(""),
+  ],
+  [
+    "Handloom exhibition",
+    "manipur weaving textile craft",
+    at(loom, 48, 60, 1.23) +
+      fig(41, "Presenting", 372, 118, 1.07) +
+      at(loom, 478, 162, 0.53),
+  ],
+  [
+    "Cycling lesson",
+    "sport road safety school",
+    hills +
+      fig(7, "Teaching", 143, 107) +
+      d(299, 236, 64, white) +
+      d(504, 236, 64, white) +
+      p(
+        "M299 236L377 236L470 163H343ZM377 236L332 146M309 146H350M504 236L455 125H488",
+        "none",
+        7,
+      ) +
+      d(378, 235, 13, red) +
+      p("M378 235L398 259H416", "none", 5),
+  ],
+  [
+    "Packing an order",
+    "shipping delivery warehouse",
+    fig(5, "Working", 329, 105) +
+      at(counter, 49, 225, 1.17) +
+      b(229, 132, 175, 92, gold) +
+      p("M229 132L201 95H376L404 132ZM229 132L201 171H377L404 132Z", ivory) +
+      b(87, 164, 112, 61, red) +
+      p("M143 164V225M105 208H126M105 200H126") +
+      b(437, 138, 54, 87, blue) +
+      p("M449 153L470 153M449 165H470M449 177H462"),
+  ],
 ];
 module.exports = (add) => {
   scenes.forEach(([name, tags, body], i) =>

@@ -11,7 +11,7 @@ async function speechModel() {
     URL.revokeObjectURL(url);
   }
 }
-export async function recognize(track, status) {
+export async function recognize(track, status, group = 8) {
   status("Loading English model…");
   let model;
   try {
@@ -36,8 +36,8 @@ export async function recognize(track, status) {
   let pending;
   function accept({ result }) {
     const words = result?.result || [];
-    for (let i = 0; i < words.length; i += 8) {
-      const a = words.slice(i, i + 8);
+    for (let i = 0; i < words.length; i += group) {
+      const a = words.slice(i, i + group);
       captions.push({
         start: track.start + a[0].start,
         end: track.start + a.at(-1).end,

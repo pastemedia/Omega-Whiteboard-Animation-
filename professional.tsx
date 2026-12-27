@@ -1,0 +1,553 @@
+import React, { useState, useRef, useEffect, useMemo } from "react";
+import { uid, parse, clamp } from "./engine";
+import svgpath from "svgpath";
+import { pose } from "./motion";
+import { buffers } from "./audio";
+
+// Each entry is a self-contained board. Acknowledge a job only after FFmpeg closes.
+async function jobs(operation) {
+  const db = await new Promise((resolve, reject) => {
+    const r = indexedDB.open("inktrail-queue", 1);
+    r.onupgradeneeded = () =>
+      r.result.createObjectStore("jobs", {
+        autoIncrement: true,
+        keyPath: "id",
+      });
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("jobs", "readwrite");
+      const request = operation(tx.objectStore("jobs"));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+export function Queue({ p, pack, batch, disabled }) {
+  const [list, set] = useState([]),
+    [busy, B] = useState(false);
+  const refresh = async () =>
+    set((await jobs((s) => s.getAll())).map(({ id, name }) => ({ id, name })));
+  useEffect(() => {
+    refresh();
+  }, []);
+  async function run() {
+    B(true);
+    try {
+      const entries = await jobs((s) => s.getAll());
+      await batch(
+        entries.map((j) => ({
+          ...j,
+          arrayBuffer: () =>
+            j.bytes instanceof Blob ? j.bytes.arrayBuffer() : j.bytes,
+        })),
+        async (job) => {
+          await jobs((s) => s.delete(job.id));
+          await refresh();
+        },
+      );
+    } finally {
+      B(false);
+    }
+  }
+  return (
+    <details>
+      <summary>Render queue · {list.length}</summary>
+      <p>
+        Local snapshots · full MP4. Unfinished jobs restart from frame one.
+        Remove snapshots to free space.
+      </p>
+      <button
+        disabled={disabled || busy}
+        onClick={async () => {
+          await jobs((s) =>
+            s.add({ name: p.name, bytes: new Blob([pack(p)]) }),
+          );
+          await refresh();
+        }}
+      >
+        Queue current board
+      </button>
+      {list.map((j) => (
+        <div className="row" key={j.id}>
+          {j.name}
+          <button
+            disabled={busy}
+            onClick={async () => {
+              await jobs((s) => s.delete(j.id));
+              await refresh();
+            }}
+          >
+            Remove job
+          </button>
+        </div>
+      ))}
+      <button disabled={!list.length || busy} onClick={run}>
+        Render queued boards
+      </button>
+    </details>
+  );
+}
+
+export function Nodes({ o, patch }) {
+  const { paths, w, h } = useMemo(() => parse(o.svg), [o.svg]);
+  const [index, I] = useState(0),
+    [draft, D] = useState(null);
+  const i = Math.min(index, paths.length - 1),
+    p = paths[i];
+  const segs =
+    draft ||
+    svgpath(p.d)
+      .abs()
+      .unshort()
+      .iterate((s, i, x, y) =>
+        s[0] === "H"
+          ? [["L", s[1], y]]
+          : s[0] === "V"
+            ? [["L", x, s[1]]]
+            : undefined,
+      ).segments;
+  const d = segs.map(([k, ...values]) => k + values.join(" ")).join(" ");
+  const pts = [];
+  segs.forEach((seg, n) => {
+    if (["C", "Q", "M", "L"].includes(seg[0]))
+      for (let j = 1; j < seg.length; j += 2)
+        pts.push({ n, j, x: seg[j], y: seg[j + 1] });
+  });
+  function apply(remove = false) {
+    const doc = document.implementation.createDocument(
+      "http://www.w3.org/2000/svg",
+      "svg",
+    );
+    doc.documentElement.setAttribute("viewBox", "0 0 " + w + " " + h);
+    paths.forEach((q, j) => {
+      if (remove && i === j) return;
+      const el = doc.createElementNS(doc.documentElement.namespaceURI, "path");
+      for (const [k, v] of Object.entries({
+        d: i === j ? d : q.d,
+        fill: q.fill,
+        stroke: q.stroke,
+        "stroke-width": q.width,
+        opacity: q.opacity,
+        "fill-rule": q.rule,
+        "data-reverse": q.backwards ? "1" : "0",
+      }))
+        el.setAttribute(k, v);
+      doc.documentElement.append(el);
+    });
+    const svg = new XMLSerializer().serializeToString(doc);
+    parse(svg);
+    patch({ svg });
+    D(null);
+  }
+  return (
+    <div>
+      <label>
+        Path number
+        <input
+          type="number"
+          min="1"
+          max={paths.length}
+          value={i + 1}
+          onChange={(e) => {
+            I(clamp(Math.round(+e.target.value) - 1, 0, paths.length - 1));
+            D(null);
+          }}
+        />
+      </label>
+      <svg
+        className="pad"
+        viewBox={[-w * 0.05, -h * 0.05, 1.1 * w, 1.1 * h].join(" ")}
+      >
+        <path
+          d={paths.map((q) => q.d).join(" ")}
+          stroke="#bbc5ce"
+          fill="none"
+          strokeWidth={w / 200}
+        />
+        <path d={d} fill="none" stroke="#206577" strokeWidth={w / 180} />
+        {pts.slice(0, 600).map(({ n, j, x, y }) => (
+          <circle
+            key={n + "-" + j}
+            cx={x}
+            cy={y}
+            r={w / 60}
+            fill={j === segs[n].length - 2 ? "#117f70" : "#ed8154"}
+            onPointerDown={(e) =>
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }
+            onPointerMove={(e) => {
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+                e.currentTarget.ownerSVGElement.getScreenCTM().inverse(),
+              );
+              const a = structuredClone(segs);
+              a[n][j] = +pt.x.toFixed(2);
+              a[n][j + 1] = +pt.y.toFixed(2);
+              D(a);
+            }}
+          />
+        ))}
+      </svg>
+      <button onClick={() => apply()}>Apply nodes</button>
+      <button disabled={paths.length < 2} onClick={() => apply(true)}>
+        Delete path
+      </button>
+    </div>
+  );
+}
+
+export function Mixer({ t, update }) {
+  const levels = useMemo(() => {
+    const b = buffers.get(t.src);
+    if (!b) return null;
+    let power = 0,
+      n = 0,
+      peak = 0,
+      first = Infinity,
+      last = 0;
+    for (let k = 0; k < b.numberOfChannels; k++) {
+      const d = b.getChannelData(k);
+      for (
+        let i = Math.floor(t.trim * b.sampleRate);
+        i < Math.min(d.length, (t.trim + t.length) * b.sampleRate);
+        i++
+      ) {
+        const v = Math.abs(d[i]);
+        peak = Math.max(peak, v);
+        power += v * v;
+        n++;
+        if (v > 0.018) {
+          first = Math.min(first, i / b.sampleRate);
+          last = Math.max(last, i / b.sampleRate);
+        }
+      }
+    }
+    return { peak, rms: Math.sqrt(power / Math.max(1, n)), first, last };
+  }, [t.src, t.trim, t.length]);
+  if (!levels) return null;
+  const db = (v) => (20 * Math.log10(Math.max(0.00001, v))).toFixed(1);
+  return (
+    <details>
+      <summary>Mastering · source levels</summary>
+      <p>
+        Peak {db(levels.peak)} dBFS · RMS {db(levels.rms)} dBFS
+      </p>
+      <button
+        disabled={!levels.rms}
+        onClick={() =>
+          update({
+            volume: Math.min(2, 0.126 / levels.rms, 0.94 / levels.peak),
+            gate: false,
+          })
+        }
+      >
+        Target −18 dB RMS
+      </button>
+      <button
+        disabled={levels.last - levels.first < 0.1}
+        onClick={() => {
+          const trim = Math.max(t.trim, levels.first - 0.08);
+          update({
+            trim,
+            start: t.start + trim - t.trim,
+            length: Math.min(t.trim + t.length, levels.last + 0.12) - trim,
+          });
+        }}
+      >
+        Trim quiet edges
+      </button>
+      <label>
+        Compression ratio
+        <input
+          type="range"
+          min="1"
+          max="12"
+          value={t.ratio || 1}
+          onChange={(e) => update({ ratio: +e.target.value })}
+        />
+        {t.ratio || 1} ∶ 1
+      </label>
+    </details>
+  );
+}
+
+export function Desk({
+  o,
+  p,
+  index,
+  plan,
+  cursor,
+  change,
+  patch,
+  seek,
+  close,
+  view,
+  V,
+  stage,
+  playing,
+}) {
+  const [xy, move] = useState([40, 85]),
+    drag = useRef(null),
+    mirror = useRef(null);
+  const [name, N] = useState("");
+  const items = p.items,
+    s = plan[index],
+    markers = p.markers || [];
+  const cut = s ? cursor - s.draw : 0,
+    inside = o && cut >= 0.1 && o.duration - cut >= 0.1;
+  const extent = items.reduce(
+    (m, v) => Math.max(m, Math.abs(v.x) + v.w, Math.abs(v.y) + v.h),
+    600,
+  );
+  useEffect(() => {
+    let id;
+    function copy() {
+      const c = mirror.current;
+      if (c && stage.current)
+        c.getContext("2d").drawImage(
+          stage.current.canvas,
+          0,
+          0,
+          c.width,
+          c.height,
+        );
+      id = requestAnimationFrame(copy);
+    }
+    copy();
+    return () => cancelAnimationFrame(id);
+  }, []);
+  function ripple(duration) {
+    const delta = duration - o.duration;
+    change({
+      items: items.map((v, i) =>
+        v === o
+          ? { ...v, duration }
+          : v.at != null && plan[i].lane === s.lane && v.at >= s.end
+            ? { ...v, at: v.at + delta }
+            : v,
+      ),
+    });
+  }
+  function split() {
+    const a = o.inPoint ?? 0,
+      b = o.outPoint ?? 1,
+      m = a + ((b - a) * cut) / o.duration;
+    const pair = [
+      {
+        ...o,
+        duration: cut,
+        pause: 0,
+        hideAfter: true,
+        outPoint: m,
+        splitGroup: o.splitGroup || o.id,
+      },
+      {
+        ...o,
+        id: uid(),
+        splitGroup: o.splitGroup || o.id,
+        inPoint: m,
+        transition: 0,
+        duration: o.duration - cut,
+        at: o.at == null ? undefined : cursor,
+      },
+    ];
+    change({
+      items: [...items.slice(0, index), ...pair, ...items.slice(index + 1)],
+    });
+  }
+  const next = items[index + 1];
+  return (
+    <section className="proDesk" style={{ left: xy[0], top: xy[1] }}>
+      <div
+        className="row"
+        onPointerDown={(e) => {
+          if (e.target.closest("button")) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = [e.clientX - xy[0], e.clientY - xy[1]];
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId))
+            move([
+              clamp(e.clientX - drag.current[0], 0, innerWidth - 310),
+              clamp(e.clientY - drag.current[1], 0, innerHeight - 120),
+            ]);
+        }}
+      >
+        <strong>Production desk</strong>
+        <button onClick={close}>Close desk</button>
+      </div>
+      <canvas ref={mirror} width="480" height={(480 * p.height) / p.width} />
+      <details>
+        <summary>Board map</summary>
+        <svg
+          className="pad"
+          viewBox={[-extent, -extent, extent * 2, extent * 2].join(" ")}
+          onClick={(e) => {
+            const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+              e.currentTarget.getScreenCTM().inverse(),
+            );
+            V({ ...view, x: q.x, y: q.y });
+          }}
+        >
+          {items.map((v) => (
+            <rect
+              key={v.id}
+              x={v.x - v.w / 2}
+              y={v.y - v.h / 2}
+              width={v.w}
+              height={v.h}
+              fill={v === o ? "#eb6950" : "#20777d"}
+              opacity=".7"
+            />
+          ))}
+          <circle cx={view.x} cy={view.y} r={extent / 30} fill="#111" />
+        </svg>
+      </details>
+      <div className="row">
+        <input
+          placeholder="Marker name"
+          value={name}
+          onChange={(e) => N(e.target.value)}
+        />
+        <button
+          onClick={() => {
+            change({
+              markers: [
+                ...markers,
+                { id: uid(), name: name || "Cue", at: cursor },
+              ].sort((a, b) => a.at - b.at),
+            });
+            N("");
+          }}
+        >
+          Mark time
+        </button>
+      </div>
+      {markers.map((m) => (
+        <div key={m.id} className="row">
+          <button onClick={() => seek(m.at)}>
+            {m.at.toFixed(2)}s · {m.name}
+          </button>
+          <button
+            onClick={() => change({ markers: markers.filter((a) => a !== m) })}
+          >
+            Remove cue
+          </button>
+        </div>
+      ))}
+      {o && (
+        <>
+          <strong>{o.name}</strong>
+          <label>
+            Motion cycles
+            <input
+              type="number"
+              min="1"
+              max="100"
+              value={o.cycles || 1}
+              onChange={(e) =>
+                patch({ cycles: clamp(Math.round(+e.target.value), 1, 100) })
+              }
+            />
+          </label>
+          <label>
+            Clip mask
+            <select
+              value={o.mask || "None"}
+              onChange={(e) => patch({ mask: e.target.value })}
+            >
+              {["None", "Oval", "Diamond"].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Follow position
+            <select
+              value={o.parent || ""}
+              onChange={(e) => patch({ parent: e.target.value })}
+            >
+              <option value="">Independent</option>
+              {items
+                .filter((x) => x !== o)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <button disabled={!inside} onClick={() => ripple(cut)}>
+            Ripple trim to cursor
+          </button>
+          <button
+            disabled={
+              !inside ||
+              o.video ||
+              o.actor ||
+              o.keys.length > 0 ||
+              o.motion?.length ||
+              o.fadeOut ||
+              o.cycles > 1
+            }
+            onClick={split}
+          >
+            Split simple clip
+          </button>
+          <button
+            disabled={
+              !o.splitGroup ||
+              o.splitGroup !== next?.splitGroup ||
+              o.outPoint == null ||
+              next?.inPoint !== o.outPoint ||
+              next?.svg !== o.svg ||
+              next?.image !== o.image ||
+              next?.text !== o.text ||
+              next?.lane !== o.lane
+            }
+            onClick={() =>
+              change({
+                items: items.flatMap((v) =>
+                  v === next
+                    ? []
+                    : v === o
+                      ? [
+                          {
+                            ...o,
+                            duration: o.duration + next.duration,
+                            hideAfter: next.hideAfter,
+                            pause: next.pause,
+                            outPoint: next.outPoint,
+                          },
+                        ]
+                      : [v],
+                ),
+              })
+            }
+          >
+            Rejoin adjacent parts
+          </button>
+          {o.actor && (
+            <button
+              onClick={() =>
+                patch({
+                  actor: { ...o.actor, action: "Walking" },
+                  origin: pose(o),
+                  motion: [{ f: 1, pose: { ...pose(o), x: o.x + o.w * 1.5 } }],
+                  easing: "Linear",
+                })
+              }
+            >
+              Walk across frame
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

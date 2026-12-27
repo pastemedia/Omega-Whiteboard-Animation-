@@ -1,11 +1,11 @@
 const {candidate,updater}=require('./updates.cjs')
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const home=fs.mkdtempSync(path.join(os.tmpdir(),'ink-update-test-'))
-const name='InkTrail-5.1.0-Setup-x64.exe'
-const asset={name,size:3,digest:'sha256:'+require('node:crypto').createHash('sha256').update('abc').digest('hex'),browser_download_url:'https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/download/v5.1.0/'+name}
-const release={tag_name:'v5.1.0',assets:[asset]}
-assert.equal(candidate(release,'5.1.0'),undefined)
-assert.equal(candidate(release,'5.1.1'),undefined)
+const name='InkTrail-6.1.0-Setup-x64.exe'
+const asset={name,size:3,digest:'sha256:'+require('node:crypto').createHash('sha256').update('abc').digest('hex'),browser_download_url:'https://github.com/pastemedia/Omega-Whiteboard-Animation-/releases/download/v6.1.0/'+name}
+const release={tag_name:'v6.1.0',assets:[asset]}
+assert.equal(candidate(release,'6.1.0'),undefined)
+assert.equal(candidate(release,'6.1.1'),undefined)
 assert.equal(candidate({...release,prerelease:true}),undefined)
 assert.throws(()=>candidate({...release,assets:[{...asset,browser_download_url:'https://example.com/'}]}))
 async function test(){
